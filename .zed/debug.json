@@ -1,0 +1,19 @@
+// Debug configurations for Zed (debugger: start, F4). Go is debugged with
+// Delve, which builds the program without optimisations.
+[
+  {
+    "label": "sitnis serve",
+    "adapter": "Delve",
+    "request": "launch",
+    "mode": "debug",
+    "program": ".",
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "args": ["serve"],
+    // Delve has no envFile option, so the app loads .env itself when
+    // APP_ENV_FILE is set. Variables set here win over .env, e.g. to
+    // debug on another port:  "APP_ADDR": "localhost:8081"
+    "env": {
+      "APP_ENV_FILE": ".env"
+    }
+  }
+]
