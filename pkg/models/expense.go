@@ -1,0 +1,191 @@
+package models
+
+import (
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"sitnis/pkg/productname"
+)
+
+// DefaultCurrency is used when an expense does not name one.
+const DefaultCurrency = "RSD"
+
+// Expense is one purchase. Its fields follow a Serbian fiscal receipt;
+// an expense entered by hand has no InvoiceNumber or URL.
+type Expense struct {
+	ID pgtype.UUID
+	// OwnerID is the user who added it; it moves with them between
+	// households.
+	OwnerID pgtype.UUID
+	// HouseholdID is the household that can see and change it: always
+	// its owner's.
+	HouseholdID pgtype.UUID
+	// InvoiceNumber identifies a fiscal receipt (e.g.
+	// Z8XCEWBB-Z8XCEWBB-91159), so it is imported once.
+	InvoiceNumber string
+	IssuedAt      time.Time
+	// Total is in minor units of Currency; items use the same currency.
+	Total Amount
+	// Currency is an ISO 4217 code; fiscal receipts are always RSD.
+	Currency string
+	// TaxID is the seller's PIB.
+	TaxID    string
+	Merchant string
+	Location string
+	// URL is the receipt's verification link; items are fetched from it.
+	URL   string
+	Items []Item
+}
+
+// Item is one line of an expense. Categories are per item, so a mixed
+// receipt (food and cleaning supplies) is split correctly.
+type Item struct {
+	ID        pgtype.UUID
+	ExpenseID pgtype.UUID
+	// OwnerID and HouseholdID are its expense's.
+	OwnerID     pgtype.UUID
+	HouseholdID pgtype.UUID
+	// CategoryID is invalid for an uncategorized item.
+	CategoryID pgtype.UUID
+	// CategoryName is the category's name when read with the item;
+	// never stored on the item (categories can be renamed).
+	CategoryName string
+	// Name is exactly as printed on the receipt or typed by the user.
+	Name     string
+	Quantity Quantity
+	// Total is as printed; negative for discounts.
+	Total Amount
+	// GTIN is the product's barcode as 14 digits, when the receipt has
+	// a valid one; see pricelists.NormalizeGTIN.
+	GTIN string
+	// CategorySource says who set CategoryID; "" until someone did.
+	CategorySource CategorySource
+}
+
+// CategorySource says who set an item's category.
+type CategorySource string
+
+const (
+	// CategoryByUser is a choice the user made, clearing included;
+	// automatic categorization never overrides it.
+	CategoryByUser CategorySource = "user"
+	// CategoryByPriceList was set automatically from the retail price
+	// lists; a later import may change it.
+	CategoryByPriceList CategorySource = "price_list"
+	// CategoryByShop was set automatically from the shop's registered
+	// activity, for a product no price list knows; weaker than
+	// CategoryByPriceList, which replaces it when it can.
+	CategoryByShop CategorySource = "shop"
+)
+
+// ShopItem is an item with the shop its expense is from (zero for an
+// expense entered by hand).
+type ShopItem struct {
+	Item
+	Shop Shop
+}
+
+// Shop is who issued a receipt, as it names itself.
+type Shop struct {
+	// TaxID is the seller's PIB.
+	TaxID string
+	Name  string
+}
+
+// Automatic reports whether automatic categorization may set the item's
+// category: nobody has, or it was set automatically before.
+func (i Item) Automatic() bool {
+	return i.CategorySource == "" || i.CategorySource == CategoryByPriceList || i.CategorySource == CategoryByShop
+}
+
+// NormalizedName is the item's name normalized for categorization (see
+// package productname). It is derived when needed and never stored or
+// shown; Name is what users see.
+func (i Item) NormalizedName() productname.Name {
+	return productname.Normalize(i.Name)
+}
+
+// Category groups spending, e.g. "Hrana i piće".
+type Category struct {
+	ID pgtype.UUID
+	// HouseholdID is the household whose members share it.
+	HouseholdID pgtype.UUID
+	Name        string
+	// Code is the taxonomy category (1 to taxonomy.MaxCode) the category
+	// stands for, or 0 for the user's own.
+	Code int
+}
+
+// ExpenseFilter selects expenses by IssuedAt: From inclusive, To
+// exclusive. Zero times leave that side open; Limit 0 means no limit,
+// and Offset skips that many of the matching expenses. OwnerID, when
+// valid, keeps one member's expenses.
+type ExpenseFilter struct {
+	From, To time.Time
+	Limit    int
+	Offset   int
+	OwnerID  pgtype.UUID
+}
+
+// Scope is who acts on a household's data: a user and their household.
+// Every member may read and change all of it; new expenses are the user's.
+type Scope struct {
+	UserID      pgtype.UUID
+	HouseholdID pgtype.UUID
+}
+
+// Merchant is who an expense was paid to, as its receipt names it; an
+// expense entered by hand has only a Name.
+type Merchant struct {
+	Name string
+	// TaxID is the seller's PIB.
+	TaxID    string
+	Location string
+}
+
+// ListedItem is an item with what its expense says about it.
+type ListedItem struct {
+	Item
+	IssuedAt      time.Time
+	Currency      string
+	InvoiceNumber string
+	Merchant      Merchant
+}
+
+// ItemSort orders listed items; ties are broken by item ID.
+type ItemSort string
+
+const (
+	// ItemsNewest lists the latest expenses' items first (the default).
+	ItemsNewest ItemSort = "newest"
+	// ItemsOldest lists the earliest first.
+	ItemsOldest ItemSort = "oldest"
+	// ItemsTotalDesc lists the most expensive lines first.
+	ItemsTotalDesc ItemSort = "total_desc"
+	// ItemsTotalAsc lists the cheapest lines first.
+	ItemsTotalAsc ItemSort = "total_asc"
+)
+
+// ItemFilter selects listed items; zero fields don't filter.
+type ItemFilter struct {
+	// CategoryIDs keeps items in any of these categories; with
+	// Uncategorized, items without a category too.
+	CategoryIDs   []pgtype.UUID
+	Uncategorized bool
+	// Sources keeps items whose category was set this way.
+	Sources []CategorySource
+	// MinTotal and MaxTotal bound the line total, inclusive.
+	MinTotal, MaxTotal *Amount
+	// From (inclusive) and To (exclusive) bound the expense's IssuedAt.
+	From, To time.Time
+	// Query and Merchant match the item's and the merchant's names,
+	// case-insensitively, anywhere in them.
+	Query, Merchant string
+	TaxID           string
+	Currency        string
+	ExpenseID       pgtype.UUID
+	// OwnerID keeps the items of one member's expenses.
+	OwnerID pgtype.UUID
+	Sort    ItemSort
+}
