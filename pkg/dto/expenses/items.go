@@ -1,0 +1,208 @@
+package expenses
+
+import (
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/dusnm/sienna"
+
+	"sitnis/pkg/dto"
+	"sitnis/pkg/models"
+)
+
+// Item list limits for GET /api/v1/items.
+const (
+	DefaultItemLimit = 20
+	MaxItemLimit     = 500
+)
+
+var (
+	itemSorts   = []string{string(models.ItemsNewest), string(models.ItemsOldest), string(models.ItemsTotalDesc), string(models.ItemsTotalAsc)}
+	itemSources = []string{string(models.CategoryByUser), string(models.CategoryByPriceList), string(models.CategoryByShop)}
+)
+
+// ParseItemQuery reads GET /api/v1/items' filters and sort (limit and
+// offset are sienna.ParsePage's): category_id (repeatable),
+// uncategorized, category_source (repeatable), min_total and max_total
+// (para), from and to (RFC 3339), q, merchant, tax_id, expense_id,
+// owner_id, currency and sort.
+func ParseItemQuery(q url.Values) (models.ItemFilter, error) {
+	var v sienna.ValidationError
+	f := models.ItemFilter{Sort: models.ItemsNewest}
+
+	for _, s := range q["category_id"] {
+		id, err := dto.ParseID(s)
+		if err != nil || !id.Valid {
+			v.AddParam("category_id", "must be a UUID")
+			continue
+		}
+
+		f.CategoryIDs = append(f.CategoryIDs, id)
+	}
+
+	if s := q.Get("uncategorized"); s != "" {
+		b, err := strconv.ParseBool(s)
+		if err != nil {
+			v.AddParam("uncategorized", "must be true or false")
+		}
+
+		f.Uncategorized = b
+	}
+
+	for _, s := range q["category_source"] {
+		if !slices.Contains(itemSources, s) {
+			v.AddParam("category_source", "must be one of "+strings.Join(itemSources, ", "))
+			continue
+		}
+
+		f.Sources = append(f.Sources, models.CategorySource(s))
+	}
+
+	amount := func(name string) *models.Amount {
+		s := q.Get(name)
+		if s == "" {
+			return nil
+		}
+
+		n, err := strconv.ParseInt(s, 10, 64)
+		if err != nil {
+			v.AddParam(name, "must be a whole number of para")
+			return nil
+		}
+
+		a := models.Amount(n)
+
+		return &a
+	}
+
+	f.MinTotal, f.MaxTotal = amount("min_total"), amount("max_total")
+	if f.MinTotal != nil && f.MaxTotal != nil && *f.MinTotal > *f.MaxTotal {
+		v.AddParam("max_total", "must not be below min_total")
+	}
+
+	for _, p := range []struct {
+		name string
+		dst  *time.Time
+	}{{"from", &f.From}, {"to", &f.To}} {
+		if s := q.Get(p.name); s != "" {
+			t, err := time.Parse(time.RFC3339, s)
+			if err != nil {
+				v.AddParam(p.name, "must be an RFC 3339 timestamp")
+				continue
+			}
+
+			*p.dst = t
+		}
+	}
+
+	if !f.From.IsZero() && !f.To.IsZero() && !f.To.After(f.From) {
+		v.AddParam("to", "must be after from")
+	}
+
+	f.Query = strings.TrimSpace(q.Get("q"))
+	f.Merchant = strings.TrimSpace(q.Get("merchant"))
+	f.TaxID = strings.TrimSpace(q.Get("tax_id"))
+
+	if s := q.Get("expense_id"); s != "" {
+		id, err := dto.ParseID(s)
+		if err != nil || !id.Valid {
+			v.AddParam("expense_id", "must be a UUID")
+		}
+
+		f.ExpenseID = id
+	}
+
+	if s := q.Get("owner_id"); s != "" {
+		id, err := dto.ParseID(s)
+		if err != nil || !id.Valid {
+			v.AddParam("owner_id", "must be a UUID")
+		}
+
+		f.OwnerID = id
+	}
+
+	if s := q.Get("currency"); s != "" {
+		if !isCurrencyCode(s) {
+			v.AddParam("currency", "must be a 3-letter ISO 4217 code")
+		}
+
+		f.Currency = strings.ToUpper(s)
+	}
+
+	if s := q.Get("sort"); s != "" {
+		if !slices.Contains(itemSorts, s) {
+			v.AddParam("sort", "must be one of "+strings.Join(itemSorts, ", "))
+		}
+
+		f.Sort = models.ItemSort(s)
+	}
+
+	return f, v.Err()
+}
+
+// ItemDetails is an expense item in the item routes' responses, with what
+// its expense says about it.
+type ItemDetails struct {
+	ID        string `json:"id"`
+	ExpenseID string `json:"expense_id"`
+	// OwnerID is the household member who added its expense.
+	OwnerID string `json:"owner_id"`
+	Name    string `json:"name"`
+	// QuantityMilli is in thousandths (1.5 kg = 1500).
+	QuantityMilli int64 `json:"quantity_milli"`
+	// Total is the line total in minor units of Currency; negative for
+	// discounts.
+	Total    int64  `json:"total"`
+	Currency string `json:"currency"`
+	// CategoryID, CategoryName and CategorySource as in ExpenseItem.
+	CategoryID     string `json:"category_id,omitempty"`
+	CategoryName   string `json:"category_name,omitempty"`
+	CategorySource string `json:"category_source,omitempty" enums:"user,price_list,shop"`
+	GTIN           string `json:"gtin,omitempty"`
+	// IssuedAt is the expense's time.
+	IssuedAt      string   `json:"issued_at"`
+	InvoiceNumber string   `json:"invoice_number,omitempty"`
+	Merchant      Merchant `json:"merchant"`
+} //	@name	ItemDetails
+
+// Merchant is who an expense was paid to; an expense entered by hand has a
+// name only.
+type Merchant struct {
+	Name string `json:"name"`
+	// TaxID is the seller's PIB.
+	TaxID    string `json:"tax_id,omitempty" example:"106888660"`
+	Location string `json:"location,omitempty"`
+} //	@name	Merchant
+
+// FromListedItem converts a listed item for an API response.
+func FromListedItem(it models.ListedItem) ItemDetails {
+	return ItemDetails{
+		ID:             dto.FormatID(it.ID),
+		ExpenseID:      dto.FormatID(it.ExpenseID),
+		OwnerID:        dto.FormatID(it.OwnerID),
+		Name:           it.Name,
+		QuantityMilli:  int64(it.Quantity),
+		Total:          int64(it.Total),
+		Currency:       it.Currency,
+		CategoryID:     dto.FormatID(it.CategoryID),
+		CategoryName:   it.CategoryName,
+		CategorySource: string(it.CategorySource),
+		GTIN:           it.GTIN,
+		IssuedAt:       it.IssuedAt.UTC().Format(time.RFC3339),
+		InvoiceNumber:  it.InvoiceNumber,
+		Merchant:       Merchant{Name: it.Merchant.Name, TaxID: it.Merchant.TaxID, Location: it.Merchant.Location},
+	}
+}
+
+// FromListedItems converts listed items for an API response.
+func FromListedItems(list []models.ListedItem) []ItemDetails {
+	out := make([]ItemDetails, 0, len(list))
+	for _, it := range list {
+		out = append(out, FromListedItem(it))
+	}
+
+	return out
+}

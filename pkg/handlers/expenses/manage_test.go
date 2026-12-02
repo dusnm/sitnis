@@ -1,0 +1,310 @@
+package expenses_test
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/dusnm/sienna"
+	"github.com/dusnm/sienna/auth"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"sitnis/pkg/handlers/expenses"
+	"sitnis/pkg/models"
+	svc "sitnis/pkg/services/expenses"
+)
+
+// fakeService answers from one stored expense; err fails every call.
+type fakeService struct {
+	fakeCreator
+	err         error
+	stored      models.Expense
+	gotFilter   models.ExpenseFilter
+	gotUpdate   models.Expense
+	gotCategory pgtype.UUID
+
+	gotItemFilter       models.ItemFilter
+	gotLimit, gotOffset int
+}
+
+func (f *fakeService) Get(_ context.Context, _ models.Scope, id pgtype.UUID) (models.Expense, error) {
+	if f.err != nil {
+		return models.Expense{}, f.err
+	}
+
+	if id != f.stored.ID {
+		return models.Expense{}, svc.ErrNotFound
+	}
+
+	return f.stored, nil
+}
+
+func (f *fakeService) List(_ context.Context, _ models.Scope, filter models.ExpenseFilter) ([]models.Expense, int, error) {
+	f.gotFilter = filter
+	return []models.Expense{f.stored}, 41, f.err
+}
+
+func (f *fakeService) Update(_ context.Context, _ models.Scope, e models.Expense) (models.Expense, error) {
+	f.gotUpdate = e
+	return e, f.err
+}
+
+func (f *fakeService) SetItemCategory(_ context.Context, _ models.Scope, _, categoryID pgtype.UUID) error {
+	f.gotCategory = categoryID
+	return f.err
+}
+
+func (f *fakeService) Delete(context.Context, models.Scope, pgtype.UUID) error { return f.err }
+
+func (f *fakeService) ListItems(_ context.Context, _ models.Scope, filter models.ItemFilter, limit, offset int) ([]models.ListedItem, int, error) {
+	f.gotItemFilter, f.gotLimit, f.gotOffset = filter, limit, offset
+	if f.err != nil {
+		return nil, 0, f.err
+	}
+
+	return []models.ListedItem{listedItem(f.stored)}, 120, nil
+}
+
+func (f *fakeService) GetItem(_ context.Context, _ models.Scope, id pgtype.UUID) (models.ListedItem, error) {
+	if f.err != nil {
+		return models.ListedItem{}, f.err
+	}
+
+	if id != f.stored.Items[0].ID {
+		return models.ListedItem{}, svc.ErrNotFound
+	}
+
+	return listedItem(f.stored), nil
+}
+
+func listedItem(e models.Expense) models.ListedItem {
+	it := e.Items[0]
+	it.ExpenseID = e.ID
+
+	return models.ListedItem{Item: it, IssuedAt: e.IssuedAt, Currency: e.Currency, InvoiceNumber: "AB-CD-1",
+		Merchant: models.Merchant{Name: "NIS A.D. NOVI SAD", TaxID: "104052135", Location: "1001-Pumpa"}}
+}
+
+func manageRouter(s expenses.Service, p auth.Principal) *sienna.Router {
+	r := sienna.New()
+	r.Use(auth.Identify(auth.AuthenticatorFunc(func(*http.Request) (auth.Principal, error) {
+		if p == nil {
+			return nil, auth.ErrNoCredentials
+		}
+
+		return p, nil
+	})))
+	r.Route("/api/v1", func(api *sienna.Router) {
+		api.API()
+		api.Get("/expenses", expenses.List(s))
+		api.Get("/expenses/{id}", expenses.Get(s))
+		api.Put("/expenses/{id}", expenses.Update(s))
+		api.Delete("/expenses/{id}", expenses.Delete(s))
+		api.Get("/items", expenses.ListItems(s))
+		api.Get("/items/{id}", expenses.GetItem(s))
+		api.Put("/items/{id}/category", expenses.SetItemCategory(s))
+	})
+
+	return r
+}
+
+func do(r http.Handler, method, target, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, target, strings.NewReader(body))
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+
+	return rec
+}
+
+func storedExpense() models.Expense {
+	return models.Expense{ID: models.NewID(), IssuedAt: time.Date(2026, 11, 25, 18, 30, 52, 0, time.UTC), Total: 45000,
+		Currency: "RSD", Merchant: "NIS", Items: []models.Item{{ID: models.NewID(), Name: "Gorivo", Quantity: 1000, Total: 45000,
+			CategoryID: models.NewID(), CategoryName: "Gorivo i održavanje vozila", CategorySource: models.CategoryByShop}}}
+}
+
+func TestManageStatuses(t *testing.T) {
+	e := storedExpense()
+	id, item := e.ID.String(), e.Items[0].ID.String()
+	update := `{"issued_at": "2026-11-25T18:30:52Z", "total": 45000, "merchant": "NIS",
+		"items": [{"id": "` + item + `", "name": "Gorivo", "quantity_milli": 1000, "total": 45000}]}`
+
+	for _, c := range []struct {
+		name, method, target, body string
+		svcErr                     error
+		anonymous                  bool
+		status                     int
+	}{
+		{"list", http.MethodGet, "/api/v1/expenses", "", nil, false, http.StatusOK},
+		{"list anonymous", http.MethodGet, "/api/v1/expenses", "", nil, true, http.StatusUnauthorized},
+		{"list bad from", http.MethodGet, "/api/v1/expenses?from=yesterday", "", nil, false, http.StatusUnprocessableEntity},
+		{"list limit too high", http.MethodGet, "/api/v1/expenses?limit=501", "", nil, false, http.StatusBadRequest},
+		{"list to before from", http.MethodGet, "/api/v1/expenses?from=2026-11-26T00:00:00Z&to=2026-11-25T00:00:00Z", "", nil, false, http.StatusUnprocessableEntity},
+		{"get", http.MethodGet, "/api/v1/expenses/" + id, "", nil, false, http.StatusOK},
+		{"get unknown", http.MethodGet, "/api/v1/expenses/" + models.NewID().String(), "", nil, false, http.StatusNotFound},
+		{"get malformed id", http.MethodGet, "/api/v1/expenses/nope", "", nil, false, http.StatusNotFound},
+		{"update", http.MethodPut, "/api/v1/expenses/" + id, update, nil, false, http.StatusOK},
+		{"update receipt", http.MethodPut, "/api/v1/expenses/" + id, update, svc.ErrReceiptReadOnly, false, http.StatusConflict},
+		{"update invalid", http.MethodPut, "/api/v1/expenses/" + id, `{"total": 1}`, nil, false, http.StatusUnprocessableEntity},
+		{"update unknown category", http.MethodPut, "/api/v1/expenses/" + id, update, svc.ErrCategoryNotOwned, false, http.StatusUnprocessableEntity},
+		{"delete", http.MethodDelete, "/api/v1/expenses/" + id, "", nil, false, http.StatusNoContent},
+		{"delete unknown", http.MethodDelete, "/api/v1/expenses/" + id, "", svc.ErrNotFound, false, http.StatusNotFound},
+		{"categorize", http.MethodPut, "/api/v1/items/" + item + "/category", `{"category_id": "` + models.NewID().String() + `"}`, nil, false, http.StatusNoContent},
+		{"clear category", http.MethodPut, "/api/v1/items/" + item + "/category", `{"category_id": null}`, nil, false, http.StatusNoContent},
+		{"bad category", http.MethodPut, "/api/v1/items/" + item + "/category", `{"category_id": "food"}`, nil, false, http.StatusUnprocessableEntity},
+		{"unknown item", http.MethodPut, "/api/v1/items/" + item + "/category", `{"category_id": ""}`, svc.ErrNotFound, false, http.StatusNotFound},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var p auth.Principal = user
+			if c.anonymous {
+				p = nil
+			}
+
+			rec := do(manageRouter(&fakeService{stored: e, err: c.svcErr}, p), c.method, c.target, c.body)
+			if rec.Code != c.status {
+				t.Fatalf("status %d, want %d: %s", rec.Code, c.status, rec.Body.String())
+			}
+		})
+	}
+}
+
+func TestListQuery(t *testing.T) {
+	s := &fakeService{stored: storedExpense()}
+	rec := do(manageRouter(s, user), http.MethodGet, "/api/v1/expenses?from=2026-11-01T00:00:00%2B01:00&limit=10&offset=20", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+	}
+
+	if !s.gotFilter.From.Equal(time.Date(2026, 10, 31, 23, 0, 0, 0, time.UTC)) || !s.gotFilter.To.IsZero() || s.gotFilter.Limit != 10 || s.gotFilter.Offset != 20 {
+		t.Fatalf("filter %+v", s.gotFilter)
+	}
+
+	var body struct {
+		Data []struct {
+			ID    string `json:"id"`
+			Items []struct {
+				CategoryID     string `json:"category_id"`
+				CategoryName   string `json:"category_name"`
+				CategorySource string `json:"category_source"`
+			} `json:"items"`
+		} `json:"data"`
+		Meta struct {
+			Total, Limit, Offset int
+		} `json:"meta"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || len(body.Data) != 1 || body.Data[0].ID != s.stored.ID.String() || len(body.Data[0].Items) != 1 ||
+		body.Meta.Total != 41 || body.Meta.Limit != 10 || body.Meta.Offset != 20 {
+		t.Fatalf("body %s, %v", rec.Body.String(), err)
+	}
+
+	if it := body.Data[0].Items[0]; it.CategoryID != s.stored.Items[0].CategoryID.String() || it.CategoryName != "Gorivo i održavanje vozila" || it.CategorySource != "shop" {
+		t.Fatalf("item category %+v", it)
+	}
+
+	// No limit: the default.
+	do(manageRouter(s, user), http.MethodGet, "/api/v1/expenses", "")
+	if s.gotFilter.Limit != 20 || s.gotFilter.Offset != 0 {
+		t.Fatalf("default limit %d", s.gotFilter.Limit)
+	}
+}
+
+func TestUpdatePassesPathID(t *testing.T) {
+	s := &fakeService{stored: storedExpense()}
+	id := models.NewID()
+	body := `{"issued_at": "2026-11-25T18:30:52Z", "total": 100, "currency": "eur", "merchant": "Café",
+		"items": [{"name": "Kafa", "quantity_milli": 1000, "total": 100}]}`
+
+	if rec := do(manageRouter(s, user), http.MethodPut, "/api/v1/expenses/"+id.String(), body); rec.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+	}
+
+	if s.gotUpdate.ID != id || s.gotUpdate.Currency != "EUR" || len(s.gotUpdate.Items) != 1 || !s.gotUpdate.Items[0].ID.Valid {
+		t.Fatalf("service got %+v", s.gotUpdate)
+	}
+}
+
+func TestItemRoutes(t *testing.T) {
+	e := storedExpense()
+	item := e.Items[0].ID.String()
+
+	for _, c := range []struct {
+		name, target string
+		svcErr       error
+		anonymous    bool
+		status       int
+	}{
+		{"list", "/api/v1/items", nil, false, http.StatusOK},
+		{"list filtered", "/api/v1/items?category_source=shop&min_total=100&sort=total_desc&limit=10&offset=20", nil, false, http.StatusOK},
+		{"list anonymous", "/api/v1/items", nil, true, http.StatusUnauthorized},
+		{"bad filter", "/api/v1/items?sort=price", nil, false, http.StatusUnprocessableEntity},
+		{"bad limit", "/api/v1/items?limit=501", nil, false, http.StatusBadRequest},
+		{"get", "/api/v1/items/" + item, nil, false, http.StatusOK},
+		{"get unknown", "/api/v1/items/" + models.NewID().String(), nil, false, http.StatusNotFound},
+		{"get malformed", "/api/v1/items/nope", nil, false, http.StatusNotFound},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var p auth.Principal = user
+			if c.anonymous {
+				p = nil
+			}
+
+			if rec := do(manageRouter(&fakeService{stored: e, err: c.svcErr}, p), http.MethodGet, c.target, ""); rec.Code != c.status {
+				t.Fatalf("status %d, want %d: %s", rec.Code, c.status, rec.Body.String())
+			}
+		})
+	}
+}
+
+func TestListItemsResponse(t *testing.T) {
+	s := &fakeService{stored: storedExpense()}
+	rec := do(manageRouter(s, user), http.MethodGet, "/api/v1/items?category_source=shop&limit=10&offset=20&sort=total_asc", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+	}
+
+	if s.gotLimit != 10 || s.gotOffset != 20 || s.gotItemFilter.Sort != models.ItemsTotalAsc || len(s.gotItemFilter.Sources) != 1 {
+		t.Fatalf("service got %+v, %d, %d", s.gotItemFilter, s.gotLimit, s.gotOffset)
+	}
+
+	var body struct {
+		Data []struct {
+			ID           string `json:"id"`
+			ExpenseID    string `json:"expense_id"`
+			CategoryName string `json:"category_name"`
+			Currency     string `json:"currency"`
+			IssuedAt     string `json:"issued_at"`
+			Merchant     struct {
+				Name  string `json:"name"`
+				TaxID string `json:"tax_id"`
+			} `json:"merchant"`
+		} `json:"data"`
+		Meta struct {
+			Total, Limit, Offset int
+		} `json:"meta"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || len(body.Data) != 1 {
+		t.Fatalf("body %s, %v", rec.Body.String(), err)
+	}
+
+	d := body.Data[0]
+	if d.ExpenseID != s.stored.ID.String() || d.CategoryName != "Gorivo i održavanje vozila" || d.Currency != "RSD" ||
+		d.IssuedAt != "2026-11-25T18:30:52Z" || d.Merchant.Name != "NIS A.D. NOVI SAD" || d.Merchant.TaxID != "104052135" {
+		t.Fatalf("item %+v", d)
+	}
+
+	if body.Meta.Total != 120 || body.Meta.Limit != 10 || body.Meta.Offset != 20 {
+		t.Fatalf("meta %+v", body.Meta)
+	}
+
+	link := rec.Header().Get("Link")
+	if !strings.Contains(link, `rel="next"`) || !strings.Contains(link, "offset=30") || !strings.Contains(link, "category_source=shop") {
+		t.Fatalf("Link %q", link)
+	}
+}

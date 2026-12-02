@@ -1,0 +1,183 @@
+package expenses
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"sitnis/pkg/models"
+	"sitnis/pkg/repositories"
+	expensesrepo "sitnis/pkg/repositories/expenses"
+)
+
+// fakeStore keeps expenses in memory; err, when set, fails every write.
+type fakeStore struct {
+	stored map[pgtype.UUID]models.Expense
+	err    error
+}
+
+func newStore() *fakeStore { return &fakeStore{stored: map[pgtype.UUID]models.Expense{}} }
+
+func (f *fakeStore) Insert(_ context.Context, _ models.Scope, e models.Expense) error {
+	if f.err != nil {
+		return f.err
+	}
+
+	if _, ok := f.stored[e.ID]; !ok {
+		f.stored[e.ID] = e
+	}
+
+	return nil
+}
+
+func (f *fakeStore) Get(_ context.Context, householdID, id pgtype.UUID) (models.Expense, error) {
+	e, ok := f.stored[id]
+	if !ok || e.HouseholdID != householdID {
+		return models.Expense{}, repositories.ErrNotFound
+	}
+
+	return e, nil
+}
+
+func (f *fakeStore) List(context.Context, pgtype.UUID, models.ExpenseFilter) ([]models.Expense, int, error) {
+	return nil, 0, nil
+}
+
+func (f *fakeStore) Update(_ context.Context, _ pgtype.UUID, e models.Expense) error {
+	if f.err != nil {
+		return f.err
+	}
+
+	f.stored[e.ID] = e
+
+	return nil
+}
+
+func (f *fakeStore) ReplaceItems(context.Context, pgtype.UUID, pgtype.UUID, []models.Item) error {
+	return f.err
+}
+
+func (f *fakeStore) SetItemCategory(context.Context, pgtype.UUID, pgtype.UUID, pgtype.UUID) error {
+	return f.err
+}
+
+func (f *fakeStore) Delete(context.Context, pgtype.UUID, pgtype.UUID) error { return f.err }
+
+func (f *fakeStore) ListItems(context.Context, pgtype.UUID, models.ItemFilter, int, int) ([]models.ListedItem, int, error) {
+	return nil, 0, f.err
+}
+
+func (f *fakeStore) GetItem(_ context.Context, _, _ pgtype.UUID) (models.ListedItem, error) {
+	if f.err != nil {
+		return models.ListedItem{}, f.err
+	}
+
+	return models.ListedItem{}, repositories.ErrNotFound
+}
+
+// fakeCategories owns the listed categories.
+type fakeCategories struct {
+	owned map[pgtype.UUID]bool
+	calls int
+}
+
+func (f *fakeCategories) List(context.Context, pgtype.UUID) ([]models.Category, error) {
+	return []models.Category{{ID: food, Name: "Hrana", Code: 1}}, nil
+}
+
+func (f *fakeCategories) Exists(_ context.Context, _, id pgtype.UUID) (bool, error) {
+	f.calls++
+	return f.owned[id], nil
+}
+
+var (
+	owner   = models.Scope{UserID: models.NewID(), HouseholdID: models.NewID()}
+	food    = models.NewID()
+	unknown = models.NewID()
+)
+
+func expense(categories ...pgtype.UUID) models.Expense {
+	e := models.Expense{ID: models.NewID(), IssuedAt: time.Now(), Total: 100, Merchant: "Pijaca"}
+	for _, c := range categories {
+		e.Items = append(e.Items, models.Item{ID: models.NewID(), CategoryID: c, Name: "x", Quantity: 1000})
+	}
+
+	return e
+}
+
+func TestCreate(t *testing.T) {
+	store, cats := newStore(), &fakeCategories{owned: map[pgtype.UUID]bool{food: true}}
+	svc := New(store, cats)
+
+	// Receipt fields are dropped; owner and currency are set.
+	e := expense(food, food, pgtype.UUID{})
+	e.InvoiceNumber, e.URL, e.TaxID = "X-Y-1", "https://example.com", "100000001"
+
+	got, err := svc.Create(t.Context(), owner, e)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got.OwnerID != owner.UserID || got.HouseholdID != owner.HouseholdID || got.Currency != "RSD" || got.InvoiceNumber != "" ||
+		got.URL != "" || got.TaxID != "" || got.Items[0].OwnerID != owner.UserID || got.Items[0].HouseholdID != owner.HouseholdID ||
+		got.Items[0].ExpenseID != e.ID {
+		t.Fatalf("created %+v", got)
+	}
+
+	// One lookup per distinct category.
+	if cats.calls != 1 {
+		t.Fatalf("%d category lookups", cats.calls)
+	}
+
+	// A retry returns what's stored, not what was sent.
+	retry := e
+	retry.Merchant = "Changed"
+	if got, err := svc.Create(t.Context(), owner, retry); err != nil || got.Merchant != "Pijaca" {
+		t.Fatalf("retry = %+v, %v", got, err)
+	}
+
+	if _, err := svc.Create(t.Context(), owner, expense(unknown)); !errors.Is(err, ErrCategoryNotOwned) {
+		t.Fatalf("unknown category: %v", err)
+	}
+}
+
+func TestErrorsTranslated(t *testing.T) {
+	ctx := t.Context()
+	cats := &fakeCategories{owned: map[pgtype.UUID]bool{food: true}}
+
+	for name, c := range map[string]struct {
+		storeErr error
+		call     func(*Service) error
+		want     error
+	}{
+		"get unknown": {nil, func(s *Service) error { _, err := s.Get(ctx, owner, models.NewID()); return err }, ErrNotFound},
+		"update receipt": {expensesrepo.ErrReceiptReadOnly, func(s *Service) error {
+			_, err := s.Update(ctx, owner, expense())
+			return err
+		}, ErrReceiptReadOnly},
+		"update unknown":  {repositories.ErrNotFound, func(s *Service) error { _, err := s.Update(ctx, owner, expense()); return err }, ErrNotFound},
+		"update category": {nil, func(s *Service) error { _, err := s.Update(ctx, owner, expense(unknown)); return err }, ErrCategoryNotOwned},
+		"create ID taken": {expensesrepo.ErrIDTaken, func(s *Service) error { _, err := s.Create(ctx, owner, expense()); return err }, ErrIDTaken},
+		"delete unknown":  {repositories.ErrNotFound, func(s *Service) error { return s.Delete(ctx, owner, models.NewID()) }, ErrNotFound},
+		"categorize unknown item": {repositories.ErrNotFound, func(s *Service) error {
+			return s.SetItemCategory(ctx, owner, models.NewID(), food)
+		}, ErrNotFound},
+		"categorize with another user's category": {nil, func(s *Service) error {
+			return s.SetItemCategory(ctx, owner, models.NewID(), unknown)
+		}, ErrCategoryNotOwned},
+		"clear category":        {nil, func(s *Service) error { return s.SetItemCategory(ctx, owner, models.NewID(), pgtype.UUID{}) }, nil},
+		"replace items unknown": {repositories.ErrNotFound, func(s *Service) error { return s.ReplaceItems(ctx, owner, models.NewID(), nil) }, ErrNotFound},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := newStore()
+			store.err = c.storeErr
+
+			if err := c.call(New(store, cats)); !errors.Is(err, c.want) || (c.want == nil && err != nil) {
+				t.Fatalf("error %v, want %v", err, c.want)
+			}
+		})
+	}
+}

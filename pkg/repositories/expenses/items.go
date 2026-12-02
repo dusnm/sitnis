@@ -1,0 +1,188 @@
+package expenses
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"sitnis/pkg/models"
+	"sitnis/pkg/repositories"
+)
+
+// listedColumns selects a listed item: the item, its category's name and
+// what its expense says.
+const listedColumns = `i.id, i.expense_id, i.owner_id, i.household_id, i.category_id, i.name, i.quantity, i.total,
+	COALESCE(i.gtin, ''), COALESCE(i.category_source, ''), COALESCE(c.name, ''),
+	e.issued_at, e.currency, COALESCE(e.invoice_number, ''),
+	e.merchant, COALESCE(e.tax_id, ''), COALESCE(e.location, '')`
+
+const listedFrom = `FROM expense_items i
+	JOIN expenses e ON e.id = i.expense_id AND e.household_id = i.household_id
+	LEFT JOIN categories c ON c.id = i.category_id AND c.household_id = i.household_id`
+
+// itemOrders are the ORDER BY clauses of the sorts; item ID breaks ties
+// so pages are stable.
+var itemOrders = map[models.ItemSort]string{
+	models.ItemsNewest:    "e.issued_at DESC, i.id DESC",
+	models.ItemsOldest:    "e.issued_at ASC, i.id ASC",
+	models.ItemsTotalDesc: "i.total DESC, i.id DESC",
+	models.ItemsTotalAsc:  "i.total ASC, i.id ASC",
+}
+
+func scanListed(row pgx.Row) (models.ListedItem, error) {
+	var it models.ListedItem
+	err := row.Scan(&it.ID, &it.ExpenseID, &it.OwnerID, &it.HouseholdID, &it.CategoryID, &it.Name, &it.Quantity, &it.Total,
+		&it.GTIN, &it.CategorySource, &it.CategoryName,
+		&it.IssuedAt, &it.Currency, &it.InvoiceNumber,
+		&it.Merchant.Name, &it.Merchant.TaxID, &it.Merchant.Location)
+
+	return it, err
+}
+
+// conditions builds a WHERE clause from fixed fragments; values only ever
+// go in as numbered parameters.
+type conditions struct {
+	parts []string
+	args  []any
+}
+
+// add appends a condition whose "?" marks are replaced, in order, by the
+// parameters for vals.
+func (c *conditions) add(cond string, vals ...any) {
+	for _, v := range vals {
+		c.args = append(c.args, v)
+		cond = strings.Replace(cond, "?", fmt.Sprintf("$%d", len(c.args)), 1)
+	}
+
+	c.parts = append(c.parts, cond)
+}
+
+func (c *conditions) where() string {
+	return "WHERE " + strings.Join(c.parts, " AND ")
+}
+
+// likePattern matches s anywhere, with LIKE's wildcards in s taken
+// literally (ESCAPE '\').
+func likePattern(s string) string {
+	s = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
+	return "%" + s + "%"
+}
+
+func itemConditions(householdID pgtype.UUID, f models.ItemFilter) *conditions {
+	c := &conditions{}
+	c.add("i.household_id = ?", householdID)
+
+	switch {
+	case len(f.CategoryIDs) > 0 && f.Uncategorized:
+		c.add("(i.category_id = ANY(?) OR i.category_id IS NULL)", f.CategoryIDs)
+	case len(f.CategoryIDs) > 0:
+		c.add("i.category_id = ANY(?)", f.CategoryIDs)
+	case f.Uncategorized:
+		c.add("i.category_id IS NULL")
+	}
+
+	if len(f.Sources) > 0 {
+		sources := make([]string, len(f.Sources))
+		for i, s := range f.Sources {
+			sources[i] = string(s)
+		}
+
+		c.add("i.category_source = ANY(?)", sources)
+	}
+
+	if f.MinTotal != nil {
+		c.add("i.total >= ?", int64(*f.MinTotal))
+	}
+
+	if f.MaxTotal != nil {
+		c.add("i.total <= ?", int64(*f.MaxTotal))
+	}
+
+	if !f.From.IsZero() {
+		c.add("e.issued_at >= ?", f.From)
+	}
+
+	if !f.To.IsZero() {
+		c.add("e.issued_at < ?", f.To)
+	}
+
+	if f.Query != "" {
+		c.add(`i.name ILIKE ? ESCAPE '\'`, likePattern(f.Query))
+	}
+
+	if f.Merchant != "" {
+		c.add(`e.merchant ILIKE ? ESCAPE '\'`, likePattern(f.Merchant))
+	}
+
+	if f.TaxID != "" {
+		c.add("e.tax_id = ?", f.TaxID)
+	}
+
+	if f.Currency != "" {
+		c.add("e.currency = ?", f.Currency)
+	}
+
+	if f.ExpenseID.Valid {
+		c.add("i.expense_id = ?", f.ExpenseID)
+	}
+
+	if f.OwnerID.Valid {
+		c.add("i.owner_id = ?", f.OwnerID)
+	}
+
+	return c
+}
+
+// ListItems returns one page of the household's items matching f, sorted
+// by f.Sort (newest by default), and how many match in all. limit 0
+// means no limit.
+func (r *Repository) ListItems(ctx context.Context, householdID pgtype.UUID, f models.ItemFilter, limit, offset int) ([]models.ListedItem, int, error) {
+	order, ok := itemOrders[f.Sort]
+	if !ok {
+		order = itemOrders[models.ItemsNewest]
+	}
+
+	c := itemConditions(householdID, f)
+
+	var total int
+	if err := r.db.QueryRow(ctx, `SELECT count(*) `+listedFrom+` `+c.where(), c.args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+
+	if total == 0 || offset >= total {
+		return []models.ListedItem{}, total, nil
+	}
+
+	var lim pgtype.Int8
+	if limit > 0 {
+		lim = pgtype.Int8{Int64: int64(limit), Valid: true}
+	}
+
+	args := append(c.args, lim, offset)
+	rows, err := r.db.Query(ctx, `SELECT `+listedColumns+` `+listedFrom+` `+c.where()+
+		fmt.Sprintf(` ORDER BY %s LIMIT $%d OFFSET $%d`, order, len(args)-1, len(args)), args...)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	items, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (models.ListedItem, error) {
+		return scanListed(row)
+	})
+
+	return items, total, err
+}
+
+// GetItem returns one of the household's items, or
+// repositories.ErrNotFound.
+func (r *Repository) GetItem(ctx context.Context, householdID, id pgtype.UUID) (models.ListedItem, error) {
+	it, err := scanListed(r.db.QueryRow(ctx, `SELECT `+listedColumns+` `+listedFrom+`
+		WHERE i.id = $1 AND i.household_id = $2`, id, householdID))
+	if err != nil {
+		return models.ListedItem{}, repositories.NotFound(err)
+	}
+
+	return it, nil
+}

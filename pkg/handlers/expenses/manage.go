@@ -1,0 +1,251 @@
+package expenses
+
+import (
+	"context"
+	"net/http"
+
+	"github.com/dusnm/sienna"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"sitnis/pkg/dto"
+	dtoexpenses "sitnis/pkg/dto/expenses"
+	"sitnis/pkg/handlers/handlererrors"
+	"sitnis/pkg/identity"
+	"sitnis/pkg/models"
+)
+
+// Service is everything the expense endpoints need;
+// *services/expenses.Service implements it.
+type Service interface {
+	Creator
+	Get(ctx context.Context, s models.Scope, id pgtype.UUID) (models.Expense, error)
+	List(ctx context.Context, s models.Scope, f models.ExpenseFilter) ([]models.Expense, int, error)
+	Update(ctx context.Context, s models.Scope, e models.Expense) (models.Expense, error)
+	SetItemCategory(ctx context.Context, s models.Scope, itemID, categoryID pgtype.UUID) error
+	Delete(ctx context.Context, s models.Scope, id pgtype.UUID) error
+	ListItems(ctx context.Context, s models.Scope, f models.ItemFilter, limit, offset int) ([]models.ListedItem, int, error)
+	GetItem(ctx context.Context, s models.Scope, id pgtype.UUID) (models.ListedItem, error)
+}
+
+// scope returns the signed-in user and their household, whose expenses
+// they can manage.
+func scope(r *http.Request) (models.Scope, error) {
+	s, ok := identity.Scope(r.Context())
+	if !ok {
+		return models.Scope{}, sienna.Unauthorized("Sign in as a user to manage expenses.")
+	}
+
+	return s, nil
+}
+
+// pathID reads the {id} path parameter; a malformed one is notFound.
+func pathID(r *http.Request, notFound string) (pgtype.UUID, error) {
+	id, err := dto.ParseID(r.PathValue("id"))
+	if err != nil || !id.Valid {
+		return pgtype.UUID{}, sienna.NotFound(notFound)
+	}
+
+	return id, nil
+}
+
+// List handles GET /api/v1/expenses.
+//
+//	@Summary		List expenses
+//	@Description	A page of your household's expenses (every member's, or one member's with owner_id) with their items, newest first; owner_id on each is who added it. meta.total is how many match.
+//	@Tags			expenses
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			from	query		string	false	"Issued at or after (RFC 3339)"	format(date-time)
+//	@Param			to		query		string	false	"Issued before (RFC 3339)"		format(date-time)
+//	@Param			owner_id	query		string	false	"Only expenses this member added"	format(uuid)
+//	@Param			limit		query		int		false	"Page size"						minimum(1)	maximum(500)	default(20)
+//	@Param			offset		query		int		false	"Expenses to skip"				minimum(0)	default(0)
+//	@Success		200		{object}	apidoc.PaginatedEnvelope{data=[]dtoexpenses.Expense}
+//	@Failure		400		{object}	apidoc.Problem	"Invalid limit or offset"
+//	@Failure		401		{object}	apidoc.Problem	"Not signed in"
+//	@Failure		422		{object}	apidoc.Problem	"Invalid query (code validation_error)"
+//	@Router			/api/v1/expenses [get]
+func List(svc Service) sienna.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		sc, err := scope(r)
+		if err != nil {
+			return err
+		}
+
+		page, err := sienna.ParsePage(r, dtoexpenses.DefaultListLimit, dtoexpenses.MaxListLimit)
+		if err != nil {
+			return err
+		}
+
+		f, err := dtoexpenses.ParseListQuery(r.URL.Query())
+		if err != nil {
+			return err
+		}
+
+		f.Limit, f.Offset = page.Limit, page.Offset
+
+		list, total, err := svc.List(r.Context(), sc, f)
+		if err != nil {
+			return handlererrors.Map(err)
+		}
+
+		page.Total = total
+
+		return sienna.Paginated(w, r, dtoexpenses.FromModels(list), page)
+	}
+}
+
+// Get handles GET /api/v1/expenses/{id}.
+//
+//	@Summary		Get an expense
+//	@Description	One expense with its items.
+//	@Tags			expenses
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			id	path		string	true	"Expense ID"	format(uuid)
+//	@Success		200	{object}	apidoc.Envelope{data=dtoexpenses.Expense}
+//	@Failure		401	{object}	apidoc.Problem	"Not signed in"
+//	@Failure		404	{object}	apidoc.Problem	"No such expense"
+//	@Router			/api/v1/expenses/{id} [get]
+func Get(svc Service) sienna.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		sc, err := scope(r)
+		if err != nil {
+			return err
+		}
+
+		id, err := pathID(r, "The expense was not found.")
+		if err != nil {
+			return err
+		}
+
+		e, err := svc.Get(r.Context(), sc, id)
+		if err != nil {
+			return handlererrors.Map(err)
+		}
+
+		return sienna.OK(w, dtoexpenses.FromModel(e))
+	}
+}
+
+// Update handles PUT /api/v1/expenses/{id}.
+//
+//	@Summary		Replace an expense
+//	@Description	Replaces an expense entered by hand: time, total, currency, merchant and items. Items sent with their id keep it; items left out are deleted. Receipt expenses can't be edited (409); set their items' categories instead.
+//	@Tags			expenses
+//	@Accept			json
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			id		path		string						true	"Expense ID"	format(uuid)
+//	@Param			body	body		dtoexpenses.UpdateRequest	true	"Expense"
+//	@Success		200		{object}	apidoc.Envelope{data=dtoexpenses.Expense}
+//	@Failure		401		{object}	apidoc.Problem	"Not signed in"
+//	@Failure		404		{object}	apidoc.Problem	"No such expense"
+//	@Failure		409		{object}	apidoc.Problem	"A receipt expense (code receipt_read_only), or an item ID used elsewhere"
+//	@Failure		422		{object}	apidoc.Problem	"Invalid fields or category (code validation_error)"
+//	@Router			/api/v1/expenses/{id} [put]
+func Update(svc Service) sienna.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		sc, err := scope(r)
+		if err != nil {
+			return err
+		}
+
+		id, err := pathID(r, "The expense was not found.")
+		if err != nil {
+			return err
+		}
+
+		in, err := sienna.DecodeJSON[dtoexpenses.UpdateRequest](r, 256<<10)
+		if err != nil {
+			return err
+		}
+
+		e, err := in.ToModel(sc.UserID, id)
+		if err != nil {
+			return sienna.BadRequest("The request could not be read.")
+		}
+
+		updated, err := svc.Update(r.Context(), sc, e)
+		if err != nil {
+			return handlererrors.Map(err)
+		}
+
+		return sienna.OK(w, dtoexpenses.FromModel(updated))
+	}
+}
+
+// Delete handles DELETE /api/v1/expenses/{id}.
+//
+//	@Summary		Delete an expense
+//	@Description	Deletes an expense and its items, receipt expenses included.
+//	@Tags			expenses
+//	@Security		BearerAuth
+//	@Param			id	path	string	true	"Expense ID"	format(uuid)
+//	@Success		204
+//	@Failure		401	{object}	apidoc.Problem	"Not signed in"
+//	@Failure		404	{object}	apidoc.Problem	"No such expense"
+//	@Router			/api/v1/expenses/{id} [delete]
+func Delete(svc Service) sienna.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		sc, err := scope(r)
+		if err != nil {
+			return err
+		}
+
+		id, err := pathID(r, "The expense was not found.")
+		if err != nil {
+			return err
+		}
+
+		if err := svc.Delete(r.Context(), sc, id); err != nil {
+			return handlererrors.Map(err)
+		}
+
+		return sienna.NoContent(w)
+	}
+}
+
+// SetItemCategory handles PUT /api/v1/items/{id}/category.
+//
+//	@Summary		Categorize an item
+//	@Description	Sets or clears (empty category_id) an item's category, on any expense, receipt or manual.
+//	@Tags			expenses
+//	@Accept			json
+//	@Security		BearerAuth
+//	@Param			id		path	string							true	"Item ID"	format(uuid)
+//	@Param			body	body	dtoexpenses.SetCategoryRequest	true	"Category"
+//	@Success		204
+//	@Failure		401	{object}	apidoc.Problem	"Not signed in"
+//	@Failure		404	{object}	apidoc.Problem	"No such item"
+//	@Failure		422	{object}	apidoc.Problem	"Invalid or unknown category"
+//	@Router			/api/v1/items/{id}/category [put]
+func SetItemCategory(svc Service) sienna.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		sc, err := scope(r)
+		if err != nil {
+			return err
+		}
+
+		id, err := pathID(r, "The item was not found.")
+		if err != nil {
+			return err
+		}
+
+		in, err := sienna.DecodeJSON[dtoexpenses.SetCategoryRequest](r, 4<<10)
+		if err != nil {
+			return err
+		}
+
+		categoryID, err := dto.ParseID(in.CategoryID)
+		if err != nil {
+			return sienna.BadRequest("The request could not be read.")
+		}
+
+		if err := svc.SetItemCategory(r.Context(), sc, id, categoryID); err != nil {
+			return handlererrors.Map(err)
+		}
+
+		return sienna.NoContent(w)
+	}
+}

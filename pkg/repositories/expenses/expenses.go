@@ -1,0 +1,487 @@
+// Package expenses stores expenses and their items.
+//
+// Access is by household: every method that reads or changes an expense
+// takes the acting user's household and only sees that household's
+// expenses, whoever added them. owner_id records who added an expense.
+package expenses
+
+import (
+	"context"
+	"errors"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"sitnis/pkg/models"
+	"sitnis/pkg/repositories"
+)
+
+// ErrDuplicateInvoice means the household (or the user) already has an
+// expense with this invoice number: the receipt was imported before.
+var ErrDuplicateInvoice = errors.New("invoice already imported")
+
+// ErrIDTaken means an expense or item outside the household has this ID.
+var ErrIDTaken = errors.New("ID already in use")
+
+// ErrReceiptReadOnly means the expense was imported from a receipt, whose
+// details can't be edited.
+var ErrReceiptReadOnly = errors.New("receipt expenses can't be edited")
+
+// Repository reads and writes the expenses and expense_items tables.
+type Repository struct {
+	db repositories.DBTX
+}
+
+// New creates a repository.
+func New(db repositories.DBTX) *Repository {
+	return &Repository{db: db}
+}
+
+// Insert stores an expense with its items as s.UserID's, in s's
+// household. Inserting an ID the household already has is a no-op, so
+// client retries are safe; an ID outside it returns ErrIDTaken. An
+// invoice number the household (or the user) already has returns
+// ErrDuplicateInvoice. Items without an ID get one.
+func (r *Repository) Insert(ctx context.Context, s models.Scope, e models.Expense) error {
+	return repositories.InTx(ctx, r.db, func(tx pgx.Tx) error {
+		// An existing ID: a retry when it's the household's.
+		var household pgtype.UUID
+		err := tx.QueryRow(ctx, `SELECT household_id FROM expenses WHERE id = $1`, e.ID).Scan(&household)
+		switch {
+		case err == nil && household == s.HouseholdID:
+			return nil
+		case err == nil:
+			return ErrIDTaken
+		case !errors.Is(err, pgx.ErrNoRows):
+			return err
+		}
+
+		if e.InvoiceNumber != "" {
+			var dup bool
+			if err := tx.QueryRow(ctx, `
+				SELECT EXISTS (SELECT 1 FROM expenses WHERE household_id = $1 AND invoice_number = $2)`,
+				s.HouseholdID, e.InvoiceNumber).Scan(&dup); err != nil {
+				return err
+			}
+
+			if dup {
+				return ErrDuplicateInvoice
+			}
+		}
+
+		tag, err := tx.Exec(ctx, `
+			INSERT INTO expenses (id, owner_id, household_id, invoice_number, issued_at, total, currency, tax_id, merchant, location, url)
+			VALUES ($1, $2, $3, NULLIF($4, ''), $5, $6, $7, NULLIF($8, ''), $9, NULLIF($10, ''), NULLIF($11, ''))
+			ON CONFLICT (id) DO NOTHING`,
+			e.ID, s.UserID, s.HouseholdID, e.InvoiceNumber, e.IssuedAt, e.Total, e.Currency, e.TaxID, e.Merchant, e.Location, e.URL)
+		if repositories.IsUniqueViolation(err, "expenses_owner_id_invoice_number_key") {
+			return ErrDuplicateInvoice
+		}
+
+		if err != nil {
+			return err
+		}
+
+		if tag.RowsAffected() == 0 {
+			// Inserted concurrently: a retry racing itself, or another
+			// household's.
+			if err := tx.QueryRow(ctx, `SELECT household_id FROM expenses WHERE id = $1`, e.ID).Scan(&household); err != nil {
+				return err
+			}
+
+			if household != s.HouseholdID {
+				return ErrIDTaken
+			}
+
+			return nil
+		}
+
+		return insertItems(ctx, tx, s.UserID, s.HouseholdID, e.ID, e.Items)
+	})
+}
+
+// columns selects an expense row; optional text columns read as "".
+const columns = `e.id, e.owner_id, e.household_id, COALESCE(e.invoice_number, ''), e.issued_at, e.total, e.currency,
+	COALESCE(e.tax_id, ''), e.merchant, COALESCE(e.location, ''), COALESCE(e.url, '')`
+
+func scanExpense(row pgx.Row) (models.Expense, error) {
+	var e models.Expense
+	err := row.Scan(&e.ID, &e.OwnerID, &e.HouseholdID, &e.InvoiceNumber, &e.IssuedAt, &e.Total, &e.Currency,
+		&e.TaxID, &e.Merchant, &e.Location, &e.URL)
+
+	return e, err
+}
+
+// Get returns one of the household's expenses with its items, or
+// repositories.ErrNotFound.
+func (r *Repository) Get(ctx context.Context, householdID, id pgtype.UUID) (models.Expense, error) {
+	e, err := scanExpense(r.db.QueryRow(ctx, `SELECT `+columns+` FROM expenses e WHERE e.id = $1 AND e.household_id = $2`, id, householdID))
+	if err != nil {
+		return models.Expense{}, repositories.NotFound(err)
+	}
+
+	items, err := r.items(ctx, householdID, []pgtype.UUID{id})
+	if err != nil {
+		return models.Expense{}, err
+	}
+
+	e.Items = items[id]
+
+	return e, nil
+}
+
+// List returns a page of the household's expenses with their items,
+// newest first, and how many match in all.
+func (r *Repository) List(ctx context.Context, householdID pgtype.UUID, f models.ExpenseFilter) ([]models.Expense, int, error) {
+	var from, to pgtype.Timestamptz
+	if !f.From.IsZero() {
+		from = pgtype.Timestamptz{Time: f.From, Valid: true}
+	}
+
+	if !f.To.IsZero() {
+		to = pgtype.Timestamptz{Time: f.To, Valid: true}
+	}
+
+	var limit pgtype.Int8
+	if f.Limit > 0 {
+		limit = pgtype.Int8{Int64: int64(f.Limit), Valid: true}
+	}
+
+	const where = `
+		WHERE e.household_id = $1
+		  AND ($2::timestamptz IS NULL OR e.issued_at >= $2)
+		  AND ($3::timestamptz IS NULL OR e.issued_at < $3)
+		  AND ($4::uuid IS NULL OR e.owner_id = $4)`
+
+	var total int
+	if err := r.db.QueryRow(ctx, `SELECT count(*) FROM expenses e`+where, householdID, from, to, f.OwnerID).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+
+	if total == 0 || f.Offset >= total {
+		return []models.Expense{}, total, nil
+	}
+
+	rows, err := r.db.Query(ctx, `
+		SELECT `+columns+` FROM expenses e`+where+`
+		ORDER BY e.issued_at DESC, e.id DESC
+		LIMIT $5 OFFSET $6`, householdID, from, to, f.OwnerID, limit, max(f.Offset, 0))
+	if err != nil {
+		return nil, 0, err
+	}
+
+	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (models.Expense, error) {
+		return scanExpense(row)
+	})
+	if err != nil || len(list) == 0 {
+		return list, total, err
+	}
+
+	ids := make([]pgtype.UUID, len(list))
+	for i, e := range list {
+		ids[i] = e.ID
+	}
+
+	items, err := r.items(ctx, householdID, ids)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	for i := range list {
+		list[i].Items = items[list[i].ID]
+	}
+
+	return list, total, nil
+}
+
+// items returns the items of the given expenses, by expense, in ID order.
+func (r *Repository) items(ctx context.Context, householdID pgtype.UUID, expenseIDs []pgtype.UUID) (map[pgtype.UUID][]models.Item, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT i.id, i.expense_id, i.owner_id, i.household_id, i.category_id, i.name, i.quantity, i.total,
+			COALESCE(i.gtin, ''), COALESCE(i.category_source, ''), COALESCE(c.name, '')
+		FROM expense_items i
+		LEFT JOIN categories c ON c.id = i.category_id AND c.household_id = i.household_id
+		WHERE i.household_id = $1 AND i.expense_id = ANY($2)
+		ORDER BY i.expense_id, i.id`, householdID, expenseIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	items, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (models.Item, error) {
+		var it models.Item
+		err := row.Scan(&it.ID, &it.ExpenseID, &it.OwnerID, &it.HouseholdID, &it.CategoryID, &it.Name, &it.Quantity, &it.Total,
+			&it.GTIN, &it.CategorySource, &it.CategoryName)
+
+		return it, err
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	out := make(map[pgtype.UUID][]models.Item, len(expenseIDs))
+	for _, it := range items {
+		out[it.ExpenseID] = append(out[it.ExpenseID], it)
+	}
+
+	return out, nil
+}
+
+// Update replaces a manual expense's fields (time, total, currency,
+// merchant) and items; any member may. A receipt expense returns
+// ErrReceiptReadOnly: its details come from the receipt. Unknown expenses
+// give repositories.ErrNotFound.
+func (r *Repository) Update(ctx context.Context, householdID pgtype.UUID, e models.Expense) error {
+	return repositories.InTx(ctx, r.db, func(tx pgx.Tx) error {
+		var receipt bool
+		var owner pgtype.UUID
+		err := tx.QueryRow(ctx, `
+			SELECT invoice_number IS NOT NULL, owner_id FROM expenses
+			WHERE id = $1 AND household_id = $2 FOR UPDATE`, e.ID, householdID).Scan(&receipt, &owner)
+		if err != nil {
+			return repositories.NotFound(err)
+		}
+
+		if receipt {
+			return ErrReceiptReadOnly
+		}
+
+		if _, err := tx.Exec(ctx, `
+			UPDATE expenses SET issued_at = $3, total = $4, currency = $5, merchant = $6
+			WHERE id = $1 AND household_id = $2`,
+			e.ID, householdID, e.IssuedAt, e.Total, e.Currency, e.Merchant); err != nil {
+			return err
+		}
+
+		return replaceItems(ctx, tx, owner, householdID, e.ID, e.Items)
+	})
+}
+
+// ReplaceItems replaces an expense's items. Items without an ID get one.
+// Unknown expenses give repositories.ErrNotFound.
+func (r *Repository) ReplaceItems(ctx context.Context, householdID, expenseID pgtype.UUID, items []models.Item) error {
+	return repositories.InTx(ctx, r.db, func(tx pgx.Tx) error {
+		owner, err := expenseOwner(ctx, tx, householdID, expenseID)
+		if err != nil {
+			return err
+		}
+
+		return replaceItems(ctx, tx, owner, householdID, expenseID, items)
+	})
+}
+
+// expenseOwner returns who added one of the household's expenses, or
+// repositories.ErrNotFound.
+func expenseOwner(ctx context.Context, tx pgx.Tx, householdID, expenseID pgtype.UUID) (pgtype.UUID, error) {
+	var owner pgtype.UUID
+	err := tx.QueryRow(ctx, `SELECT owner_id FROM expenses WHERE id = $1 AND household_id = $2`, expenseID, householdID).Scan(&owner)
+
+	return owner, repositories.NotFound(err)
+}
+
+// replaceItems deletes an expense's items and copies in new ones.
+func replaceItems(ctx context.Context, tx pgx.Tx, ownerID, householdID, expenseID pgtype.UUID, items []models.Item) error {
+	if _, err := tx.Exec(ctx, `DELETE FROM expense_items WHERE expense_id = $1 AND household_id = $2`, expenseID, householdID); err != nil {
+		return err
+	}
+
+	return insertItems(ctx, tx, ownerID, householdID, expenseID, items)
+}
+
+// insertItems copies in an expense's items (ownerID is the expense's
+// owner); those without an ID get one. GTIN and CategorySource are stored
+// as given ("" as NULL).
+func insertItems(ctx context.Context, tx pgx.Tx, ownerID, householdID, expenseID pgtype.UUID, items []models.Item) error {
+	if len(items) == 0 {
+		return nil
+	}
+
+	rows := make([][]any, 0, len(items))
+	for _, it := range items {
+		id := it.ID
+		if !id.Valid {
+			id = models.NewID()
+		}
+
+		rows = append(rows, []any{id, expenseID, ownerID, householdID, it.CategoryID, it.Name, it.Quantity, it.Total,
+			nullable(it.GTIN), nullable(string(it.CategorySource))})
+	}
+
+	_, err := tx.CopyFrom(ctx, pgx.Identifier{"expense_items"},
+		[]string{"id", "expense_id", "owner_id", "household_id", "category_id", "name", "quantity", "total", "gtin", "category_source"},
+		pgx.CopyFromRows(rows))
+	if repositories.IsUniqueViolation(err, "expense_items_pkey") {
+		return ErrIDTaken
+	}
+
+	return err
+}
+
+// SetItemCategory sets or clears (invalid categoryID) an item's category:
+// a member's choice, which automatic categorization then leaves alone.
+// Unknown items give repositories.ErrNotFound. The same-household foreign
+// key refuses another household's category.
+func (r *Repository) SetItemCategory(ctx context.Context, householdID, itemID, categoryID pgtype.UUID) error {
+	tag, err := r.db.Exec(ctx, `
+		UPDATE expense_items SET category_id = $3, category_source = 'user'
+		WHERE id = $1 AND household_id = $2`, itemID, householdID, categoryID)
+	if err != nil {
+		return err
+	}
+
+	if tag.RowsAffected() == 0 {
+		return repositories.ErrNotFound
+	}
+
+	return nil
+}
+
+// ItemsToCategorize returns up to limit items that automatic
+// categorization may set (no category source, or an automatic one),
+// across all households, in ID order after afterID (invalid: from the
+// start), with their expense's shop. Only ID, OwnerID, HouseholdID,
+// CategoryID, Name, GTIN and CategorySource are set.
+func (r *Repository) ItemsToCategorize(ctx context.Context, afterID pgtype.UUID, limit int) ([]models.ShopItem, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT i.id, i.owner_id, i.household_id, i.category_id, i.name, COALESCE(i.gtin, ''), COALESCE(i.category_source, ''),
+			COALESCE(e.tax_id, ''), e.merchant
+		FROM expense_items i JOIN expenses e ON e.id = i.expense_id
+		WHERE (i.category_source IS NULL OR i.category_source IN ('price_list', 'shop'))
+		  AND ($1::uuid IS NULL OR i.id > $1)
+		ORDER BY i.id
+		LIMIT $2`, afterID, limit)
+	if err != nil {
+		return nil, err
+	}
+
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (models.ShopItem, error) {
+		var it models.ShopItem
+		err := row.Scan(&it.ID, &it.OwnerID, &it.HouseholdID, &it.CategoryID, &it.Name, &it.GTIN, &it.CategorySource,
+			&it.Shop.TaxID, &it.Shop.Name)
+
+		return it, err
+	})
+}
+
+// SetAutoCategories stores categories set automatically, with each
+// item's CategorySource (price_list or shop). An item a member
+// categorized in the meantime, or that moved to another household, is
+// left alone.
+func (r *Repository) SetAutoCategories(ctx context.Context, items []models.Item) error {
+	if len(items) == 0 {
+		return nil
+	}
+
+	ids := make([]pgtype.UUID, len(items))
+	households := make([]pgtype.UUID, len(items))
+	cats := make([]pgtype.UUID, len(items))
+	sources := make([]string, len(items))
+	for i, it := range items {
+		ids[i], households[i], cats[i] = it.ID, it.HouseholdID, it.CategoryID
+		sources[i] = string(it.CategorySource)
+		if sources[i] == "" || it.CategorySource == models.CategoryByUser {
+			sources[i] = string(models.CategoryByPriceList)
+		}
+	}
+
+	_, err := r.db.Exec(ctx, `
+		UPDATE expense_items i SET category_id = u.category_id, category_source = u.source
+		FROM unnest($1::uuid[], $2::uuid[], $3::uuid[], $4::text[]) AS u (id, household_id, category_id, source)
+		WHERE i.id = u.id AND i.household_id = u.household_id
+		  AND (i.category_source IS NULL OR i.category_source IN ('price_list', 'shop'))`,
+		ids, households, cats, sources)
+
+	return err
+}
+
+// nullable stores "" as NULL.
+func nullable(s string) any {
+	if s == "" {
+		return nil
+	}
+
+	return s
+}
+
+// Delete removes one of the household's expenses and its items; any
+// member may. Unknown expenses give repositories.ErrNotFound.
+func (r *Repository) Delete(ctx context.Context, householdID, id pgtype.UUID) error {
+	tag, err := r.db.Exec(ctx, `DELETE FROM expenses WHERE id = $1 AND household_id = $2`, id, householdID)
+	if err != nil {
+		return err
+	}
+
+	if tag.RowsAffected() == 0 {
+		return repositories.ErrNotFound
+	}
+
+	return nil
+}
+
+// ReceiptURL returns the verification link of a receipt expense and
+// whether its items were already fetched. A manual expense has no link
+// (""). Unknown expenses give repositories.ErrNotFound.
+func (r *Repository) ReceiptURL(ctx context.Context, householdID, id pgtype.UUID) (string, bool, error) {
+	var link pgtype.Text
+	var fetched bool
+
+	err := r.db.QueryRow(ctx, `
+		SELECT e.url, EXISTS (SELECT 1 FROM expense_items i WHERE i.expense_id = e.id)
+		FROM expenses e WHERE e.id = $1 AND e.household_id = $2`, id, householdID).
+		Scan(&link, &fetched)
+	if err != nil {
+		return "", false, repositories.NotFound(err)
+	}
+
+	return link.String, fetched, nil
+}
+
+// ApplyReceipt stores what the portal says about a receipt expense: the
+// seller and the items (replacing any), in one transaction. Item IDs are
+// generated; barcodes and categories are stored as the items carry them.
+func (r *Repository) ApplyReceipt(ctx context.Context, householdID, id pgtype.UUID, rc models.Receipt) error {
+	return repositories.InTx(ctx, r.db, func(tx pgx.Tx) error {
+		var owner pgtype.UUID
+		err := tx.QueryRow(ctx, `
+			UPDATE expenses SET tax_id = NULLIF($3, ''), merchant = $4, location = NULLIF($5, '')
+			WHERE id = $1 AND household_id = $2
+			RETURNING owner_id`,
+			id, householdID, rc.TaxID, rc.Merchant, rc.Location).Scan(&owner)
+		if err != nil {
+			return repositories.NotFound(err)
+		}
+
+		if _, err := tx.Exec(ctx, `DELETE FROM expense_items WHERE expense_id = $1 AND household_id = $2`, id, householdID); err != nil {
+			return err
+		}
+
+		items := make([]models.Item, len(rc.Items))
+		for i, it := range rc.Items {
+			it.ID = models.NewID()
+			items[i] = it
+		}
+
+		return insertItems(ctx, tx, owner, householdID, id, items)
+	})
+}
+
+// PendingReceipts lists receipt expenses (with a verification link) that
+// have no items yet, oldest first, across all households: the work for
+// the receipt background jobs.
+func (r *Repository) PendingReceipts(ctx context.Context, limit int) ([]models.ReceiptRef, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT e.household_id, e.id FROM expenses e
+		WHERE e.url IS NOT NULL
+		  AND NOT EXISTS (SELECT 1 FROM expense_items i WHERE i.expense_id = e.id)
+		ORDER BY e.id
+		LIMIT $1`, limit)
+	if err != nil {
+		return nil, err
+	}
+
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (models.ReceiptRef, error) {
+		var ref models.ReceiptRef
+		err := row.Scan(&ref.HouseholdID, &ref.ExpenseID)
+
+		return ref, err
+	})
+}
