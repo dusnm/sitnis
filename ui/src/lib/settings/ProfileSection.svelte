@@ -1,0 +1,159 @@
+<script lang="ts">
+	import { ApiError, del, put } from '#lib/api.ts';
+	import Avatar from '#lib/components/Avatar.svelte';
+	import { fieldMessage, message } from '#lib/messages.ts';
+	import { profile, setProfile } from '#lib/profile.svelte.ts';
+	import { loadHousehold, session } from '#lib/session.svelte.ts';
+	import type { Profile } from '#lib/types.ts';
+
+	const ACCEPT = 'image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif';
+
+	let name = $state('');
+	let nameError = $state('');
+	let error = $state('');
+	let busy = $state<'name' | 'photo' | 'remove' | null>(null);
+	let saved = $state(false);
+	let input = $state<HTMLInputElement>();
+
+	// The form starts from the profile once it loads. Only then: an empty
+	// field is the user's edit, not a reason to refill it, and reloads of
+	// the profile (e.g. after making an invite) mustn't undo typing.
+	let filledFor = '';
+	$effect(() => {
+		const p = profile.data;
+		if (p && p.id !== filledFor) {
+			filledFor = p.id;
+			name = p.display_name;
+		}
+	});
+
+	const changed = $derived(!!profile.data && name.trim() !== profile.data.display_name);
+
+	async function after(p: Profile) {
+		setProfile(p);
+		// Members' names and photos are shown from the household.
+		await loadHousehold().catch(() => {});
+	}
+
+	async function saveName(e: SubmitEvent) {
+		e.preventDefault();
+		busy = 'name';
+		error = nameError = '';
+		saved = false;
+		try {
+			const { data } = await put<Profile>('/profile', { display_name: name.trim() });
+			await after(data);
+			name = data.display_name;
+			saved = true;
+		} catch (err) {
+			if (err instanceof ApiError && err.fields.display_name) nameError = fieldMessage(err.fields.display_name) ?? '';
+			else error = message(err);
+		} finally {
+			busy = null;
+		}
+	}
+
+	async function upload(e: Event) {
+		const el = e.currentTarget as HTMLInputElement;
+		const file = el.files?.[0];
+		el.value = '';
+		if (!file) return;
+
+		busy = 'photo';
+		error = '';
+		try {
+			const { data } = await put<Profile>('/profile/photo', undefined, { raw: file });
+			await after(data);
+		} catch (err) {
+			error = message(err, 'photo');
+		} finally {
+			busy = null;
+		}
+	}
+
+	async function remove() {
+		if (!confirm('Ukloniti profilnu fotografiju?')) return;
+		busy = 'remove';
+		error = '';
+		try {
+			await del('/profile/photo');
+			if (profile.data) await after({ ...profile.data, photo_version: undefined });
+		} catch (err) {
+			error = message(err);
+		} finally {
+			busy = null;
+		}
+	}
+</script>
+
+<section class="card stack" id="profil" aria-labelledby="profil-title">
+	<h2 id="profil-title">Profil</h2>
+
+	{#if error}<div class="alert" role="alert">{error}</div>{/if}
+
+	{#if profile.data}
+		<div class="photo">
+			<Avatar userID={profile.data.id} version={profile.data.photo_version} name={profile.data.display_name} size={88} />
+			<div class="stack-tight">
+				<div class="row">
+					<button type="button" class="btn small" disabled={busy !== null} onclick={() => input?.click()}>
+						{#if busy === 'photo'}<span class="spinner"></span>{/if}
+						{profile.data.photo_version ? 'Promeni fotografiju' : 'Dodaj fotografiju'}
+					</button>
+					{#if profile.data.photo_version}
+						<button type="button" class="btn small ghost danger" disabled={busy !== null} onclick={remove}>Ukloni</button>
+					{/if}
+				</div>
+				<p class="small muted">JPG, PNG, WebP ili HEIC, do 15 MB. Čuva se kvadratni isečak sa sredine.</p>
+			</div>
+			<input bind:this={input} type="file" accept={ACCEPT} hidden onchange={upload} />
+		</div>
+
+		<form class="stack-tight" onsubmit={saveName}>
+			<label class="field">
+				<span>Ime i prezime</span>
+				<div class="row">
+					<input class="grow" bind:value={name} maxlength="100" required autocomplete="name" oninput={() => (saved = false)} />
+					<button class="btn primary" disabled={!changed || busy !== null}>
+						{#if busy === 'name'}<span class="spinner"></span>{/if} Sačuvaj
+					</button>
+				</div>
+				{#if nameError}<small class="error">{nameError}</small>{/if}
+			</label>
+			{#if saved}<p class="small muted" role="status">Ime je sačuvano.</p>{/if}
+		</form>
+
+		<p class="small muted">Email: {profile.data.email}</p>
+	{:else}
+		<p class="muted"><span class="spinner"></span> Učitavanje…</p>
+	{/if}
+</section>
+
+<style>
+	h2 {
+		margin: 0;
+	}
+
+	.photo {
+		display: flex;
+		align-items: center;
+		gap: 16px;
+	}
+
+	.stack-tight > * + * {
+		margin-top: 6px;
+	}
+
+	.stack-tight p {
+		margin-bottom: 0;
+	}
+
+	.grow {
+		flex: 1;
+		min-width: 0;
+	}
+
+	.error {
+		color: var(--danger);
+	}
+</style>

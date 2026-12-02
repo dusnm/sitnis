@@ -1,0 +1,399 @@
+<script lang="ts">
+	import { ACCENTS, FONT_SIZES, MAX_FONT, MIN_FONT, type ColorMode } from '#lib/prefs.ts';
+	import { saving, settings, update } from '#lib/settings.svelte.ts';
+	import { put } from '#lib/api.ts';
+	import { message } from '#lib/messages.ts';
+	import { profile, setProfile } from '#lib/profile.svelte.ts';
+	import type { Profile } from '#lib/types.ts';
+	const modes: { mode: ColorMode; label: string }[] = [
+		{ mode: 'dark', label: 'Tamni' },
+		{ mode: 'light', label: 'Svetli' },
+		{ mode: 'system', label: 'Sistemski' }
+	];
+
+	const status = $derived(
+		{
+			idle: '',
+			saving: 'Čuvam…',
+			saved: 'Sačuvano',
+			error: 'Čuvanje nije uspelo; podešavanja važe na ovom uređaju.'
+		}[saving.status]
+	);
+
+	// Arrow keys move the selection within the swatches, as in a radio group.
+	function swatchKey(e: KeyboardEvent, i: number) {
+		const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+		if (!step) return;
+		e.preventDefault();
+		const next = ACCENTS[(i + step + ACCENTS.length) % ACCENTS.length];
+		update({ accent: next.name });
+		(e.currentTarget as HTMLElement).parentElement?.querySelector<HTMLElement>(`[data-accent="${next.name}"]`)?.focus();
+	}
+
+	// The display currency belongs to the account, not the device.
+	let currencyBusy = $state(false);
+	let currencyError = $state('');
+
+	async function setCurrency(currency: string) {
+		if (!profile.data) return;
+		currencyBusy = true;
+		currencyError = '';
+		try {
+			const { data } = await put<Profile>('/profile', { display_name: profile.data.display_name, currency });
+			setProfile(data);
+		} catch (err) {
+			currencyError = message(err);
+		} finally {
+			currencyBusy = false;
+		}
+	}
+</script>
+
+<section class="card stack" id="izgled" aria-labelledby="izgled-title">
+	<div class="spread">
+		<h2 id="izgled-title">Izgled</h2>
+		<span class="small muted" role="status">{status}</span>
+	</div>
+	<p class="small muted device-note">Podešavanja važe samo za ovaj uređaj.</p>
+
+	<div class="group">
+		<h3 id="font-label">Veličina slova</h3>
+		<div class="slider box">
+			<span class="aa min" aria-hidden="true">Aa</span>
+			<div class="track" style:--steps={FONT_SIZES.length - 1}>
+				<span class="line" aria-hidden="true"></span>
+				{#each FONT_SIZES as f, i (f)}
+					<span class="dot" style:--i={i} aria-hidden="true"></span>
+				{/each}
+				<input
+					type="range"
+					min={MIN_FONT}
+					max={MAX_FONT}
+					step="1"
+					value={settings.font_size}
+					aria-labelledby="font-label"
+					aria-valuetext={`${settings.font_size} px`}
+					oninput={(e) => update({ font_size: Number((e.currentTarget as HTMLInputElement).value) })}
+				/>
+			</div>
+			<span class="aa max" aria-hidden="true">Aa</span>
+		</div>
+	</div>
+
+	<div class="group">
+		<h3 id="mode-label">Režim boja</h3>
+		<div class="modes" role="group" aria-labelledby="mode-label">
+			{#each modes as m (m.mode)}
+				<button
+					type="button"
+					class="mode box"
+					class:on={settings.color_mode === m.mode}
+					aria-pressed={settings.color_mode === m.mode}
+					onclick={() => update({ color_mode: m.mode })}
+				>
+					<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+						{#if m.mode === 'dark'}
+							<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z" />
+						{:else if m.mode === 'light'}
+							<circle cx="12" cy="12" r="4" />
+							<path
+								d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"
+							/>
+						{:else}
+							<rect x="3" y="4" width="18" height="12" rx="1.5" />
+							<path d="M8 20h8M12 16v4" />
+						{/if}
+					</svg>
+					{m.label}
+				</button>
+			{/each}
+		</div>
+	</div>
+
+	<div class="group">
+		<h3 id="accent-label">Boja teme</h3>
+		<div class="swatches" role="radiogroup" aria-labelledby="accent-label">
+			{#each ACCENTS as a, i (a.name)}
+				<button
+					type="button"
+					role="radio"
+					class="swatch"
+					data-accent={a.name}
+					aria-checked={settings.accent === a.name}
+					aria-label={a.label}
+					title={a.label}
+					tabindex={settings.accent === a.name ? 0 : -1}
+					style:--swatch={`light-dark(${a.light}, ${a.dark})`}
+					onclick={() => update({ accent: a.name })}
+					onkeydown={(e) => swatchKey(e, i)}
+				></button>
+			{/each}
+		</div>
+	</div>
+
+	<div class="group">
+		<h3 id="currency-label">Valuta prikaza</h3>
+		<div class="row currency">
+			<select
+				aria-labelledby="currency-label"
+				value={profile.data?.currency ?? 'RSD'}
+				disabled={!profile.data || currencyBusy}
+				onchange={(e) => setCurrency((e.currentTarget as HTMLSelectElement).value)}
+			>
+				<option value="RSD">RSD – srpski dinar</option>
+			</select>
+			{#if currencyError}<span class="small error">{currencyError}</span>{/if}
+		</div>
+		<p class="small muted hint">
+			Važi za ceo nalog. Iznosi u drugim valutama preračunavaju se po zvaničnom srednjem kursu Narodne banke Srbije.
+		</p>
+	</div>
+</section>
+
+<style>
+	h2,
+	h3 {
+		margin: 0;
+	}
+
+	h3 {
+		font-size: 1rem;
+		font-weight: 600;
+		margin-bottom: 10px;
+	}
+
+	.device-note {
+		margin: 4px 0 0;
+	}
+
+	.group + .group {
+		margin-top: 22px;
+	}
+
+	.currency select {
+		max-width: 280px;
+	}
+
+	.hint {
+		margin: 6px 0 0;
+	}
+
+	.error {
+		color: var(--danger);
+	}
+
+	.box {
+		border: 1px solid var(--border);
+		border-radius: var(--radius-sm);
+		background: var(--surface);
+	}
+
+	/* Font size: 11 dots on a line; the native range input on top. */
+	.slider {
+		display: flex;
+		align-items: center;
+		gap: 14px;
+		padding: 12px 16px;
+	}
+
+	/* The previews show the ends of the scale, whatever is chosen. */
+	.aa {
+		color: var(--muted);
+		line-height: 1;
+	}
+
+	.aa.min {
+		font-size: 12px;
+	}
+
+	.aa.max {
+		font-size: 22px;
+	}
+
+	.track {
+		--thumb: 22px;
+		--pad: calc(var(--thumb) / 2);
+		position: relative;
+		flex: 1;
+		height: 28px;
+	}
+
+	.line {
+		position: absolute;
+		left: var(--pad);
+		right: var(--pad);
+		top: 50%;
+		height: 3px;
+		margin-top: -1.5px;
+		border-radius: 2px;
+		background: var(--muted);
+		opacity: 0.6;
+	}
+
+	.dot {
+		position: absolute;
+		top: 50%;
+		left: calc(var(--pad) + (100% - var(--thumb)) * var(--i) / var(--steps));
+		width: 12px;
+		height: 12px;
+		border-radius: 50%;
+		background: var(--muted);
+		transform: translate(-50%, -50%);
+	}
+
+	input[type='range'] {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		min-height: 0;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		box-shadow: none;
+		background: transparent;
+		appearance: none;
+		cursor: pointer;
+	}
+
+	input[type='range']::-webkit-slider-runnable-track {
+		background: transparent;
+	}
+
+	input[type='range']::-moz-range-track {
+		background: transparent;
+	}
+
+	input[type='range']::-webkit-slider-thumb {
+		appearance: none;
+		width: var(--thumb);
+		height: var(--thumb);
+		border: 0;
+		border-radius: 50%;
+		background: var(--accent);
+		box-shadow: 0 0 0 3px var(--surface);
+	}
+
+	input[type='range']::-moz-range-thumb {
+		width: var(--thumb);
+		height: var(--thumb);
+		border: 0;
+		border-radius: 50%;
+		background: var(--accent);
+		box-shadow: 0 0 0 3px var(--surface);
+	}
+
+	input[type='range']:focus-visible {
+		outline: none;
+	}
+
+	input[type='range']:focus-visible::-webkit-slider-thumb {
+		box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--accent);
+	}
+
+	input[type='range']:focus-visible::-moz-range-thumb {
+		box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--accent);
+	}
+
+	/* Color mode: three equal boxes. */
+	.modes {
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
+		gap: 12px;
+	}
+
+	.mode {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 8px;
+		min-height: 56px;
+		color: var(--muted);
+		font: inherit;
+		font-size: 1.05rem;
+		cursor: pointer;
+		transition: border-color 0.15s, color 0.15s;
+	}
+
+	.mode:hover {
+		color: var(--text);
+	}
+
+	.mode.on {
+		color: var(--accent);
+		border-color: var(--accent);
+	}
+
+	.mode svg {
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.8;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+
+	.mode:focus-visible,
+	.swatch:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+	}
+
+	/* Accent swatches. */
+	.swatches {
+		display: grid;
+		grid-template-columns: repeat(9, minmax(0, 32px));
+		gap: 12px;
+		padding: 4px 6px;
+	}
+
+	.swatch {
+		width: 100%;
+		aspect-ratio: 1;
+		padding: 0;
+		border: 0;
+		border-radius: 50%;
+		background: var(--swatch);
+		cursor: pointer;
+		transition: transform 0.1s;
+	}
+
+	.swatch:hover {
+		transform: scale(1.08);
+	}
+
+	.swatch[aria-checked='true'] {
+		box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--swatch);
+	}
+
+	@media (max-width: 720px) {
+		.slider {
+			gap: 10px;
+			padding: 10px 12px;
+		}
+
+		.track {
+			--thumb: 20px;
+		}
+
+		.dot {
+			width: 8px;
+			height: 8px;
+		}
+
+		.swatches {
+			gap: 7px;
+			padding: 4px 4px;
+		}
+
+		.modes {
+			gap: 8px;
+		}
+
+		.mode {
+			flex-direction: column;
+			gap: 4px;
+			min-height: 64px;
+			font-size: 0.95rem;
+		}
+	}
+</style>
