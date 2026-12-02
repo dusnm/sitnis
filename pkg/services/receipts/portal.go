@@ -1,0 +1,229 @@
+package receipts
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math/big"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"sitnis/pkg/models"
+	"sitnis/pkg/pricelists"
+	"sitnis/pkg/services/httpclient"
+	"sitnis/pkg/verificationurl"
+)
+
+// PortalHost is the Tax Administration's receipt verification host; the
+// QR code on every fiscal receipt links to it.
+const PortalHost = verificationurl.Host
+
+var (
+	// ErrReceiptNotFound means the portal doesn't know the receipt.
+	ErrReceiptNotFound = errors.New("receipt not found on the tax administration portal")
+
+	// ErrInvalidReceipt means the portal answered, but the receipt is
+	// invalid or its data can't be used.
+	ErrInvalidReceipt = errors.New("invalid receipt data from the tax administration portal")
+)
+
+// Portal fetches receipt details from the Tax Administration portal. The
+// verification page answers with JSON when asked for it.
+type Portal struct {
+	client httpclient.Client
+	// host is the only host Portal requests, so a link stored by a user
+	// can never make the server fetch anything else (SSRF).
+	host   string
+	scheme string
+}
+
+// NewPortal creates a fetcher using client. A cached client suits it:
+// receipts don't change once issued.
+func NewPortal(client httpclient.Client) *Portal {
+	return &Portal{client: client, host: PortalHost, scheme: "https"}
+}
+
+// CheckLink reports whether link is a receipt verification link on the
+// portal: https://suf.purs.gov.rs/v/?vl=…
+func (p *Portal) CheckLink(link string) error {
+	u, err := url.Parse(link)
+	if err != nil || u.Scheme != p.scheme || u.Host != p.host || u.User != nil ||
+		u.Path != "/v/" || u.Query().Get("vl") == "" {
+		return ErrInvalidQR
+	}
+
+	return nil
+}
+
+// portalReceipt is the part of the portal's JSON that sitnis uses. Numbers
+// are kept as written (json.Number) so amounts convert exactly.
+type portalReceipt struct {
+	IsValid        bool `json:"isValid"`
+	InvoiceRequest struct {
+		TaxID           string `json:"taxId"`
+		BusinessName    string `json:"businessName"`
+		LocationName    string `json:"locationName"`
+		TransactionType int    `json:"transactionType"`
+		Items           []struct {
+			Name       string      `json:"name"`
+			Quantity   json.Number `json:"quantity"`
+			TotalPrice json.Number `json:"totalPrice"`
+			GTIN       looseString `json:"gtin"`
+		} `json:"items"`
+	} `json:"invoiceRequest"`
+	InvoiceResult struct {
+		TotalAmount   json.Number `json:"totalAmount"`
+		InvoiceNumber string      `json:"invoiceNumber"`
+		SDCTime       time.Time   `json:"sdcTime"`
+	} `json:"invoiceResult"`
+}
+
+// transactionRefund marks a refund receipt (0 is a sale).
+const transactionRefund = 1
+
+// Fetch gets a receipt's details. Errors are ErrInvalidQR (not a portal
+// link), ErrReceiptNotFound, ErrInvalidReceipt (worth no retry), or
+// ErrPortalUnavailable (retry later).
+func (p *Portal) Fetch(ctx context.Context, link string) (models.Receipt, error) {
+	if err := p.CheckLink(link); err != nil {
+		return models.Receipt{}, err
+	}
+
+	var r portalReceipt
+	if err := p.client.GetJSON(ctx, link, nil, &r); err != nil {
+		return models.Receipt{}, classify(err)
+	}
+
+	return r.toModel()
+}
+
+// classify maps client errors to the service's: transient ones become
+// ErrPortalUnavailable, a 404 ErrReceiptNotFound, the rest ErrInvalidReceipt.
+func classify(err error) error {
+	var status *httpclient.StatusError
+	switch {
+	case errors.Is(err, httpclient.ErrUnavailable), errors.Is(err, context.DeadlineExceeded):
+		return fmt.Errorf("%w: %w", ErrPortalUnavailable, err)
+	case errors.As(err, &status) && (status.StatusCode == http.StatusNotFound || status.StatusCode == http.StatusGone):
+		return fmt.Errorf("%w: %w", ErrReceiptNotFound, err)
+	case errors.As(err, &status) && (status.StatusCode >= 500 || status.StatusCode == http.StatusTooManyRequests):
+		return fmt.Errorf("%w: %w", ErrPortalUnavailable, err)
+	}
+
+	return fmt.Errorf("%w: %w", ErrInvalidReceipt, err)
+}
+
+func (r portalReceipt) toModel() (models.Receipt, error) {
+	if !r.IsValid {
+		return models.Receipt{}, fmt.Errorf("%w: the portal marks it invalid", ErrInvalidReceipt)
+	}
+
+	sign := int64(1)
+	if r.InvoiceRequest.TransactionType == transactionRefund {
+		sign = -1
+	}
+
+	total, err := minorUnits(r.InvoiceResult.TotalAmount, 2)
+	if err != nil {
+		return models.Receipt{}, fmt.Errorf("%w: total: %w", ErrInvalidReceipt, err)
+	}
+
+	out := models.Receipt{
+		InvoiceNumber: r.InvoiceResult.InvoiceNumber,
+		IssuedAt:      r.InvoiceResult.SDCTime,
+		Total:         models.Amount(sign * total),
+		TaxID:         strings.TrimSpace(r.InvoiceRequest.TaxID),
+		Merchant:      strings.TrimSpace(r.InvoiceRequest.BusinessName),
+		Location:      strings.TrimSpace(r.InvoiceRequest.LocationName),
+	}
+
+	if out.Merchant == "" || out.InvoiceNumber == "" || out.IssuedAt.IsZero() {
+		return models.Receipt{}, fmt.Errorf("%w: missing merchant, invoice number or time", ErrInvalidReceipt)
+	}
+
+	for i, it := range r.InvoiceRequest.Items {
+		qty, err := minorUnits(it.Quantity, 3)
+		if err != nil || qty <= 0 {
+			return models.Receipt{}, fmt.Errorf("%w: item %d quantity %q", ErrInvalidReceipt, i, it.Quantity)
+		}
+
+		itemTotal, err := minorUnits(it.TotalPrice, 2)
+		if err != nil {
+			return models.Receipt{}, fmt.Errorf("%w: item %d total: %w", ErrInvalidReceipt, i, err)
+		}
+
+		// Names are kept exactly as printed, leading spaces and all.
+		if strings.TrimSpace(it.Name) == "" {
+			return models.Receipt{}, fmt.Errorf("%w: item %d has no name", ErrInvalidReceipt, i)
+		}
+
+		// An invalid or store-internal barcode is dropped.
+		gtin, _ := pricelists.NormalizeGTIN(strings.TrimSpace(string(it.GTIN)))
+
+		out.Items = append(out.Items, models.Item{
+			Name:     it.Name,
+			Quantity: models.Quantity(qty),
+			Total:    models.Amount(sign * itemTotal),
+			GTIN:     gtin,
+		})
+	}
+
+	return out, nil
+}
+
+// looseString reads a JSON string or number as text: barcodes may come
+// either way.
+type looseString string
+
+func (l *looseString) UnmarshalJSON(b []byte) error {
+	if string(b) == "null" {
+		*l = ""
+		return nil
+	}
+
+	var s string
+	if err := json.Unmarshal(b, &s); err == nil {
+		*l = looseString(s)
+		return nil
+	}
+
+	var n json.Number
+	if err := json.Unmarshal(b, &n); err != nil {
+		return err
+	}
+
+	*l = looseString(n.String())
+
+	return nil
+}
+
+// minorUnits converts a decimal such as "450.0" or "1.234" to an integer
+// count of 10^-scale units (45000 para, 1234 thousandths), rounding half
+// away from zero beyond scale. It works on the decimal text, so no
+// precision is lost to floating point.
+func minorUnits(n json.Number, scale int) (int64, error) {
+	r, ok := new(big.Rat).SetString(string(n))
+	if !ok {
+		return 0, fmt.Errorf("%q is not a number", string(n))
+	}
+
+	r.Mul(r, new(big.Rat).SetInt(new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(scale)), nil)))
+
+	// Round half away from zero: add or subtract 1/2, then truncate.
+	half := big.NewRat(1, 2)
+	if r.Sign() < 0 {
+		r.Sub(r, half)
+	} else {
+		r.Add(r, half)
+	}
+
+	i := new(big.Int).Quo(r.Num(), r.Denom())
+	if !i.IsInt64() {
+		return 0, fmt.Errorf("%q is out of range", string(n))
+	}
+
+	return i.Int64(), nil
+}

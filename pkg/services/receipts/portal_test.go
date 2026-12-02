@@ -1,0 +1,217 @@
+package receipts
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"testing"
+
+	"sitnis/pkg/models"
+	"sitnis/pkg/services/httpclient"
+)
+
+// fakeClient answers GetJSON with a canned body or error.
+type fakeClient struct {
+	body string
+	err  error
+	urls []string
+}
+
+func (f *fakeClient) DoJSON(ctx context.Context, req httpclient.Request, out any) error {
+	return f.GetJSON(ctx, req.URL, req.Header, out)
+}
+
+func (f *fakeClient) GetJSON(_ context.Context, url string, _ http.Header, out any) error {
+	f.urls = append(f.urls, url)
+	if f.err != nil {
+		return f.err
+	}
+
+	return json.Unmarshal([]byte(f.body), out)
+}
+
+func (f *fakeClient) Close() {}
+
+const link = "https://suf.purs.gov.rs/v/?vl=A1o4WENFV0JCWjhY"
+
+// A synthetic receipt in the portal's shape: a sale with a fractional
+// quantity, a discount line and a leading space in a name.
+const portalJSON = `{
+  "isValid": true,
+  "invoiceRequest": {
+    "taxId": "100000001", "businessName": "PRODAVNICA D.O.O. ", "locationName": "1000001-Radnja Centar",
+    "cashier": "Test Kasir", "transactionType": 0,
+    "items": [
+      {"name": " Hleb Sava 500g KOM", "quantity": 1.0, "unitPrice": 89.99, "totalPrice": 89.99, "gtin": ""},
+      {"name": "Banane KG", "quantity": 1.234, "unitPrice": 189.0, "totalPrice": 233.23, "gtin": ""},
+      {"name": "Popust", "quantity": 1.0, "unitPrice": -10.0, "totalPrice": -10.0, "gtin": ""}
+    ]
+  },
+  "invoiceResult": {"totalAmount": 313.22, "invoiceNumber": "TEST0001-TEST0001-42", "sdcTime": "2026-11-25T18:30:52Z"},
+  "journal": "..."
+}`
+
+func TestFetchParsesReceipt(t *testing.T) {
+	client := &fakeClient{body: portalJSON}
+	rc, err := NewPortal(client).Fetch(t.Context(), link)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if rc.InvoiceNumber != "TEST0001-TEST0001-42" || rc.Total != 31322 || rc.TaxID != "100000001" ||
+		rc.Merchant != "PRODAVNICA D.O.O." || rc.Location != "1000001-Radnja Centar" || rc.IssuedAt.Unix() != 1795631452 {
+		t.Fatalf("receipt %+v", rc)
+	}
+
+	want := []models.Item{
+		{Name: " Hleb Sava 500g KOM", Quantity: 1000, Total: 8999},
+		{Name: "Banane KG", Quantity: 1234, Total: 23323},
+		{Name: "Popust", Quantity: 1000, Total: -1000},
+	}
+	if len(rc.Items) != len(want) {
+		t.Fatalf("%d items", len(rc.Items))
+	}
+
+	for i, it := range rc.Items {
+		if it.Name != want[i].Name || it.Quantity != want[i].Quantity || it.Total != want[i].Total {
+			t.Errorf("item %d = %+v, want %+v", i, it, want[i])
+		}
+	}
+
+	if len(client.urls) != 1 || client.urls[0] != link {
+		t.Fatalf("requested %v", client.urls)
+	}
+}
+
+func TestFetchRefundIsNegative(t *testing.T) {
+	body := `{"isValid": true, "invoiceRequest": {"businessName": "P", "transactionType": 1,
+		"items": [{"name": "Hleb", "quantity": 1, "totalPrice": 89.99}]},
+		"invoiceResult": {"totalAmount": 89.99, "invoiceNumber": "R-1", "sdcTime": "2026-11-25T18:30:52Z"}}`
+
+	rc, err := NewPortal(&fakeClient{body: body}).Fetch(t.Context(), link)
+	if err != nil || rc.Total != -8999 || rc.Items[0].Total != -8999 {
+		t.Fatalf("refund = %+v, %v", rc, err)
+	}
+}
+
+func TestFetchRejectsBadData(t *testing.T) {
+	for name, body := range map[string]string{
+		"marked invalid": `{"isValid": false}`,
+		"no merchant":    `{"isValid": true, "invoiceResult": {"totalAmount": 1, "invoiceNumber": "X", "sdcTime": "2026-11-25T18:30:52Z"}}`,
+		"zero quantity":  `{"isValid": true, "invoiceRequest": {"businessName": "P", "items": [{"name": "x", "quantity": 0, "totalPrice": 1}]}, "invoiceResult": {"totalAmount": 1, "invoiceNumber": "X", "sdcTime": "2026-11-25T18:30:52Z"}}`,
+		"nameless item":  `{"isValid": true, "invoiceRequest": {"businessName": "P", "items": [{"name": "  ", "quantity": 1, "totalPrice": 1}]}, "invoiceResult": {"totalAmount": 1, "invoiceNumber": "X", "sdcTime": "2026-11-25T18:30:52Z"}}`,
+	} {
+		if _, err := NewPortal(&fakeClient{body: body}).Fetch(t.Context(), link); !errors.Is(err, ErrInvalidReceipt) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestFetchClassifiesErrors(t *testing.T) {
+	cases := []struct {
+		name string
+		err  error
+		want error
+	}{
+		{"unreachable", fmt.Errorf("%w: dial tcp", httpclient.ErrUnavailable), ErrPortalUnavailable},
+		{"timeout", context.DeadlineExceeded, ErrPortalUnavailable},
+		{"503", &httpclient.StatusError{StatusCode: 503}, ErrPortalUnavailable},
+		{"429", &httpclient.StatusError{StatusCode: 429}, ErrPortalUnavailable},
+		{"404", &httpclient.StatusError{StatusCode: 404}, ErrReceiptNotFound},
+		{"400", &httpclient.StatusError{StatusCode: 400}, ErrInvalidReceipt},
+		{"not JSON", httpclient.ErrUnexpectedContentType, ErrInvalidReceipt},
+	}
+
+	for _, c := range cases {
+		if _, err := NewPortal(&fakeClient{err: c.err}).Fetch(t.Context(), link); !errors.Is(err, c.want) {
+			t.Errorf("%s: %v, want %v", c.name, err, c.want)
+		}
+	}
+}
+
+// Only portal verification links are ever requested, whatever a user
+// stored (SSRF).
+func TestCheckLinkRefusesOtherURLs(t *testing.T) {
+	client := &fakeClient{body: portalJSON}
+	p := NewPortal(client)
+
+	for _, bad := range []string{
+		"http://suf.purs.gov.rs/v/?vl=abc",           // not https
+		"https://evil.example.com/v/?vl=abc",         // other host
+		"https://suf.purs.gov.rs.evil.com/v/?vl=abc", // lookalike host
+		"https://suf.purs.gov.rs:8443/v/?vl=abc",     // other port
+		"https://user@suf.purs.gov.rs/v/?vl=abc",     // credentials
+		"https://suf.purs.gov.rs/admin/?vl=abc",      // other path
+		"https://suf.purs.gov.rs/v/",                 // no vl
+		"https://169.254.169.254/v/?vl=abc",          // metadata endpoint
+		"not a url",
+	} {
+		if _, err := p.Fetch(t.Context(), bad); !errors.Is(err, ErrInvalidQR) {
+			t.Errorf("%q: %v", bad, err)
+		}
+	}
+
+	if len(client.urls) != 0 {
+		t.Fatalf("requested %v", client.urls)
+	}
+}
+
+func TestMinorUnits(t *testing.T) {
+	cases := []struct {
+		in    string
+		scale int
+		want  int64
+	}{
+		{"450.0", 2, 45000},
+		{"450", 2, 45000},
+		{"1.15", 2, 115}, // 1.15 is 1.149999… as a float64
+		{"0.1", 2, 10},
+		{"89.99", 2, 8999},
+		{"0.005", 2, 1},
+		{"-1.005", 2, -101},
+		{"1.234", 3, 1234},
+		{"2", 3, 2000},
+		{"1e2", 2, 10000},
+	}
+
+	for _, c := range cases {
+		got, err := minorUnits(json.Number(c.in), c.scale)
+		if err != nil || got != c.want {
+			t.Errorf("minorUnits(%s, %d) = %d, %v; want %d", c.in, c.scale, got, err, c.want)
+		}
+	}
+
+	for _, bad := range []string{"", "abc", "1e30"} {
+		if _, err := minorUnits(json.Number(bad), 2); err == nil {
+			t.Errorf("minorUnits(%q) accepted", bad)
+		}
+	}
+}
+
+// Barcodes come as strings or numbers; invalid and store-internal ones
+// are dropped.
+func TestFetchParsesGTIN(t *testing.T) {
+	body := `{"isValid": true, "invoiceRequest": {"businessName": "P", "transactionType": 0, "items": [
+		{"name": "Pivo", "quantity": 1, "totalPrice": 1, "gtin": "8600498000012"},
+		{"name": "Sok", "quantity": 1, "totalPrice": 1, "gtin": 8600947909156},
+		{"name": "Banane", "quantity": 1, "totalPrice": 1, "gtin": "2250100000000"},
+		{"name": "Hleb", "quantity": 1, "totalPrice": 1, "gtin": "4810099042040"},
+		{"name": "Kafa", "quantity": 1, "totalPrice": 1, "gtin": ""},
+		{"name": "Voda", "quantity": 1, "totalPrice": 1, "gtin": null},
+		{"name": "Čaj", "quantity": 1, "totalPrice": 1}]},
+		"invoiceResult": {"totalAmount": 7, "invoiceNumber": "R-1", "sdcTime": "2026-11-25T18:30:52Z"}}`
+
+	rc, err := NewPortal(&fakeClient{body: body}).Fetch(t.Context(), link)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := []string{"08600498000012", "08600947909156", "", "", "", "", ""}
+	for i, w := range want {
+		if rc.Items[i].GTIN != w {
+			t.Errorf("item %d (%s) GTIN %q, want %q", i, rc.Items[i].Name, rc.Items[i].GTIN, w)
+		}
+	}
+}

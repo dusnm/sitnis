@@ -1,0 +1,296 @@
+package receipts
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"sitnis/pkg/models"
+)
+
+// Pending lists receipt expenses still waiting for their details;
+// *repositories/expenses.Repository implements it.
+type Pending interface {
+	PendingReceipts(ctx context.Context, limit int) ([]models.ReceiptRef, error)
+}
+
+// ItemFetcher fetches one receipt's details; *Service implements it.
+type ItemFetcher interface {
+	FetchItems(ctx context.Context, householdID, expenseID pgtype.UUID) error
+}
+
+// JobsConfig tunes the background jobs; DefaultJobsConfig gives sane
+// values.
+type JobsConfig struct {
+	// Workers is how many receipts are fetched at once; it bounds the
+	// load on the portal.
+	Workers int
+	// QueueSize bounds the in-memory queue. When it's full, Enqueue
+	// drops the job and the next sweep picks the receipt up again.
+	QueueSize int
+	// MaxAttempts is how many times a job is tried while the portal is
+	// unavailable before it's left for the next sweep.
+	MaxAttempts int
+	// RetryBase is the wait before the first retry; it doubles each time.
+	RetryBase time.Duration
+	// JobTimeout bounds one attempt.
+	JobTimeout time.Duration
+	// SweepInterval is how often receipts still missing their details
+	// are queued again (also at start); SweepBatch caps each sweep.
+	SweepInterval time.Duration
+	SweepBatch    int
+}
+
+// DefaultJobsConfig returns gentle defaults: two workers, retries after
+// 30 s, 1, 2 and 4 minutes, and a sweep every 10 minutes.
+func DefaultJobsConfig() JobsConfig {
+	return JobsConfig{
+		Workers:       2,
+		QueueSize:     256,
+		MaxAttempts:   5,
+		RetryBase:     30 * time.Second,
+		JobTimeout:    30 * time.Second,
+		SweepInterval: 10 * time.Minute,
+		SweepBatch:    500,
+	}
+}
+
+type job struct {
+	ref     models.ReceiptRef
+	attempt int
+}
+
+// Jobs fetches receipt details in the background. The queue lives in
+// memory; the database is the record of what's left to do (receipt
+// expenses without items), so a restart loses nothing: the first sweep
+// queues the rest again.
+//
+// A job that fails because the portal is unavailable is retried with
+// backoff. One that fails for good (a QR link that doesn't decode, a
+// receipt the portal doesn't know, or an answer that doesn't match the
+// QR code) is logged and skipped until the next restart, so it doesn't
+// hammer the portal.
+type Jobs struct {
+	fetcher ItemFetcher
+	pending Pending
+	cfg     JobsConfig
+	logger  *slog.Logger
+
+	queue  chan job
+	ctx    context.Context
+	cancel context.CancelFunc
+	wg     sync.WaitGroup
+
+	mu sync.Mutex
+	// active holds expenses queued, running or waiting for a retry.
+	active map[pgtype.UUID]bool
+	// failed holds expenses that failed for good, skipped by sweeps.
+	failed  map[pgtype.UUID]bool
+	timers  map[*time.Timer]bool
+	started bool
+	closed  bool
+}
+
+// NewJobs creates the jobs; Start runs them.
+func NewJobs(fetcher ItemFetcher, pending Pending, cfg JobsConfig, logger *slog.Logger) *Jobs {
+	ctx, cancel := context.WithCancel(context.Background())
+
+	return &Jobs{
+		fetcher: fetcher,
+		pending: pending,
+		cfg:     cfg,
+		logger:  logger.With("component", "receipt-jobs"),
+		queue:   make(chan job, cfg.QueueSize),
+		ctx:     ctx,
+		cancel:  cancel,
+		active:  map[pgtype.UUID]bool{},
+		failed:  map[pgtype.UUID]bool{},
+		timers:  map[*time.Timer]bool{},
+	}
+}
+
+// Start runs the workers and the sweeper, beginning with a sweep. It
+// returns at once; Close stops everything.
+func (j *Jobs) Start() {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+
+	if j.started || j.closed {
+		return
+	}
+
+	j.started = true
+
+	for range j.cfg.Workers {
+		j.wg.Go(j.work)
+	}
+
+	j.wg.Go(j.sweeper)
+}
+
+// Enqueue queues fetching an expense's receipt details, e.g. right after
+// it was imported. It reports false when the expense is already queued,
+// failed for good, or the queue is full (a later sweep retries it).
+func (j *Jobs) Enqueue(ref models.ReceiptRef) bool {
+	return j.push(job{ref: ref}, false)
+}
+
+// push queues a job. A retry is already marked active.
+func (j *Jobs) push(jb job, retry bool) bool {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+
+	id := jb.ref.ExpenseID
+	if j.closed || (!retry && (j.active[id] || j.failed[id])) {
+		return false
+	}
+
+	select {
+	case j.queue <- jb:
+		j.active[id] = true
+		return true
+	default:
+		delete(j.active, id)
+		j.logger.Warn("receipt queue full; the next sweep will retry", slog.String("expense", id.String()))
+
+		return false
+	}
+}
+
+func (j *Jobs) work() {
+	for {
+		select {
+		case <-j.ctx.Done():
+			return
+		case jb := <-j.queue:
+			j.run(jb)
+		}
+	}
+}
+
+func (j *Jobs) run(jb job) {
+	ctx, cancel := context.WithTimeout(j.ctx, j.cfg.JobTimeout)
+	err := j.fetcher.FetchItems(ctx, jb.ref.HouseholdID, jb.ref.ExpenseID)
+	cancel()
+
+	id := jb.ref.ExpenseID
+	attrs := []any{slog.String("expense", id.String()), slog.Int("attempt", jb.attempt+1)}
+
+	switch {
+	case err == nil:
+		j.done(id, false)
+		j.logger.Info("receipt details fetched", attrs...)
+	case j.ctx.Err() != nil:
+		// Shutting down: the next start's sweep picks it up again.
+		j.done(id, false)
+	case errors.Is(err, ErrPortalUnavailable) && jb.attempt+1 < j.cfg.MaxAttempts:
+		delay := j.cfg.RetryBase << jb.attempt
+		j.logger.Warn("portal unavailable; retrying", append(attrs, slog.Duration("in", delay), slog.Any("error", err))...)
+		j.retryAfter(job{ref: jb.ref, attempt: jb.attempt + 1}, delay)
+	case errors.Is(err, ErrNotFound):
+		// Deleted, or moved with its owner to another household: the
+		// next sweep finds it again if it still waits for its items.
+		j.done(id, false)
+		j.logger.Info("receipt expense not found in its household; left for the next sweep", attrs...)
+	case errors.Is(err, ErrPortalUnavailable):
+		// Out of attempts for now; not a permanent failure, so the next
+		// sweep tries again.
+		j.done(id, false)
+		j.logger.Warn("portal still unavailable; leaving it for the next sweep", append(attrs, slog.Any("error", err))...)
+	default:
+		j.done(id, true)
+		j.logger.Error("receipt details can't be fetched; skipped until restart", append(attrs, slog.Any("error", err))...)
+	}
+}
+
+// done marks a job finished; permanently failed ones are skipped by sweeps.
+func (j *Jobs) done(id pgtype.UUID, failed bool) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+
+	delete(j.active, id)
+	if failed {
+		j.failed[id] = true
+	}
+}
+
+func (j *Jobs) retryAfter(jb job, delay time.Duration) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+
+	if j.closed {
+		delete(j.active, jb.ref.ExpenseID)
+		return
+	}
+
+	var t *time.Timer
+	t = time.AfterFunc(delay, func() {
+		j.mu.Lock()
+		delete(j.timers, t)
+		j.mu.Unlock()
+
+		j.push(jb, true)
+	})
+	j.timers[t] = true
+}
+
+func (j *Jobs) sweeper() {
+	j.sweep()
+
+	ticker := time.NewTicker(j.cfg.SweepInterval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-j.ctx.Done():
+			return
+		case <-ticker.C:
+			j.sweep()
+		}
+	}
+}
+
+// sweep queues receipts still missing their details.
+func (j *Jobs) sweep() {
+	refs, err := j.pending.PendingReceipts(j.ctx, j.cfg.SweepBatch)
+	if err != nil {
+		if j.ctx.Err() == nil {
+			j.logger.Error("listing pending receipts", slog.Any("error", err))
+		}
+
+		return
+	}
+
+	queued := 0
+	for _, ref := range refs {
+		if j.Enqueue(ref) {
+			queued++
+		}
+	}
+
+	if queued > 0 {
+		j.logger.Info("queued pending receipts", slog.Int("count", queued))
+	}
+}
+
+// Close stops the workers, the sweeper and pending retries, and waits for
+// running jobs to stop. Unfinished receipts are picked up after the next
+// start. It implements io.Closer.
+func (j *Jobs) Close() error {
+	j.mu.Lock()
+	j.closed = true
+	for t := range j.timers {
+		t.Stop()
+	}
+	j.timers = map[*time.Timer]bool{}
+	j.mu.Unlock()
+
+	j.cancel()
+	j.wg.Wait()
+
+	return nil
+}

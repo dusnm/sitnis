@@ -1,0 +1,296 @@
+package receipts
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"sitnis/pkg/models"
+	"sitnis/pkg/repositories"
+)
+
+// fakeStore is the expenses repository for Import and FetchItems.
+type fakeStore struct {
+	link      string
+	fetched   bool
+	err       error
+	applied   *models.Receipt
+	inserted  []models.Expense
+	insertErr error
+}
+
+func (f *fakeStore) Insert(_ context.Context, _ models.Scope, e models.Expense) error {
+	if f.insertErr != nil {
+		return f.insertErr
+	}
+
+	f.inserted = append(f.inserted, e)
+
+	return nil
+}
+
+func (f *fakeStore) ReceiptURL(context.Context, pgtype.UUID, pgtype.UUID) (string, bool, error) {
+	return f.link, f.fetched, f.err
+}
+
+func (f *fakeStore) ApplyReceipt(_ context.Context, _, _ pgtype.UUID, rc models.Receipt) error {
+	f.applied = &rc
+	return nil
+}
+
+type fakePortal struct {
+	rc    models.Receipt
+	err   error
+	calls int
+}
+
+func (f *fakePortal) CheckLink(link string) error { return NewPortal(nil).CheckLink(link) }
+
+func (f *fakePortal) Fetch(context.Context, string) (models.Receipt, error) {
+	f.calls++
+	return f.rc, f.err
+}
+
+func TestFetchItems(t *testing.T) {
+	ctx := t.Context()
+	owner, id := models.NewID(), models.NewID()
+	p := validPayload()
+	link, rc := p.link(), p.receipt()
+
+	store, portal := &fakeStore{link: link}, &fakePortal{rc: rc}
+	if err := New(nil, store, portal, nil, nil, nil).FetchItems(ctx, owner, id); err != nil || store.applied == nil || store.applied.Merchant != "P" {
+		t.Fatalf("FetchItems = %v, applied %+v", err, store.applied)
+	}
+
+	// Already fetched: nothing to do, the portal isn't called.
+	store, portal = &fakeStore{link: link, fetched: true}, &fakePortal{rc: rc}
+	if err := New(nil, store, portal, nil, nil, nil).FetchItems(ctx, owner, id); err != nil || portal.calls != 0 {
+		t.Fatalf("already fetched: %v, %d calls", err, portal.calls)
+	}
+
+	for name, c := range map[string]struct {
+		store  *fakeStore
+		portal *fakePortal
+		want   error
+	}{
+		"manual expense": {&fakeStore{}, &fakePortal{}, ErrNotAReceipt},
+		"unknown":        {&fakeStore{err: repositories.ErrNotFound}, &fakePortal{}, ErrNotFound},
+		"portal down":    {&fakeStore{link: link}, &fakePortal{err: ErrPortalUnavailable}, ErrPortalUnavailable},
+	} {
+		if err := New(nil, c.store, c.portal, nil, nil, nil).FetchItems(ctx, owner, id); !errors.Is(err, c.want) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// scriptedFetcher answers each expense's attempts from a script; the last
+// answer repeats.
+type scriptedFetcher struct {
+	mu      sync.Mutex
+	script  map[pgtype.UUID][]error
+	calls   map[pgtype.UUID]int
+	done    chan pgtype.UUID
+	blocked chan struct{} // if set, FetchItems waits for it or ctx
+}
+
+func newScripted() *scriptedFetcher {
+	return &scriptedFetcher{script: map[pgtype.UUID][]error{}, calls: map[pgtype.UUID]int{}, done: make(chan pgtype.UUID, 64)}
+}
+
+func (f *scriptedFetcher) FetchItems(ctx context.Context, _, id pgtype.UUID) error {
+	if f.blocked != nil {
+		select {
+		case <-f.blocked:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+
+	f.mu.Lock()
+	n := f.calls[id]
+	f.calls[id]++
+	answers := f.script[id]
+	f.mu.Unlock()
+
+	var err error
+	if len(answers) > 0 {
+		err = answers[min(n, len(answers)-1)]
+	}
+
+	f.done <- id
+
+	return err
+}
+
+func (f *scriptedFetcher) callsFor(id pgtype.UUID) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	return f.calls[id]
+}
+
+type fakePending struct{ refs []models.ReceiptRef }
+
+func (f fakePending) PendingReceipts(context.Context, int) ([]models.ReceiptRef, error) {
+	return f.refs, nil
+}
+
+func testConfig() JobsConfig {
+	cfg := DefaultJobsConfig()
+	cfg.RetryBase = time.Millisecond
+	cfg.SweepInterval = time.Hour
+
+	return cfg
+}
+
+func quiet() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
+
+func ref() models.ReceiptRef {
+	return models.ReceiptRef{HouseholdID: models.NewID(), ExpenseID: models.NewID()}
+}
+
+func waitCalls(t *testing.T, f *scriptedFetcher, n int) {
+	t.Helper()
+
+	for range n {
+		select {
+		case <-f.done:
+		case <-time.After(5 * time.Second):
+			t.Fatal("timed out waiting for jobs")
+		}
+	}
+}
+
+func TestJobsRetryThenSucceed(t *testing.T) {
+	f := newScripted()
+	r := ref()
+	f.script[r.ExpenseID] = []error{ErrPortalUnavailable, ErrPortalUnavailable, nil}
+
+	jobs := NewJobs(f, fakePending{}, testConfig(), quiet())
+	jobs.Start()
+	defer jobs.Close()
+
+	if !jobs.Enqueue(r) {
+		t.Fatal("not queued")
+	}
+
+	waitCalls(t, f, 3)
+	if got := f.callsFor(r.ExpenseID); got != 3 {
+		t.Fatalf("%d attempts, want 3", got)
+	}
+}
+
+func TestJobsGiveUpAfterMaxAttempts(t *testing.T) {
+	f := newScripted()
+	r := ref()
+	f.script[r.ExpenseID] = []error{ErrPortalUnavailable}
+
+	cfg := testConfig()
+	cfg.MaxAttempts = 3
+	jobs := NewJobs(f, fakePending{}, cfg, quiet())
+	jobs.Start()
+	defer jobs.Close()
+
+	jobs.Enqueue(r)
+	waitCalls(t, f, 3)
+	time.Sleep(50 * time.Millisecond)
+
+	if got := f.callsFor(r.ExpenseID); got != 3 {
+		t.Fatalf("%d attempts, want 3", got)
+	}
+
+	// Not a permanent failure: it can be queued again (e.g. by a sweep).
+	if !jobs.Enqueue(r) {
+		t.Fatal("could not queue again after running out of attempts")
+	}
+}
+
+func TestJobsPermanentFailureIsSkipped(t *testing.T) {
+	f := newScripted()
+	r := ref()
+	f.script[r.ExpenseID] = []error{ErrReceiptNotFound}
+
+	jobs := NewJobs(f, fakePending{}, testConfig(), quiet())
+	jobs.Start()
+	defer jobs.Close()
+
+	jobs.Enqueue(r)
+	waitCalls(t, f, 1)
+	time.Sleep(20 * time.Millisecond)
+
+	if jobs.Enqueue(r) {
+		t.Fatal("a permanently failed receipt was queued again")
+	}
+
+	if got := f.callsFor(r.ExpenseID); got != 1 {
+		t.Fatalf("%d attempts, want 1 (no retry)", got)
+	}
+}
+
+func TestJobsStartSweepsPending(t *testing.T) {
+	f := newScripted()
+	refs := []models.ReceiptRef{ref(), ref(), ref()}
+
+	jobs := NewJobs(f, fakePending{refs: refs}, testConfig(), quiet())
+	jobs.Start()
+	defer jobs.Close()
+
+	waitCalls(t, f, len(refs))
+	for _, r := range refs {
+		if f.callsFor(r.ExpenseID) != 1 {
+			t.Fatalf("pending receipt %v not fetched once", r.ExpenseID)
+		}
+	}
+}
+
+func TestJobsDeduplicateAndFullQueue(t *testing.T) {
+	f := newScripted()
+	cfg := testConfig()
+	cfg.QueueSize = 2
+
+	// Not started: jobs stay in the queue.
+	jobs := NewJobs(f, fakePending{}, cfg, quiet())
+	defer jobs.Close()
+
+	a, b, c := ref(), ref(), ref()
+	if !jobs.Enqueue(a) || jobs.Enqueue(a) {
+		t.Fatal("duplicate not refused")
+	}
+
+	if !jobs.Enqueue(b) {
+		t.Fatal("second job refused")
+	}
+
+	if jobs.Enqueue(c) {
+		t.Fatal("job accepted into a full queue")
+	}
+}
+
+func TestJobsCloseStopsRunningJobs(t *testing.T) {
+	f := newScripted()
+	f.blocked = make(chan struct{}) // never released: jobs run until cancelled
+
+	jobs := NewJobs(f, fakePending{}, testConfig(), quiet())
+	jobs.Start()
+	jobs.Enqueue(ref())
+	time.Sleep(20 * time.Millisecond)
+
+	closed := make(chan struct{})
+	go func() { _ = jobs.Close(); close(closed) }()
+
+	select {
+	case <-closed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Close did not stop a running job")
+	}
+
+	if jobs.Enqueue(ref()) {
+		t.Fatal("queued after Close")
+	}
+}
