@@ -1,0 +1,179 @@
+// API shapes (see docs/api/swagger.yaml). Amounts are integers in minor
+// units of the currency (para for RSD); quantities in thousandths.
+
+export interface Session {
+	token: string;
+	token_expires_at: string;
+	session_id: string;
+	session_expires_at: string;
+	totp_required: boolean;
+}
+
+export type CategorySource = 'user' | 'price_list' | 'shop';
+
+export interface Item {
+	id: string;
+	category_id?: string;
+	category_name?: string;
+	category_source?: CategorySource;
+	name: string;
+	quantity_milli: number;
+	total: number;
+	gtin?: string;
+}
+
+export interface Expense {
+	id: string;
+	owner_id: string;
+	invoice_number?: string;
+	issued_at: string;
+	total: number;
+	currency: string;
+	tax_id?: string;
+	merchant: string;
+	location?: string;
+	url?: string;
+	items: Item[];
+}
+
+export interface ItemDetails extends Item {
+	expense_id: string;
+	owner_id: string;
+	currency: string;
+	issued_at: string;
+	invoice_number?: string;
+	merchant: { name: string; tax_id?: string; location?: string };
+}
+
+export interface Category {
+	id: string;
+	name: string;
+	code?: number;
+}
+
+export interface Member {
+	user_id: string;
+	display_name: string;
+	joined_at: string;
+	you: boolean;
+	/** Changes with each new photo; absent without one. */
+	photo_version?: string;
+}
+
+export interface Profile {
+	id: string;
+	email: string;
+	display_name: string;
+	/** What amounts are shown in; others are converted at the NBS middle rate. */
+	currency: string;
+	photo_version?: string;
+	totp_enabled: boolean;
+	invites: { limit: number; left: number };
+}
+
+export interface RegistrationInvite {
+	id: string;
+	status: 'unused' | 'used' | 'revoked';
+	created_at: string;
+	used_by?: string;
+	used_at?: string;
+}
+
+export interface InviteList {
+	invites: RegistrationInvite[];
+	limit: number;
+	left: number;
+}
+
+export interface CreatedInvite {
+	id: string;
+	code: string;
+	path: string;
+	created_at: string;
+	left: number;
+}
+
+export interface TOTPSetup {
+	algorithm: 'SHA1' | 'SHA256';
+	secret: string;
+	otpauth_uri: string;
+	/** Shown to the user when present (e.g. app support for SHA-256). */
+	warning?: string;
+}
+
+export interface Household {
+	id: string;
+	name: string;
+	personal: boolean;
+	members: Member[];
+}
+
+export interface Invite {
+	code: string;
+	expires_at: string;
+}
+
+export interface PageMeta {
+	total: number;
+	limit: number;
+	offset: number;
+}
+
+export interface ClientInfo {
+	app?: string;
+	app_version?: string;
+	browser?: string;
+	browser_version?: string;
+	os?: string;
+	os_version?: string;
+	/** computer, phone, tablet, tv, wearable or console. */
+	device?: string;
+	device_model?: string;
+}
+
+export interface SessionInfo {
+	id: string;
+	user_agent: string;
+	client: ClientInfo;
+	/** One line, e.g. "Firefox 133 on Linux". */
+	label: string;
+	ip?: string;
+	expires_at: string;
+	current: boolean;
+}
+
+export interface StatsRange {
+	from: string;
+	to: string;
+}
+
+/** One of the period's most expensive item lines; total is converted, original_total in currency. */
+export interface StatsItem {
+	id: string;
+	expense_id: string;
+	name: string;
+	merchant: string;
+	issued_at: string;
+	quantity_milli: number;
+	total: number;
+	original_total: number;
+	currency: string;
+}
+
+export interface Stats {
+	period: StatsRange;
+	previous: StatsRange;
+	bucket: 'day' | 'week' | 'month';
+	currency: string;
+	rates?: { list_date: string; nbs_no: number; used: { currency: string; unit: number; middle: string }[] };
+	total: number;
+	previous_total: number;
+	count: number;
+	by_category: { category_id?: string; name?: string; total: number; previous_total: number }[];
+	over_time: { start: string; total: number }[];
+	top_merchants: { name: string; tax_id?: string; total: number; count: number }[];
+	top_items?: StatsItem[];
+	by_member?: { user_id: string; total: number }[];
+	by_currency: { currency: string; original_total: number; converted_total: number; count: number }[];
+	unconverted?: { currency: string; original_total: number; count: number }[];
+}
