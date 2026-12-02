@@ -1,0 +1,23 @@
+/.env
+/docker/prod/.env
+/.task/
+/.claude/
+/.sienna/
+/dist/
+/bin/
+# Delve build output
+__debug_bin*
+
+# Local workspace: builds against a sibling sienna checkout (go work init . ../sienna)
+/go.work
+/go.work.sum
+
+# Development TLS certificate (task dev:cert)
+/.cert/
+
+# Stored files in development (profile photos; APP_STORAGE_DIR)
+/var/
+
+# Local data files (e.g. price lists downloaded by hand); the app fetches
+# what it needs itself.
+/data/
