@@ -1,0 +1,109 @@
+// Package cmd implements the sitnis command line.
+package cmd
+
+import (
+	"fmt"
+	"io"
+	"os"
+
+	"sitnis/pkg/config"
+	"sitnis/pkg/container"
+)
+
+// Command is a subcommand.
+type Command string
+
+const (
+	serve         Command = "serve"
+	seed          Command = "seed"
+	invite        Command = "invite"
+	refreshPrices Command = "refresh-prices"
+	refreshRates  Command = "refresh-rates"
+	routes        Command = "routes"
+	versionCmd    Command = "version"
+	help          Command = "help"
+)
+
+var commands = []Command{serve, seed, invite, refreshPrices, refreshRates, routes, versionCmd, help}
+
+func (c Command) description() string {
+	switch c {
+	case serve:
+		return "start the HTTP server"
+	case seed:
+		return "load development demo data (-dir docker/seeds; needs APP_DEV=1)"
+	case invite:
+		return "print registration invite links outside any user's limit (-n 1, -url https://…)"
+	case refreshPrices:
+		return "download the price lists that changed from data.gov.rs and import them now"
+	case refreshRates:
+		return "fetch the NBS official middle exchange rates (-date YYYY-MM-DD; default today)"
+	case routes:
+		return "print the registered routes (--json for machine-readable output)"
+	case versionCmd:
+		return "print the version"
+	case help:
+		return "print this help"
+	}
+
+	return ""
+}
+
+func usage(w io.Writer) {
+	fmt.Fprintf(w, "Usage: %s COMMAND [FLAGS]\n\nCommands:\n", os.Args[0])
+	for _, c := range commands {
+		fmt.Fprintf(w, "  %-19s %s\n", c, c.description())
+	}
+
+	fmt.Fprintln(w, "\nConfiguration is read from the environment; see .env.example.")
+}
+
+// Run dispatches to a command and returns the process exit code.
+func Run(args []string, version string, res container.Resources) int {
+	if len(args) == 0 {
+		fmt.Fprintln(os.Stderr, "error: no command given")
+		usage(os.Stderr)
+
+		return 2
+	}
+
+	if err := config.LoadEnvFile(); err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		return 1
+	}
+
+	switch Command(args[0]) {
+	case serve:
+		return Serve(res, version, args[1:])
+	case seed:
+		return Seed(res, args[1:])
+	case invite:
+		return Invite(res, args[1:])
+	case refreshPrices:
+		return RefreshPrices(res, args[1:])
+	case refreshRates:
+		return RefreshRates(res, args[1:])
+	case routes:
+		return Routes(res, args[1:])
+	case versionCmd:
+		fmt.Println(version)
+		return 0
+	case help, "-h", "--help":
+		usage(os.Stdout)
+		return 0
+	default:
+		fmt.Fprintf(os.Stderr, "error: unknown command %q\n", args[0])
+		usage(os.Stderr)
+
+		return 2
+	}
+}
+
+func load(res container.Resources) (*container.Container, error) {
+	cfg, err := config.New()
+	if err != nil {
+		return nil, fmt.Errorf("configuration: %w", err)
+	}
+
+	return container.New(cfg, res), nil
+}
