@@ -1,0 +1,279 @@
+package container
+
+import (
+	"time"
+
+	"context"
+
+	"sitnis/pkg/models"
+	"sitnis/pkg/pricelists/fetch"
+	"sitnis/pkg/rates/nbs"
+	"sitnis/pkg/repositories/pricedownloads"
+	"sitnis/pkg/services/auth"
+	"sitnis/pkg/services/categorize"
+	"sitnis/pkg/services/expenses"
+	"sitnis/pkg/services/households"
+	"sitnis/pkg/services/httpclient"
+	invitesvc "sitnis/pkg/services/invites"
+	"sitnis/pkg/services/pricerefresh"
+	ratesvc "sitnis/pkg/services/rates"
+	"sitnis/pkg/services/receipts"
+	"sitnis/pkg/services/reports"
+	"sitnis/pkg/services/users"
+	"sitnis/pkg/shops"
+	"sitnis/pkg/storage"
+	"sitnis/pkg/storage/local"
+)
+
+type serviceGetters struct {
+	auth             lazy[*auth.Service]
+	sessionPurger    lazy[*auth.SessionPurger]
+	expenses         lazy[*expenses.Service]
+	receipts         lazy[*receipts.Service]
+	reports          lazy[*reports.Service]
+	users            lazy[*users.Service]
+	httpClient       lazy[*httpclient.Service]
+	httpCachedClient lazy[*httpclient.Cached]
+	receiptJobs      lazy[*receipts.Jobs]
+	classifier       lazy[*categorize.Classifier]
+	shopResolver     lazy[*shops.Resolver]
+	households       lazy[*households.Service]
+	invites          lazy[*invitesvc.Service]
+	files            lazy[storage.Storage]
+	rates            lazy[*ratesvc.Service]
+	ratesFetcher     lazy[*fetch.Fetcher]
+	priceFetcher     lazy[*fetch.Fetcher]
+	priceRefresher   lazy[*pricerefresh.Refresher]
+	priceScheduler   lazy[*pricerefresh.Scheduler]
+}
+
+// SessionPurger deletes expired sessions hourly; serve starts it and it
+// stops with the container.
+func (c *Container) SessionPurger() *auth.SessionPurger {
+	return c.services.sessionPurger.get(func() *auth.SessionPurger {
+		p := auth.NewSessionPurger(c.AuthService(), auth.PurgeInterval, c.Logger())
+		c.OnClose(p)
+
+		return p
+	})
+}
+
+// AuthService manages accounts, credentials and sessions.
+func (c *Container) AuthService() *auth.Service {
+	return c.services.auth.get(func() *auth.Service {
+		return auth.New(auth.Deps{
+			Users:       c.UsersRepository(),
+			Accounts:    c.AccountsRepository(),
+			Invites:     c.InvitesRepository(),
+			Credentials: c.AuthRepository(),
+			Sessions:    c.SessionsRepository(),
+			Tokens:      c.Signer(),
+			TOTPKeys:    c.TOTPKeys(),
+		})
+	})
+}
+
+// UsersService manages profiles, photos and interface settings.
+func (c *Container) UsersService() *users.Service {
+	return c.services.users.get(func() *users.Service {
+		return users.New(users.Deps{
+			Users:       c.UsersRepository(),
+			Settings:    c.SettingsRepository(),
+			Credentials: c.AuthRepository(),
+			Invites:     c.InvitesRepository(),
+			Files:       c.Files(),
+		})
+	})
+}
+
+// InvitesService issues registration invites.
+func (c *Container) InvitesService() *invitesvc.Service {
+	return c.services.invites.get(func() *invitesvc.Service {
+		return invitesvc.New(c.InvitesRepository())
+	})
+}
+
+// Files stores files such as profile photos, on the local disk under
+// APP_STORAGE_DIR.
+func (c *Container) Files() storage.Storage {
+	return c.services.files.get(func() storage.Storage {
+		return local.New(c.Config.StorageDir)
+	})
+}
+
+// ExpensesService records and edits expenses.
+func (c *Container) ExpensesService() *expenses.Service {
+	return c.services.expenses.get(func() *expenses.Service {
+		return expenses.New(c.ExpensesRepository(), c.CategoriesRepository())
+	})
+}
+
+// ReceiptsService imports fiscal receipts. It reaches the Tax
+// Administration portal through the cached HTTP client: a receipt never
+// changes once issued. Imported receipts go to ReceiptJobs, looked up when
+// the first one is queued (the jobs are built from this service).
+func (c *Container) ReceiptsService() *receipts.Service {
+	return c.services.receipts.get(func() *receipts.Service {
+		return receipts.New(
+			c.ExpensesService(),
+			c.ExpensesRepository(),
+			receipts.NewPortal(c.CachedHTTPClientService()),
+			receipts.QueueFunc(func(ref models.ReceiptRef) bool {
+				return c.ReceiptJobs().Enqueue(ref)
+			}),
+			c.Classifier(),
+			c.Logger(),
+		)
+	})
+}
+
+// ReceiptJobs fetches receipt details in the background. serve starts
+// them; they stop when the container closes.
+func (c *Container) ReceiptJobs() *receipts.Jobs {
+	return c.services.receiptJobs.get(func() *receipts.Jobs {
+		jobs := receipts.NewJobs(c.ReceiptsService(), c.ExpensesRepository(), receipts.DefaultJobsConfig(), c.Logger())
+		c.OnClose(jobs)
+
+		return jobs
+	})
+}
+
+// ReportsService summarizes spending, converted at the NBS middle rate.
+func (c *Container) ReportsService() *reports.Service {
+	return c.services.reports.get(func() *reports.Service {
+		loc, err := time.LoadLocation("Europe/Belgrade")
+		if err != nil {
+			loc = time.FixedZone("CET", 3600)
+		}
+
+		return reports.New(c.StatsRepository(), c.RatesService(), c.UsersRepository(), loc)
+	})
+}
+
+// HTTPClientService calls third-party HTTP APIs.
+func (c *Container) HTTPClientService() httpclient.Client {
+	return c.services.httpClient.get(func() *httpclient.Service {
+		cfg := httpclient.DefaultConfig()
+		cfg.UserAgent = "sitnis/1.0"
+
+		client := httpclient.New(cfg, c.Logger())
+		c.OnClose(closerFunc(client.Close))
+
+		return client
+	})
+}
+
+// CachedHTTPClientService is HTTPClientService with an in-process cache of
+// GET responses. Closing it closes HTTPClientService, which the container
+// already does.
+func (c *Container) CachedHTTPClientService() httpclient.Client {
+	return c.services.httpCachedClient.get(func() *httpclient.Cached {
+		return httpclient.NewCached(
+			c.HTTPClientService(),
+			httpclient.DefaultCacheConfig(),
+			c.Logger(),
+		)
+	})
+}
+
+// Classifier sets expense items' categories automatically from the
+// imported retail price lists.
+func (c *Container) Classifier() *categorize.Classifier {
+	return c.services.classifier.get(func() *categorize.Classifier {
+		return categorize.New(c.ProductsRepository(), c.CategoriesRepository(), c.ExpensesRepository(), c.ShopResolver())
+	})
+}
+
+// PriceFetcher reads the price list catalog on data.gov.rs (through the
+// JSON client) and downloads the chains' files (with its own limited
+// client).
+func (c *Container) PriceFetcher() *fetch.Fetcher {
+	return c.services.priceFetcher.get(func() *fetch.Fetcher {
+		f := fetch.New(c.HTTPClientService(), fetch.DefaultConfig())
+		c.OnClose(f)
+
+		return f
+	})
+}
+
+// RatesService keeps the NBS middle exchange rates current and converts
+// amounts; serve starts its daily refresh.
+func (c *Container) RatesService() *ratesvc.Service {
+	return c.services.rates.get(func() *ratesvc.Service {
+		s := ratesvc.New(c.RatesRepository(), nbs.New(c.ratesFetcher()), ratesvc.DefaultSchedule(), c.Logger())
+		c.OnClose(s)
+
+		return s
+	})
+}
+
+// ratesFetcher downloads from the NBS with small limits.
+func (c *Container) ratesFetcher() *fetch.Fetcher {
+	return c.services.ratesFetcher.get(func() *fetch.Fetcher {
+		cfg := fetch.DefaultConfig()
+		cfg.MaxBytes, cfg.Timeout = nbs.MaxPage, time.Minute
+		f := fetch.New(c.HTTPClientService(), cfg)
+		c.OnClose(f)
+
+		return f
+	})
+}
+
+// PriceRefresher imports the price lists that changed and categorizes
+// items again.
+func (c *Container) PriceRefresher() *pricerefresh.Refresher {
+	return c.services.priceRefresher.get(func() *pricerefresh.Refresher {
+		return pricerefresh.NewRefresher(
+			c.PriceFetcher(),
+			c.PriceDownloadsRepository(),
+			c.priceLocker(),
+			c.ProductsRepository(),
+			c.CompaniesRepository(),
+			c.Classifier(),
+			c.Logger(),
+		)
+	})
+}
+
+// PriceScheduler runs PriceRefresher daily; serve starts it and it stops
+// when the container closes.
+func (c *Container) PriceScheduler() *pricerefresh.Scheduler {
+	return c.services.priceScheduler.get(func() *pricerefresh.Scheduler {
+		s := pricerefresh.NewScheduler(c.PriceRefresher(), c.PriceDownloadsRepository(), pricerefresh.DefaultSchedule(), c.Logger())
+		c.OnClose(s)
+
+		return s
+	})
+}
+
+// priceLocker holds the refresh lock on a pooled connection, or fails
+// when there is no database.
+func (c *Container) priceLocker() pricerefresh.Locker {
+	pool, err := c.DB()
+	if err != nil {
+		return failingLocker{err: err}
+	}
+
+	return pricedownloads.NewLocker(pool)
+}
+
+type failingLocker struct{ err error }
+
+func (f failingLocker) TryLock(context.Context) (func(), bool, error) {
+	return func() {}, false, f.err
+}
+
+// ShopResolver tells a receipt seller's specialist trade from the business
+// register.
+func (c *Container) ShopResolver() *shops.Resolver {
+	return c.services.shopResolver.get(func() *shops.Resolver {
+		return shops.NewResolver(c.CompaniesRepository())
+	})
+}
+
+// HouseholdsService manages the caller's household.
+func (c *Container) HouseholdsService() *households.Service {
+	return c.services.households.get(func() *households.Service {
+		return households.New(c.HouseholdsRepository())
+	})
+}

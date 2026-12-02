@@ -1,0 +1,218 @@
+package container
+
+import (
+	"github.com/dusnm/sienna"
+
+	"sitnis/pkg/handlers/auth"
+	"sitnis/pkg/handlers/categories"
+	"sitnis/pkg/handlers/expenses"
+	"sitnis/pkg/handlers/households"
+	"sitnis/pkg/handlers/invites"
+	"sitnis/pkg/handlers/profile"
+	"sitnis/pkg/handlers/receipts"
+	"sitnis/pkg/handlers/settings"
+	"sitnis/pkg/handlers/stats"
+)
+
+// Handlers are cheap closures, built when routes are registered.
+
+// CreateExpenseHandler handles POST /api/v1/expenses.
+func (c *Container) CreateExpenseHandler() sienna.HandlerFunc {
+	return expenses.Create(c.ExpensesService())
+}
+
+// ListExpensesHandler handles GET /api/v1/expenses.
+func (c *Container) ListExpensesHandler() sienna.HandlerFunc {
+	return expenses.List(c.ExpensesService())
+}
+
+// GetExpenseHandler handles GET /api/v1/expenses/{id}.
+func (c *Container) GetExpenseHandler() sienna.HandlerFunc {
+	return expenses.Get(c.ExpensesService())
+}
+
+// UpdateExpenseHandler handles PUT /api/v1/expenses/{id}.
+func (c *Container) UpdateExpenseHandler() sienna.HandlerFunc {
+	return expenses.Update(c.ExpensesService())
+}
+
+// DeleteExpenseHandler handles DELETE /api/v1/expenses/{id}.
+func (c *Container) DeleteExpenseHandler() sienna.HandlerFunc {
+	return expenses.Delete(c.ExpensesService())
+}
+
+// ListItemsHandler handles GET /api/v1/items.
+func (c *Container) ListItemsHandler() sienna.HandlerFunc {
+	return expenses.ListItems(c.ExpensesService())
+}
+
+// GetItemHandler handles GET /api/v1/items/{id}.
+func (c *Container) GetItemHandler() sienna.HandlerFunc {
+	return expenses.GetItem(c.ExpensesService())
+}
+
+// SetItemCategoryHandler handles PUT /api/v1/items/{id}/category.
+func (c *Container) SetItemCategoryHandler() sienna.HandlerFunc {
+	return expenses.SetItemCategory(c.ExpensesService())
+}
+
+// ImportReceiptHandler handles POST /api/v1/receipts.
+func (c *Container) ImportReceiptHandler() sienna.HandlerFunc {
+	return receipts.Import(c.ReceiptsService())
+}
+
+// ProfileHandler handles GET /api/v1/profile.
+func (c *Container) ProfileHandler() sienna.HandlerFunc { return profile.Get(c.UsersService()) }
+
+// PutProfileHandler handles PUT /api/v1/profile.
+func (c *Container) PutProfileHandler() sienna.HandlerFunc { return profile.Put(c.UsersService()) }
+
+// PutPhotoHandler handles PUT /api/v1/profile/photo.
+func (c *Container) PutPhotoHandler() sienna.HandlerFunc { return profile.PutPhoto(c.UsersService()) }
+
+// DeletePhotoHandler handles DELETE /api/v1/profile/photo.
+func (c *Container) DeletePhotoHandler() sienna.HandlerFunc {
+	return profile.DeletePhoto(c.UsersService())
+}
+
+// UserPhotoHandler handles GET /api/v1/users/{id}/photo.
+func (c *Container) UserPhotoHandler() sienna.HandlerFunc { return profile.Photo(c.UsersService()) }
+
+// InvitesHandler handles GET /api/v1/invites.
+func (c *Container) InvitesHandler() sienna.HandlerFunc { return invites.List(c.InvitesService()) }
+
+// CreateRegistrationInviteHandler handles POST /api/v1/invites.
+func (c *Container) CreateRegistrationInviteHandler() sienna.HandlerFunc {
+	return invites.Create(c.InvitesService())
+}
+
+// RevokeInviteHandler handles DELETE /api/v1/invites/{id}.
+func (c *Container) RevokeInviteHandler() sienna.HandlerFunc {
+	return invites.Revoke(c.InvitesService())
+}
+
+// InviterHandler handles GET /api/v1/auth/invites/{code}.
+func (c *Container) InviterHandler() sienna.HandlerFunc { return invites.Inviter(c.InvitesService()) }
+
+// StatsHandler handles GET /api/v1/stats.
+func (c *Container) StatsHandler() sienna.HandlerFunc { return stats.Get(c.ReportsService()) }
+
+// ExchangeRatesHandler handles GET /api/v1/exchange-rates.
+func (c *Container) ExchangeRatesHandler() sienna.HandlerFunc {
+	return stats.ExchangeRates(c.RatesService())
+}
+
+// SettingsHandler handles GET /api/v1/settings.
+func (c *Container) SettingsHandler() sienna.HandlerFunc {
+	return settings.Get(c.UsersService())
+}
+
+// PutSettingsHandler handles PUT /api/v1/settings.
+func (c *Container) PutSettingsHandler() sienna.HandlerFunc {
+	return settings.Put(c.UsersService())
+}
+
+// MeHandler handles GET /api/v1/me.
+func (c *Container) MeHandler() sienna.HandlerFunc {
+	return auth.Me()
+}
+
+// RegisterHandler handles POST /api/v1/auth/register.
+func (c *Container) RegisterHandler() sienna.HandlerFunc {
+	return auth.Register(c.AuthService())
+}
+
+// LoginHandler handles POST /api/v1/auth/login.
+func (c *Container) LoginHandler() sienna.HandlerFunc {
+	return auth.Login(c.AuthService())
+}
+
+// LoginTOTPHandler handles POST /api/v1/auth/login/totp.
+func (c *Container) LoginTOTPHandler() sienna.HandlerFunc {
+	return auth.LoginTOTP(c.AuthService())
+}
+
+// RefreshHandler handles POST /api/v1/auth/refresh.
+func (c *Container) RefreshHandler() sienna.HandlerFunc {
+	return auth.Refresh(c.AuthService())
+}
+
+// LogoutHandler handles POST /api/v1/auth/logout.
+func (c *Container) LogoutHandler() sienna.HandlerFunc {
+	return auth.Logout(c.AuthService())
+}
+
+// SessionsHandler handles GET /api/v1/auth/sessions.
+func (c *Container) SessionsHandler() sienna.HandlerFunc {
+	return auth.Sessions(c.AuthService())
+}
+
+// RevokeSessionHandler handles DELETE /api/v1/auth/sessions/{id}.
+func (c *Container) RevokeSessionHandler() sienna.HandlerFunc {
+	return auth.RevokeSession(c.AuthService())
+}
+
+// RevokeOtherSessionsHandler handles DELETE /api/v1/auth/sessions.
+func (c *Container) RevokeOtherSessionsHandler() sienna.HandlerFunc {
+	return auth.RevokeOtherSessions(c.AuthService())
+}
+
+// ChangePasswordHandler handles POST /api/v1/auth/password.
+func (c *Container) ChangePasswordHandler() sienna.HandlerFunc {
+	return auth.ChangePassword(c.AuthService())
+}
+
+// StartTOTPHandler handles POST /api/v1/auth/totp/setup.
+func (c *Container) StartTOTPHandler() sienna.HandlerFunc {
+	return auth.StartTOTP(c.AuthService())
+}
+
+// ConfirmTOTPHandler handles POST /api/v1/auth/totp/confirm.
+func (c *Container) ConfirmTOTPHandler() sienna.HandlerFunc {
+	return auth.ConfirmTOTP(c.AuthService())
+}
+
+// DisableTOTPHandler handles POST /api/v1/auth/totp/disable.
+func (c *Container) DisableTOTPHandler() sienna.HandlerFunc {
+	return auth.DisableTOTP(c.AuthService())
+}
+
+// JWKSHandler handles GET /.well-known/jwks.json.
+func (c *Container) JWKSHandler() sienna.HandlerFunc {
+	return auth.JWKS(c.Signer())
+}
+
+// HouseholdHandler handles GET /api/v1/household.
+func (c *Container) HouseholdHandler() sienna.HandlerFunc {
+	return households.Get(c.HouseholdsService())
+}
+
+// PutHouseholdHandler handles PUT /api/v1/household.
+func (c *Container) PutHouseholdHandler() sienna.HandlerFunc {
+	return households.Put(c.HouseholdsService())
+}
+
+// CreateInviteHandler handles POST /api/v1/household/invites.
+func (c *Container) CreateInviteHandler() sienna.HandlerFunc {
+	return households.CreateInvite(c.HouseholdsService())
+}
+
+// JoinHouseholdHandler handles POST /api/v1/household/join.
+func (c *Container) JoinHouseholdHandler() sienna.HandlerFunc {
+	return households.Join(c.HouseholdsService())
+}
+
+// LeaveHouseholdHandler handles POST /api/v1/household/leave.
+func (c *Container) LeaveHouseholdHandler() sienna.HandlerFunc {
+	return households.Leave(c.HouseholdsService())
+}
+
+// RemoveMemberHandler handles DELETE /api/v1/household/members/{user_id}.
+func (c *Container) RemoveMemberHandler() sienna.HandlerFunc {
+	return households.RemoveMember(c.HouseholdsService())
+}
+
+// CategoriesHandler handles GET /api/v1/categories.
+func (c *Container) CategoriesHandler() sienna.HandlerFunc {
+	return categories.List(c.ExpensesService())
+}
