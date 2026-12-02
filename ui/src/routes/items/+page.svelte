@@ -1,0 +1,373 @@
+<script lang="ts">
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { get, put } from '#lib/api.ts';
+	import { categories } from '#lib/categories.svelte.ts';
+	import CategorySelect from '#lib/components/CategorySelect.svelte';
+	import DateField from '#lib/components/DateField.svelte';
+	import EmptyState from '#lib/components/EmptyState.svelte';
+	import Money from '#lib/components/Money.svelte';
+	import { count, date, fromLocalInput, money, parseMoney, quantity } from '#lib/format.ts';
+	import { memberName } from '#lib/members.ts';
+	import { message } from '#lib/messages.ts';
+	import { session } from '#lib/session.svelte.ts';
+	import type { ItemDetails, PageMeta } from '#lib/types.ts';
+
+	const PAGE = 20;
+	const UNCATEGORIZED = 'none';
+
+	// The filters live in the URL, so a filtered list can be bookmarked and
+	// survives a reload. Amounts are in dinars there, dates are YYYY-MM-DD.
+	interface Filters {
+		q: string;
+		merchant: string;
+		category: string;
+		owner: string;
+		min: string;
+		max: string;
+		from: string;
+		to: string;
+		sort: string;
+	}
+
+	const KEYS: Record<keyof Filters, string> = {
+		q: 'q',
+		merchant: 'merchant',
+		category: 'category',
+		owner: 'owner',
+		min: 'min',
+		max: 'max',
+		from: 'from',
+		to: 'to',
+		sort: 'sort'
+	};
+
+	function readFilters(sp: { get(name: string): string | null }): Filters {
+		const f = {} as Filters;
+		for (const [k, name] of Object.entries(KEYS)) f[k as keyof Filters] = sp.get(name) ?? '';
+		return f;
+	}
+
+	const applied = $derived(readFilters(page.url.searchParams));
+	const offset = $derived(Math.max(0, Number(page.url.searchParams.get('offset')) || 0));
+
+	// The form's copy, reset whenever the URL changes.
+	let form = $state<Filters>(readFilters(new URLSearchParams()));
+	$effect(() => {
+		form = { ...applied };
+	});
+
+	let items = $state<ItemDetails[]>([]);
+	let meta = $state<PageMeta | null>(null);
+	let loading = $state(true);
+	let error = $state('');
+	let saving = $state<string | null>(null);
+	let showFilters = $state(false);
+
+	// Days are Belgrade days, like the dates shown in the list.
+	function dayStart(d: string): string | undefined {
+		return d ? fromLocalInput(d) : undefined;
+	}
+
+	function nextDayStart(d: string): string | undefined {
+		if (!d) return undefined;
+		const next = new Date(`${d}T00:00:00Z`);
+		next.setUTCDate(next.getUTCDate() + 1);
+		return fromLocalInput(next.toISOString().slice(0, 10));
+	}
+
+	function toPara(s: string): number | undefined {
+		const v = s ? parseMoney(s) : null;
+		return v === null ? undefined : v;
+	}
+
+	$effect(() => {
+		const f = applied;
+		const off = offset;
+		loading = true;
+		error = '';
+
+		const query = {
+			q: f.q || undefined,
+			merchant: f.merchant || undefined,
+			category_id: f.category && f.category !== UNCATEGORIZED ? [f.category] : undefined,
+			uncategorized: f.category === UNCATEGORIZED ? true : undefined,
+			owner_id: f.owner || undefined,
+			min_total: toPara(f.min),
+			max_total: toPara(f.max),
+			from: dayStart(f.from),
+			to: nextDayStart(f.to),
+			sort: f.sort || undefined,
+			limit: PAGE,
+			offset: off || undefined
+		};
+
+		let cancelled = false;
+		get<ItemDetails[]>('/items', { query })
+			.then(({ data, meta: m }) => {
+				if (cancelled) return;
+				items = data;
+				meta = m ?? null;
+			})
+			.catch((err) => {
+				if (!cancelled) error = message(err);
+			})
+			.finally(() => {
+				if (!cancelled) loading = false;
+			});
+
+		return () => (cancelled = true);
+	});
+
+	function go(f: Filters, off = 0) {
+		const sp = new URLSearchParams();
+		for (const [k, name] of Object.entries(KEYS)) {
+			const v = f[k as keyof Filters].trim();
+			if (v) sp.set(name, v);
+		}
+
+		if (off) sp.set('offset', String(off));
+		const qs = sp.toString();
+		goto(qs ? `?${qs}` : page.url.pathname, { reset: off !== offset });
+	}
+
+	function apply(e: SubmitEvent) {
+		e.preventDefault();
+		go(form);
+	}
+
+	function clear() {
+		go(readFilters(new URLSearchParams()));
+	}
+
+	const active = $derived(Object.entries(applied).filter(([k, v]) => v && k !== 'sort').length);
+
+	async function setCategory(it: ItemDetails, categoryID: string) {
+		saving = it.id;
+		try {
+			await put(`/items/${it.id}/category`, { category_id: categoryID || null });
+			it.category_id = categoryID || undefined;
+			it.category_name = categories.list.find((c) => c.id === categoryID)?.name;
+			it.category_source = 'user';
+		} catch (err) {
+			error = message(err);
+		} finally {
+			saving = null;
+		}
+	}
+
+	const shared = $derived((session.household?.members.length ?? 0) > 1);
+	const total = $derived(meta?.total ?? 0);
+	const pages = $derived(Math.max(1, Math.ceil(total / PAGE)));
+	const current = $derived(Math.floor(offset / PAGE) + 1);
+</script>
+
+<svelte:head><title>Stavke · Sitniš</title></svelte:head>
+
+<div class="spread head">
+	<h1>Stavke</h1>
+	<button class="btn small filters-toggle" onclick={() => (showFilters = !showFilters)} aria-expanded={showFilters}>
+		Filteri{#if active}&nbsp;<span class="badge">{active}</span>{/if}
+	</button>
+</div>
+
+<form class="card filters" class:open={showFilters} onsubmit={apply}>
+	<label class="field wide">
+		<span>Naziv</span>
+		<input type="search" bind:value={form.q} placeholder="npr. mleko" />
+	</label>
+	<label class="field">
+		<span>Prodavac</span>
+		<input type="search" bind:value={form.merchant} placeholder="npr. Maxi" />
+	</label>
+	<label class="field">
+		<span>Kategorija</span>
+		<select bind:value={form.category}>
+			<option value="">Sve</option>
+			<option value={UNCATEGORIZED}>Bez kategorije</option>
+			{#each categories.list as c (c.id)}
+				<option value={c.id}>{c.name}</option>
+			{/each}
+		</select>
+	</label>
+	{#if shared}
+		<label class="field">
+			<span>Dodao/la</span>
+			<select bind:value={form.owner}>
+				<option value="">Svi</option>
+				{#each session.household?.members ?? [] as m (m.user_id)}
+					<option value={m.user_id}>{m.you ? `${m.display_name} (ti)` : m.display_name}</option>
+				{/each}
+			</select>
+		</label>
+	{/if}
+	<label class="field">
+		<span>Iznos od</span>
+		<input bind:value={form.min} inputmode="decimal" placeholder="din" />
+	</label>
+	<label class="field">
+		<span>Iznos do</span>
+		<input bind:value={form.max} inputmode="decimal" placeholder="din" />
+	</label>
+	<div class="field">
+		<span>Od datuma</span>
+		<DateField value={form.from} onchange={(v) => (form.from = v)} label="Od datuma" max={form.to} />
+	</div>
+	<div class="field">
+		<span>Do datuma</span>
+		<DateField value={form.to} onchange={(v) => (form.to = v)} label="Do datuma" min={form.from} />
+	</div>
+	<label class="field">
+		<span>Redosled</span>
+		<select bind:value={form.sort}>
+			<option value="">Najnovije</option>
+			<option value="oldest">Najstarije</option>
+			<option value="total_desc">Najskuplje</option>
+			<option value="total_asc">Najjeftinije</option>
+		</select>
+	</label>
+	<div class="row buttons">
+		<button class="btn primary">Primeni</button>
+		{#if active || applied.sort}<button type="button" class="btn ghost" onclick={clear}>Poništi</button>{/if}
+	</div>
+</form>
+
+{#if error}<div class="alert" role="alert">{error}</div>{/if}
+
+{#if loading && !items.length}
+	<p class="muted"><span class="spinner"></span> Učitavanje…</p>
+{:else if !items.length && !error}
+	<div class="card">
+		<EmptyState title={active ? 'Nema stavki za ove filtere' : 'Još nema stavki'}>
+			{#if active}Probajte šire filtere.{:else}Stavke se pojavljuju kada skenirate račun.{/if}
+		</EmptyState>
+	</div>
+{:else}
+	<p class="small muted count">
+		{count(total, 'stavka', 'stavke', 'stavki')}
+		{#if loading}<span class="spinner"></span>{/if}
+	</p>
+	<ul class="list card flush" class:dim={loading}>
+		{#each items as it (it.id)}
+			<li class="item">
+				<div class="what">
+					<div class="name">{it.name}</div>
+					<div class="small muted">
+						<a href={`/expenses/${it.expense_id}`}>{it.merchant.name || 'Račun'}</a>
+						· {date(it.issued_at)}
+						· {quantity(it.quantity_milli)} ×
+						{#if shared}· {memberName(session.household, it.owner_id)}{/if}
+					</div>
+				</div>
+				<CategorySelect
+					value={it.category_id}
+					source={it.category_source}
+					disabled={saving === it.id}
+					onchange={(c) => setCategory(it, c)}
+				/>
+				<div class="num amount"><Money amount={it.total} currency={it.currency} /></div>
+			</li>
+		{/each}
+	</ul>
+
+	{#if pages > 1}
+		<nav class="row pager" aria-label="Strane">
+			<button class="btn small" disabled={current <= 1 || loading} onclick={() => go(applied, offset - PAGE)}>← Prethodna</button>
+			<span class="small muted">Strana {current} od {pages}</span>
+			<button class="btn small" disabled={current >= pages || loading} onclick={() => go(applied, offset + PAGE)}>Sledeća →</button>
+		</nav>
+	{/if}
+{/if}
+
+<style>
+	.head {
+		margin-bottom: 16px;
+	}
+
+	.head h1 {
+		margin: 0;
+	}
+
+	.filters {
+		display: grid;
+		grid-template-columns: repeat(4, 1fr);
+		gap: 12px;
+		margin-bottom: 16px;
+	}
+
+	.wide {
+		grid-column: span 2;
+	}
+
+	.buttons {
+		grid-column: 1 / -1;
+	}
+
+	.filters-toggle {
+		display: none;
+	}
+
+	.count {
+		margin: 0 0 8px;
+	}
+
+	.flush {
+		padding: 0;
+	}
+
+	.dim {
+		opacity: 0.6;
+	}
+
+	.item {
+		display: grid;
+		grid-template-columns: 1fr auto auto;
+		gap: 12px;
+		align-items: center;
+		padding: 10px var(--space);
+	}
+
+	.what {
+		min-width: 0;
+	}
+
+	.name {
+		font-weight: 500;
+		overflow-wrap: anywhere;
+	}
+
+	.amount {
+		font-weight: 600;
+		text-align: right;
+		min-width: 90px;
+	}
+
+	.pager {
+		justify-content: center;
+		margin-top: 16px;
+	}
+
+	@media (max-width: 720px) {
+		.filters-toggle {
+			display: inline-flex;
+		}
+
+		.filters {
+			display: none;
+			grid-template-columns: 1fr 1fr;
+		}
+
+		.filters.open {
+			display: grid;
+		}
+
+		.item {
+			grid-template-columns: 1fr auto;
+		}
+
+		.item :global(.cat) {
+			grid-column: 1 / -1;
+			order: 3;
+		}
+	}
+</style>
