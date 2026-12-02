@@ -1,0 +1,16 @@
+.git
+.env
+.cert
+.claude
+.zed
+.task
+.sienna
+var
+bin
+dist
+data
+docker/prod/.env
+ui/node_modules
+ui/build
+ui/.svelte-kit
+**/__debug_bin*

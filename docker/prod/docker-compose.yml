@@ -1,0 +1,72 @@
+# Sitniš in production: the app (with the web UI) and Postgres.
+#
+#   cp docker/prod/.env.example docker/prod/.env   # then fill in the secrets
+#   docker compose -f docker/prod/docker-compose.yml up -d
+#   docker compose -f docker/prod/docker-compose.yml exec sitnis sitnis invite -url https://sitnis.example.com
+#
+# The app listens on 127.0.0.1:8080 for the host's NGINX, which terminates
+# TLS (docker/prod/nginx.conf). On the first start Postgres creates the
+# schema (../provision); the app then fetches the exchange rates, the
+# retail price lists and the business register by itself.
+
+name: sitnis
+
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: sitnis
+      POSTGRES_USER: sitnis
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in docker/prod/.env}
+      POWERSYNC_DB_PASSWORD: ${POWERSYNC_DB_PASSWORD:?set POWERSYNC_DB_PASSWORD in docker/prod/.env}
+    command:
+      - postgres
+      # PowerSync reads the database by logical replication.
+      - -c
+      - wal_level=logical
+      - -c
+      - max_replication_slots=10
+      - -c
+      - max_wal_senders=10
+      # Cap the WAL an idle replication slot can retain.
+      - -c
+      - max_slot_wal_keep_size=2GB
+    volumes:
+      # Postgres 18 images keep data in a versioned subdirectory of this path.
+      - pgdata:/var/lib/postgresql
+      # Creates the schema; runs once, when the data volume is empty.
+      - ../provision:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sitnis -d sitnis"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+  sitnis:
+    image: dusnm1/sitnis:latest
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${SITNIS_PORT:-8080}:8080"
+    environment:
+      TZ: Europe/Belgrade
+      APP_LOG_LEVEL: ${APP_LOG_LEVEL:-info}
+      APP_DATABASE_URL: postgres://sitnis:${POSTGRES_PASSWORD}@db:5432/sitnis?sslmode=disable
+      APP_SIGNING_KEY: ${APP_SIGNING_KEY:?set APP_SIGNING_KEY in docker/prod/.env}
+      APP_TOTP_KEY: ${APP_TOTP_KEY:?set APP_TOTP_KEY in docker/prod/.env}
+      # The host's NGINX reaches the app through Docker's network; the
+      # container's health check comes from 127.0.0.1.
+      APP_TRUSTED_PROXIES: ${APP_TRUSTED_PROXIES:-127.0.0.1,172.16.0.0/12}
+      APP_REQUEST_ID_HEADER: X-Request-ID
+      APP_PRICE_REFRESH: ${APP_PRICE_REFRESH:-on}
+    volumes:
+      # Profile photos.
+      - storage:/var/lib/sitnis
+
+volumes:
+  pgdata:
+  storage:
