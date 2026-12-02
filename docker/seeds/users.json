@@ -1,0 +1,47 @@
+{
+  "_comment": "Demo accounts for development only. `sitnis seed` hashes each password with the app's own Argon2id settings and seals the fixed TOTP secret with APP_TOTP_KEY, so the credentials below always work; add a secret to an authenticator app from the otpauth link the seed command prints. Running it again resets these accounts (their sessions are kept). Never seed these into a real deployment.",
+  "users": [
+    {
+      "id": "01900000-0000-7000-8000-000000000001",
+      "email": "ana.petrovic@example.org",
+      "display_name": "Ana Petrović",
+      "password": "correct horse battery staple"
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000002",
+      "email": "marko.jovanovic@example.org",
+      "display_name": "Marko Jovanović",
+      "password": "correct horse battery staple",
+      "totp_secret": "7MWWN4BVHHRLNL56AWLTCTBNY7VEZDER",
+      "totp_algorithm": "SHA1"
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000003",
+      "email": "jelena.nikolic@example.org",
+      "display_name": "Јелена Николић",
+      "password": "correct horse battery staple",
+      "totp_secret": "ACD24FLJL6UJVS6HKMCFWII3VOQV4N3DAPAI2OJ2YRPSB4RT6WZQ",
+      "totp_algorithm": "SHA256"
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000004",
+      "email": "nikola.ilic@example.org",
+      "display_name": "Nikola Ilić",
+      "password": "correct horse battery staple"
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000005",
+      "email": "milica.djordjevic@example.org",
+      "display_name": "Milica Đorđević",
+      "password": "correct horse battery staple"
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000006",
+      "email": "stefan.stojanovic@example.org",
+      "display_name": "Stefan Stojanović",
+      "password": "correct horse battery staple",
+      "totp_secret": "VSTWHV4JB37N3FDZA5OFMXUXDMNLQN5M",
+      "totp_algorithm": "SHA1"
+    }
+  ]
+}
