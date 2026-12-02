@@ -1,0 +1,179 @@
+package reports
+
+import (
+	"context"
+	"math/big"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"sitnis/pkg/models"
+	"sitnis/pkg/repositories/stats"
+	ratesvc "sitnis/pkg/services/rates"
+)
+
+type fakeStore struct {
+	cur, prev time.Time // From of the current and previous period
+	members   int
+}
+
+func (f fakeStore) isPrev(fl stats.Filter) bool { return fl.From.Equal(f.prev) }
+
+func (f fakeStore) Totals(_ context.Context, fl stats.Filter) ([]stats.CurrencyTotal, error) {
+	if f.isPrev(fl) {
+		return []stats.CurrencyTotal{{Currency: "RSD", Total: 100000, Count: 4}}, nil
+	}
+	return []stats.CurrencyTotal{
+		{Currency: "EUR", Total: 1250, Count: 1},
+		{Currency: "GBP", Total: 999, Count: 1},
+		{Currency: "RSD", Total: 50000, Count: 3},
+	}, nil
+}
+
+func (f fakeStore) Categories(_ context.Context, fl stats.Filter) ([]stats.CategoryTotal, error) {
+	food := pgtype.UUID{Bytes: [16]byte{1}, Valid: true}
+	if f.isPrev(fl) {
+		return []stats.CategoryTotal{{Category: food, Name: "Hrana", Currency: "RSD", Total: 100000}}, nil
+	}
+	return []stats.CategoryTotal{
+		{Category: food, Name: "Hrana", Currency: "RSD", Total: 30000},
+		{Category: food, Name: "Hrana", Currency: "EUR", Total: 1250},
+		{Name: "", Currency: "RSD", Total: 20000},
+		{Name: "", Currency: "GBP", Total: 999},
+	}, nil
+}
+
+func (f fakeStore) Buckets(_ context.Context, _ stats.Filter, bucket, _ string) ([]stats.BucketTotal, error) {
+	return []stats.BucketTotal{
+		{Start: time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC), Currency: "RSD", Total: 50000},
+		{Start: time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC), Currency: "EUR", Total: 1250},
+	}, nil
+}
+
+func (f fakeStore) Merchants(context.Context, stats.Filter) ([]stats.MerchantTotal, error) {
+	out := []stats.MerchantTotal{
+		{TaxID: "100", Name: "Maxi", Currency: "RSD", Total: 30000, Count: 2},
+		{TaxID: "100", Name: "Maxi", Currency: "EUR", Total: 1250, Count: 1},
+	}
+	for i := range 12 {
+		out = append(out, stats.MerchantTotal{Name: string(rune('a' + i)), Currency: "RSD", Total: int64(100 + i), Count: 1})
+	}
+	return out, nil
+}
+
+func (f fakeStore) TopItems(_ context.Context, _ stats.Filter, n int) ([]stats.ItemTotal, error) {
+	if n != TopItems {
+		return nil, nil
+	}
+	item := func(name, cur string, total int64) stats.ItemTotal {
+		return stats.ItemTotal{ID: models.NewID(), ExpenseID: models.NewID(), Name: name, Quantity: 1000, Total: total, Currency: cur, Merchant: "M"}
+	}
+	return []stats.ItemTotal{
+		item("Kafa", "EUR", 2000), // 2353.00 RSD: first
+		item("Čaj", "GBP", 9999),  // no rate: left out
+		item("A", "RSD", 200000), item("B", "RSD", 150000), item("C", "RSD", 100000), item("D", "RSD", 500), item("E", "RSD", 400),
+	}, nil
+}
+
+func (f fakeStore) Members(context.Context, stats.Filter) ([]stats.MemberTotal, error) {
+	return []stats.MemberTotal{{Owner: pgtype.UUID{Bytes: [16]byte{9}, Valid: true}, Currency: "EUR", Total: 1250}}, nil
+}
+
+func (f fakeStore) MemberCount(context.Context, pgtype.UUID) (int, error) { return f.members, nil }
+
+type fakeRates struct{ err error }
+
+func (r fakeRates) Latest(context.Context) (models.RateList, error) {
+	if r.err != nil {
+		return models.RateList{}, r.err
+	}
+	return models.RateList{No: 230, Date: time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC),
+		Rates: map[string]models.Rate{"EUR": {Unit: 1, Middle: big.NewRat(11765, 100)}}}, nil
+}
+
+type fakeUsers struct{}
+
+func (fakeUsers) GetByID(context.Context, pgtype.UUID) (models.User, error) {
+	return models.User{Currency: "RSD"}, nil
+}
+
+func newReports(rates Rates, members int) *Service {
+	loc, _ := time.LoadLocation("Europe/Belgrade")
+	s := New(fakeStore{
+		cur:     time.Date(2026, 12, 1, 0, 0, 0, 0, loc),
+		prev:    time.Date(2026, 11, 1, 0, 0, 0, 0, loc),
+		members: members,
+	}, rates, fakeUsers{}, loc)
+	s.now = func() time.Time { return time.Date(2026, 12, 2, 12, 0, 0, 0, loc) }
+	return s
+}
+
+func TestReport(t *testing.T) {
+	r, err := newReports(fakeRates{}, 2).Report(context.Background(), models.Scope{}, Query{Spec: Spec{Kind: CalendarMonth}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 12.50 EUR at 117.65 = 1470.63 RSD; GBP has no rate.
+	if r.Currency != "RSD" || r.Total != 50000+147063 || r.Count != 5 || r.PreviousTotal != 100000 {
+		t.Fatalf("totals: %d (%d), previous %d", r.Total, r.Count, r.PreviousTotal)
+	}
+
+	if len(r.Unconverted) != 1 || r.Unconverted[0].Currency != "GBP" || r.Unconverted[0].Original != 999 {
+		t.Fatalf("unconverted %+v", r.Unconverted)
+	}
+
+	if r.Rates == nil || r.Rates.No != 230 || len(r.RatesUsed) != 1 || r.RatesUsed[0] != "EUR" {
+		t.Fatalf("rates used %v", r.RatesUsed)
+	}
+
+	if len(r.Categories) != 2 || r.Categories[0].Name != "Hrana" || r.Categories[0].Total != 30000+147063 || r.Categories[0].Previous != 100000 ||
+		r.Categories[1].ID.Valid || r.Categories[1].Total != 20000 {
+		t.Fatalf("categories %+v", r.Categories)
+	}
+
+	// December by day: 31 points, the 2nd has everything.
+	if len(r.OverTime) != 31 || r.OverTime[1].Total != 50000+147063 || r.OverTime[0].Total != 0 {
+		t.Fatalf("over time: %d points, %+v", len(r.OverTime), r.OverTime[:3])
+	}
+
+	if len(r.Merchants) != TopMerchants || r.Merchants[0].TaxID != "100" || r.Merchants[0].Total != 30000+147063 || r.Merchants[0].Count != 3 {
+		t.Fatalf("merchants %+v", r.Merchants[:2])
+	}
+
+	// Ranked after conversion; 5 at most; GBP has no rate.
+	if len(r.Items) != TopItems || r.Items[0].Name != "Kafa" || r.Items[0].Total != 235300 || r.Items[0].Original != 2000 || r.Items[0].Currency != "EUR" ||
+		r.Items[1].Name != "A" || r.Items[4].Name != "D" {
+		t.Fatalf("items %+v", r.Items)
+	}
+
+	if len(r.Members) != 1 || r.Members[0].Total != 147063 {
+		t.Fatalf("members %+v", r.Members)
+	}
+}
+
+func TestReportWithoutRates(t *testing.T) {
+	r, err := newReports(fakeRates{err: ratesvc.ErrNoRates}, 1).Report(context.Background(), models.Scope{}, Query{Spec: Spec{Kind: CalendarMonth}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Dinars still add up; foreign amounts are reported apart.
+	if r.Total != 50000 || len(r.Unconverted) != 2 || r.Rates != nil || r.Members != nil {
+		t.Fatalf("total %d, unconverted %+v", r.Total, r.Unconverted)
+	}
+}
+
+func TestBucketStarts(t *testing.T) {
+	loc, _ := time.LoadLocation("Europe/Belgrade")
+	p := Period{From: time.Date(2026, 10, 1, 0, 0, 0, 0, loc), To: time.Date(2027, 1, 1, 0, 0, 0, 0, loc)}
+	weeks := bucketStarts(p, Week)
+	if weeks[0].Format(time.DateOnly) != "2026-09-28" || weeks[len(weeks)-1].Format(time.DateOnly) != "2026-12-28" || len(weeks) != 14 {
+		t.Fatalf("weeks %v … %v (%d)", weeks[0], weeks[len(weeks)-1], len(weeks))
+	}
+
+	if months := bucketStarts(p, Month); len(months) != 3 || months[2].Format(time.DateOnly) != "2026-12-01" {
+		t.Fatalf("months %v", months)
+	}
+}

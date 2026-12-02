@@ -1,0 +1,216 @@
+// Package stats sums a household's spending for reports. Amounts stay in
+// their own currencies; the reports service converts them.
+package stats
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"sitnis/pkg/models"
+	"sitnis/pkg/repositories"
+)
+
+// Filter selects expenses: a household's, issued in [From, To), and only
+// Owner's when Owner is valid.
+type Filter struct {
+	HouseholdID pgtype.UUID
+	Owner       pgtype.UUID
+	From, To    time.Time
+}
+
+// CurrencyTotal is spending in one currency.
+type CurrencyTotal struct {
+	Currency string
+	Total    int64
+	Count    int
+}
+
+// CategoryTotal is spending in one category and currency. Category is
+// invalid for uncategorized spending: items without a category, and what
+// an expense's items don't account for (no items yet, or totals that
+// don't add up).
+type CategoryTotal struct {
+	Category pgtype.UUID
+	Name     string
+	Currency string
+	Total    int64
+}
+
+// BucketTotal is spending in one time bucket and currency.
+type BucketTotal struct {
+	Start    time.Time // the bucket's first day, as a date
+	Currency string
+	Total    int64
+}
+
+// MerchantTotal is spending at one merchant: by tax ID (PIB) when known,
+// else by name.
+type MerchantTotal struct {
+	TaxID    string
+	Name     string
+	Currency string
+	Total    int64
+	Count    int
+}
+
+// ItemTotal is one item line, with what it's shown with.
+type ItemTotal struct {
+	ID        pgtype.UUID
+	ExpenseID pgtype.UUID
+	Name      string
+	Quantity  models.Quantity
+	Total     int64
+	Currency  string
+	Merchant  string
+	IssuedAt  time.Time
+}
+
+// MemberTotal is spending by expenses one member added.
+type MemberTotal struct {
+	Owner    pgtype.UUID
+	Currency string
+	Total    int64
+}
+
+// Repository queries spending.
+type Repository struct {
+	db repositories.DBTX
+}
+
+// New creates a repository.
+func New(db repositories.DBTX) *Repository {
+	return &Repository{db: db}
+}
+
+// scoped are the filtered expenses, as a CTE named e.
+const scoped = `e AS (
+	SELECT id, owner_id, total, currency, issued_at, tax_id, merchant FROM expenses
+	WHERE household_id = $1 AND issued_at >= $2 AND issued_at < $3 AND ($4::uuid IS NULL OR owner_id = $4)
+)`
+
+func args(f Filter) []any {
+	var owner any
+	if f.Owner.Valid {
+		owner = f.Owner
+	}
+
+	return []any{f.HouseholdID, f.From, f.To, owner}
+}
+
+// Totals sums spending and counts expenses, per currency.
+func (r *Repository) Totals(ctx context.Context, f Filter) ([]CurrencyTotal, error) {
+	rows, err := r.db.Query(ctx, `WITH `+scoped+`
+		SELECT currency, sum(total)::bigint, count(*)::int FROM e GROUP BY currency ORDER BY currency`, args(f)...)
+	if err != nil {
+		return nil, err
+	}
+
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[CurrencyTotal])
+}
+
+// Categories sums spending per category and currency, from item line
+// totals; what items don't account for is uncategorized, so the sums
+// match Totals.
+func (r *Repository) Categories(ctx context.Context, f Filter) ([]CategoryTotal, error) {
+	rows, err := r.db.Query(ctx, `WITH `+scoped+`,
+		lines AS (
+			SELECT i.expense_id, i.category_id, sum(i.total) AS total
+			FROM expense_items i JOIN e ON e.id = i.expense_id
+			WHERE i.household_id = $1
+			GROUP BY 1, 2
+		),
+		covered AS (SELECT expense_id, sum(total) AS total FROM lines GROUP BY 1),
+		parts AS (
+			SELECT e.currency, l.category_id, l.total FROM e JOIN lines l ON l.expense_id = e.id
+			UNION ALL
+			SELECT e.currency, NULL, e.total - COALESCE(c.total, 0)
+			FROM e LEFT JOIN covered c ON c.expense_id = e.id
+			WHERE e.total <> COALESCE(c.total, 0)
+		)
+		SELECT p.category_id, COALESCE(c.name, ''), p.currency, sum(p.total)::bigint
+		FROM parts p LEFT JOIN categories c ON c.id = p.category_id AND c.household_id = $1
+		GROUP BY 1, 2, 3
+		HAVING sum(p.total) <> 0`, args(f)...)
+	if err != nil {
+		return nil, err
+	}
+
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[CategoryTotal])
+}
+
+// Buckets sums spending per bucket ("day", "week" from Monday, or
+// "month") of the expenses' local time in tz, and currency.
+func (r *Repository) Buckets(ctx context.Context, f Filter, bucket, tz string) ([]BucketTotal, error) {
+	switch bucket {
+	case "day", "week", "month":
+	default:
+		return nil, fmt.Errorf("stats: bucket %q", bucket)
+	}
+
+	rows, err := r.db.Query(ctx, `WITH `+scoped+`
+		SELECT date_trunc($5, issued_at AT TIME ZONE $6)::date AS start, currency, sum(total)::bigint
+		FROM e GROUP BY 1, 2 ORDER BY 1, 2`, append(args(f), bucket, tz)...)
+	if err != nil {
+		return nil, err
+	}
+
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[BucketTotal])
+}
+
+// Merchants sums spending per merchant and currency, with the number of
+// expenses; a merchant is its PIB when known, else its name ignoring case.
+func (r *Repository) Merchants(ctx context.Context, f Filter) ([]MerchantTotal, error) {
+	rows, err := r.db.Query(ctx, `WITH `+scoped+`
+		SELECT COALESCE(tax_id, ''), max(merchant), currency, sum(total)::bigint, count(*)::int
+		FROM e WHERE btrim(merchant) <> '' OR tax_id IS NOT NULL
+		GROUP BY COALESCE(tax_id, ''), CASE WHEN tax_id IS NULL THEN lower(btrim(merchant)) END, currency`, args(f)...)
+	if err != nil {
+		return nil, err
+	}
+
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[MerchantTotal])
+}
+
+// TopItems returns the n most expensive item lines in each currency,
+// most expensive first. Converting a currency at one rate keeps its
+// order, so the overall top n are among these.
+func (r *Repository) TopItems(ctx context.Context, f Filter, n int) ([]ItemTotal, error) {
+	rows, err := r.db.Query(ctx, `WITH `+scoped+`,
+		ranked AS (
+			SELECT i.id, i.expense_id, i.name, i.quantity, i.total, e.currency, e.merchant, e.issued_at,
+				row_number() OVER (PARTITION BY e.currency ORDER BY i.total DESC, i.id) AS n
+			FROM expense_items i JOIN e ON e.id = i.expense_id
+			WHERE i.household_id = $1 AND i.total > 0
+		)
+		SELECT id, expense_id, name, quantity, total, currency, merchant, issued_at
+		FROM ranked WHERE n <= $5
+		ORDER BY currency, total DESC, id`, append(args(f), n)...)
+	if err != nil {
+		return nil, err
+	}
+
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[ItemTotal])
+}
+
+// Members sums spending per member who added the expenses, and currency.
+func (r *Repository) Members(ctx context.Context, f Filter) ([]MemberTotal, error) {
+	rows, err := r.db.Query(ctx, `WITH `+scoped+`
+		SELECT owner_id, currency, sum(total)::bigint FROM e GROUP BY 1, 2`, args(f)...)
+	if err != nil {
+		return nil, err
+	}
+
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[MemberTotal])
+}
+
+// MemberCount is how many members the household has.
+func (r *Repository) MemberCount(ctx context.Context, householdID pgtype.UUID) (int, error) {
+	var n int
+	err := r.db.QueryRow(ctx, `SELECT count(*)::int FROM household_members WHERE household_id = $1`, householdID).Scan(&n)
+
+	return n, err
+}
