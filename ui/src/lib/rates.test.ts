@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest';
+import { money } from './format';
+import { convert, type RateList } from './rates.svelte';
+
+// The same cases as pkg/rates/convert_test.go: both sides must agree.
+const list: RateList = {
+	list_date: '2026-12-02',
+	nbs_no: 230,
+	source: 'Narodna banka Srbije',
+	rates: [
+		{ currency: 'EUR', unit: 1, middle: '117.65', minor_units: 2 },
+		{ currency: 'USD', unit: 1, middle: '108.2929', minor_units: 2 },
+		{ currency: 'HUF', unit: 100, middle: '31.8671', minor_units: 2 },
+		{ currency: 'JPY', unit: 100, middle: '67.3556', minor_units: 0 },
+		{ currency: 'KWD', unit: 1, middle: '350.0446', minor_units: 3 }
+	]
+};
+
+describe('convert', () => {
+	it('matches the server exactly', () => {
+		const cases: [number, string, string, number][] = [
+			[1250, 'EUR', 'RSD', 147063],
+			[-1250, 'EUR', 'RSD', -147063],
+			[100, 'EUR', 'RSD', 11765],
+			[100000, 'HUF', 'RSD', 31867],
+			[1000, 'JPY', 'RSD', 67356],
+			[1000, 'KWD', 'RSD', 35004],
+			[11765, 'RSD', 'EUR', 100],
+			[100, 'USD', 'EUR', 92],
+			[4200, 'RSD', 'RSD', 4200],
+			[0, 'EUR', 'RSD', 0]
+		];
+		for (const [amount, from, to, want] of cases) expect(convert(list, amount, from, to), `${amount} ${from}→${to}`).toBe(want);
+	});
+
+	it('gives null without a rate or a list', () => {
+		expect(convert(list, 100, 'GBP', 'RSD')).toBeNull();
+		expect(convert(null, 100, 'EUR', 'RSD')).toBeNull();
+		expect(convert(null, 100, 'RSD', 'RSD')).toBe(100);
+	});
+
+	it('formats each currency with its own decimals', () => {
+		expect(money(1000, 'JPY')).toMatch(/1\.000/);
+		expect(money(1000, 'JPY')).not.toMatch(/,00/);
+		expect(money(1250, 'EUR')).toMatch(/12,50/);
+		expect(money(1500, 'KWD')).toMatch(/1,500/);
+	});
+});
