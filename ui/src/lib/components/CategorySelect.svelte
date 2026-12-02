@@ -1,0 +1,55 @@
+<script lang="ts">
+	import { categories } from '#lib/categories.svelte.ts';
+	import type { CategorySource } from '#lib/types.ts';
+
+	let {
+		value,
+		source,
+		onchange,
+		disabled = false,
+		label = 'Kategorija'
+	}: {
+		value?: string;
+		source?: CategorySource;
+		onchange: (categoryID: string) => void;
+		disabled?: boolean;
+		label?: string;
+	} = $props();
+
+	const automatic = $derived(value && (source === 'price_list' || source === 'shop'));
+</script>
+
+<div class="cat">
+	<select
+		aria-label={label}
+		value={value ?? ''}
+		{disabled}
+		onchange={(e) => onchange((e.currentTarget as HTMLSelectElement).value)}
+	>
+		<option value="">Bez kategorije</option>
+		{#each categories.list as c (c.id)}
+			<option value={c.id}>{c.name}</option>
+		{/each}
+	</select>
+	{#if automatic}
+		<span class="badge auto" title={source === 'shop' ? 'Prema delatnosti prodavnice' : 'Prema cenovnicima trgovina'}>
+			automatski
+		</span>
+	{/if}
+</div>
+
+<style>
+	.cat {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-width: 0;
+	}
+
+	select {
+		min-height: 34px;
+		padding: 4px 8px;
+		font-size: 0.9rem;
+		max-width: 260px;
+	}
+</style>
