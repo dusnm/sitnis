@@ -1,0 +1,230 @@
+[
+  {
+    "key": "okov",
+    "name": "Okov International",
+    "dataset": "69f46178dc8b5354213e7c52",
+    "format": "csv",
+    "layout": "own-categories",
+    "columns": {
+      "name": "Naziv proizvoda",
+      "barcode": "Barkod proizvoda",
+      "category": "Naziv kategorije"
+    },
+    "categories": {
+      "Okovi": 27,
+      "Alati": 27,
+      "Zaštita na radu": 27,
+      "Boje i lakovi": 27,
+      "Struja": 27,
+      "Kupatilo": 27,
+      "Bašta - rad": 27,
+      "Bašta - odmor": 27,
+      "Domaćinstvo": 27,
+      "Rasveta": 27,
+      "Građevinski materijali": 27,
+      "Rezervni djelovi": 27,
+      "Tehnika": 28,
+      "Grejanje i hlađenje": 28,
+      "Auto": 31
+    }
+  },
+  {
+    "key": "brico",
+    "name": "Brico S",
+    "dataset": "6a329a1969e6025495f2d2b6",
+    "format": "csv",
+    "layout": "own-categories",
+    "columns": {
+      "name": "Naziv proizvoda",
+      "barcode": "Barkod proizvoda",
+      "category": "Naziv kategorije"
+    },
+    "categories": {
+      "BAŠTA": 27,
+      "UNUTRAŠNJA DEKORATIVNA": 27,
+      "JASTUČNICE DEKORATIVNE": 27,
+      "LUSTERI": 27,
+      "VRATA": 27,
+      "PODNE PROSTIRKE": 27,
+      "BAŠTENSKI NAMEŠTAJ": 27,
+      "ALATI": 27,
+      "Alati ostalo": 27,
+      "ZIDNE LAMPE": 27,
+      "PODNE LAMPE": 27,
+      "PLAFONJERE": 27,
+      "STONE LAMPE": 27,
+      "VISILICE": 27,
+      "SPOTOVI": 27,
+      "RASVETA": 27,
+      "SPOLJNA RASVETA": 27,
+      "SPOLJNA LED RASVETA": 27,
+      "SOLARNA RASVETA": 27,
+      "FENJERI": 27,
+      "ELEKTRO": 27,
+      "NADZEMNI BAZENI": 27,
+      "OPREMA ZA BAZENE": 27,
+      "SUDOPERE": 27,
+      "SANITARIJE": 27,
+      "ODLAGANJE": 27,
+      "ODLAGANJE SMEĆA": 27,
+      "TAPETE": 27,
+      "DEKORACIJA": 27,
+      "GVOŽĐURIJA": 27,
+      "PREKRIVAČI": 27,
+      "TEKSTIL": 27,
+      "PODOVI I BOJE": 27,
+      "NOVA GODINA": 27,
+      "USKRS": 27,
+      "UGRADNE RERNE": 28,
+      "UGRADNE PLOČE": 28,
+      "UGRADNI SETOVI": 28,
+      "RAVNA PLOČA": 28,
+      "RINGLE": 28,
+      "MINI ŠPORETI": 28,
+      "MINI PEKARE": 28,
+      "FRIŽIDERI": 28,
+      "ZAMRZIVAČI": 28,
+      "KOMBINOVANI": 28,
+      "VEŠ MAŠINE": 28,
+      "MAŠINE ZA SUŠENJE VEŠA": 28,
+      "MAŠINE PRANJE SUŠENJE": 28,
+      "SUDOMAŠINE": 28,
+      "MIKROTALASNE": 28,
+      "ASPIRATORI": 28,
+      "KLIME": 28,
+      "BOJLERI": 28,
+      "GREJNA TELA": 28,
+      "USISIVAČI,PAROČISTAČI I OPREMA": 28,
+      "PEGLE": 28,
+      "TOSTERI I GRILL APARATI": 28,
+      "REŠOI I ROŠTILJI": 28,
+      "SOKOVNICI,BLENDERI,MULTIPRAKTICI,ROBOTI": 28,
+      "MIKSERI": 28,
+      "MIKSERI SA POSUDOM": 28,
+      "RUČNI MIKSERI": 28,
+      "ŠTAPNI MIKSERI": 28,
+      "SECKALICE": 28,
+      "SALAMOREZNICE,MAŠINE ZA MESO": 28,
+      "KAFE APARATI I OPREMA": 28,
+      "KETLERI": 28,
+      "FRITEZE,MULTIKUKER": 28,
+      "PARNE KUHINJE": 28,
+      "KOKICE,PALAČINKE,DEHIDRATORI": 28,
+      "GALETI,KROFNE,MAFINI,PROJICE": 28,
+      "CITRUSI": 28,
+      "KUHINJSKE VAGE": 28,
+      "TELESNE VAGE": 28,
+      "PREČIŠĆIVAČI I OSVEŽIVAČI VAZDUHA": 28,
+      "AQUASHIELD APARATI I FILTERI": 28,
+      "ZAVARIVAČI FOLIJE I OPREMA": 28,
+      "FENOVI ZA KOSU": 28,
+      "PEGLE ZA KOSU": 28,
+      "STAJLERI,UVIJAČI": 28,
+      "TRIMERI ZA KOSU,BRADU,NOS": 28,
+      "BRIJAČI": 28,
+      "DEPILATORI,EPILATORI": 28,
+      "TELEFONI": 28,
+      "TEHNIKA": 28,
+      "TV I DVB TUNERI": 28,
+      "AUDIO I BUDILNICI": 28,
+      "SLUŠALICE,ZVUČNICI": 28,
+      "MEMORIJE I KARTICE": 28,
+      "MIŠEVI I TASTATURE": 28,
+      "IT KABLOVI,ADAPTERI,OSTALO": 28,
+      "HEMIJA": 19,
+      "KUTIJE I POSUDE ZA HRANU": 20,
+      "IGRAČKE": 35,
+      "PET PROGRAM": 25,
+      "Autooprema": 31,
+      "OPREMA ZA PLIVANJE": 34
+    }
+  },
+  {
+    "key": "konovo",
+    "name": "Konovo",
+    "dataset": "6a693202d31a9dd3073aaf73",
+    "format": "csv",
+    "layout": "own-categories",
+    "columns": {
+      "name": "Naziv proizvoda",
+      "barcode": "Barkod proizvoda",
+      "category": "Naziv kategorije"
+    },
+    "categories": {
+      "Home & Sport": 34,
+      "Oprema za Automobile": 31,
+      "Električni Trotineti i Oprema": 36
+    },
+    "otherwise": 28
+  },
+  {
+    "key": "laguna",
+    "name": "Laguna",
+    "dataset": "6a60d14484911b479360e6c1",
+    "format": "csv",
+    "layout": "own-categories",
+    "columns": {
+      "name": "Naziv proizvoda",
+      "barcode": "Barkod proizvoda",
+      "category": "Naziv kategorije"
+    },
+    "categories": {
+      "Knjige": 30,
+      "Društvene igre": 35
+    }
+  },
+  {
+    "key": "benu",
+    "name": "BENU apoteke",
+    "organization": "6a957feda75481080e0ecf44",
+    "format": "csv",
+    "layout": "government"
+  },
+  {
+    "key": "arteks",
+    "name": "Arteks",
+    "dataset": "69f077520428b4e465db0f0d",
+    "format": "xlsx",
+    "layout": "single-category",
+    "columns": {
+      "name": "Naziv artikla",
+      "barcode": "BarKod"
+    },
+    "code": 26
+  },
+  {
+    "key": "teabooks",
+    "name": "Tea Books",
+    "dataset": "6a78ce80f7565162941323d4",
+    "format": "csv",
+    "layout": "single-category",
+    "columns": {
+      "name": "Naziv",
+      "barcode": "Barkod"
+    },
+    "code": 30
+  },
+  {
+    "key": "psecaposla",
+    "name": "Pseća posla",
+    "dataset": "69f86ea69e661d93ba464757",
+    "format": "csv",
+    "layout": "single-category",
+    "columns": {
+      "name": "ARTIKAL",
+      "barcode": "BARKOD"
+    },
+    "code": 25
+  },
+  {
+    "key": "fitco",
+    "name": "Fitco",
+    "dataset": "6a8582f7c46a33136e1edd68",
+    "format": "csv",
+    "layout": "single-category",
+    "columns": {
+      "name": "Naziv proizvoda"
+    },
+    "code": 34
+  }
+]
