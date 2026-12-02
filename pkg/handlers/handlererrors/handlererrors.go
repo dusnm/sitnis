@@ -1,0 +1,106 @@
+// Package handlererrors turns domain errors from services and
+// repositories into HTTP errors, in one place.
+package handlererrors
+
+import (
+	"errors"
+	"net/http"
+
+	"github.com/dusnm/sienna"
+
+	"sitnis/pkg/repositories"
+	expensesrepo "sitnis/pkg/repositories/expenses"
+	invitesrepo "sitnis/pkg/repositories/invites"
+	"sitnis/pkg/services/auth"
+	"sitnis/pkg/services/expenses"
+	"sitnis/pkg/services/households"
+	invitesvc "sitnis/pkg/services/invites"
+	ratesvc "sitnis/pkg/services/rates"
+	"sitnis/pkg/services/receipts"
+	"sitnis/pkg/services/reports"
+	"sitnis/pkg/services/users"
+)
+
+type rule struct {
+	err     error
+	status  int
+	message string
+	// code is a machine-readable code for clients; optional.
+	code string
+}
+
+// rules are checked in order with errors.Is; the message is what the
+// client sees, the original error is kept as the cause for logs.
+var rules = []rule{
+
+	{repositories.ErrNotFound, http.StatusNotFound, "The resource was not found.", ""},
+	{expenses.ErrNotFound, http.StatusNotFound, "The expense was not found.", ""},
+	{users.ErrNotFound, http.StatusNotFound, "The user was not found.", ""},
+	{users.ErrNoPhoto, http.StatusNotFound, "The user has no photo.", "no_photo"},
+	{households.ErrNotFound, http.StatusNotFound, "The household was not found.", ""},
+	{households.ErrInviteNotFound, http.StatusNotFound, "The invite code is unknown, already used or expired.", "invite_not_found"},
+	{households.ErrNotMember, http.StatusNotFound, "That user isn't a member of your household.", "not_a_member"},
+	{households.ErrAlreadyMember, http.StatusConflict, "You're already a member of this household.", "already_member"},
+	{invitesrepo.ErrExhausted, http.StatusConflict, "You have no invites left.", "invites_exhausted"},
+	{invitesrepo.ErrUsed, http.StatusConflict, "The invite was already used.", "invite_used"},
+	{invitesvc.ErrNotFound, http.StatusNotFound, "The invite is unknown, used or revoked.", "invalid_invite"},
+	{auth.ErrInvalidInvite, http.StatusUnprocessableEntity, "Registration needs a valid invite.", "invalid_invite"},
+	{auth.ErrTOTPRequired, http.StatusUnprocessableEntity, "Two-factor authentication is on: enter a code from your authenticator app.", "totp_required"},
+	{reports.ErrPeriod, http.StatusUnprocessableEntity, "The report period is not valid.", "invalid_period"},
+	{ratesvc.ErrNoRates, http.StatusServiceUnavailable, "No exchange rates have been fetched yet; try again later.", "no_rates"},
+	{households.ErrLastMember, http.StatusConflict, "You're the household's only member, so you can't leave it.", "last_member"},
+	{households.ErrRemoveSelf, http.StatusConflict, "To leave the household, use leave instead of removing yourself.", "remove_self"},
+	{households.ErrInvalidName, http.StatusUnprocessableEntity, "The household name must be 1 to 100 characters.", "invalid_household_name"},
+
+	{expenses.ErrDuplicateInvoice, http.StatusConflict, "This receipt was already imported.", "duplicate_receipt"},
+	{expensesrepo.ErrDuplicateInvoice, http.StatusConflict, "This receipt was already imported.", "duplicate_receipt"},
+	{expenses.ErrReceiptReadOnly, http.StatusConflict, "Receipt expenses can't be edited; their details come from the receipt.", "receipt_read_only"},
+	{expenses.ErrIDTaken, http.StatusConflict, "An expense or item with this ID already exists.", "id_taken"},
+	{expensesrepo.ErrIDTaken, http.StatusConflict, "An expense with this ID already exists.", "id_taken"},
+	{auth.ErrEmailTaken, http.StatusConflict, "An account with this email already exists.", "email_taken"},
+
+	{auth.ErrInvalidCredentials, http.StatusUnauthorized, "The email, password or code is incorrect.", "invalid_credentials"},
+	{auth.ErrPendingToken, http.StatusUnauthorized, "Complete the TOTP step first.", "totp_required"},
+	{auth.ErrInvalidToken, http.StatusUnauthorized, "The session has ended; sign in again.", "invalid_token"},
+	{auth.ErrTooManyAttempts, http.StatusTooManyRequests, "Too many failed attempts; try again later.", "rate_limited"},
+
+	{auth.ErrSessionNotFound, http.StatusNotFound, "The session was not found.", "session_not_found"},
+	{auth.ErrTOTPAlreadyEnabled, http.StatusConflict, "Two-factor authentication is already on.", "totp_already_enabled"},
+	{auth.ErrTOTPNotEnabled, http.StatusConflict, "Two-factor authentication is off.", "totp_not_enabled"},
+	{auth.ErrInvalidTOTPCode, http.StatusUnprocessableEntity, "The code is not valid. Check that your device's clock is correct; if you chose SHA-256, your authenticator app may not support it.", "invalid_totp_code"},
+	{auth.ErrInvalidTOTPSetup, http.StatusUnprocessableEntity, "The secret or algorithm is not valid; start the setup again.", "invalid_totp_setup"},
+	{auth.ErrPasswordLength, http.StatusUnprocessableEntity, "The password must be 8 to 1024 bytes long.", "password_length"},
+
+	{expenses.ErrCategoryNotOwned, http.StatusUnprocessableEntity, "The category does not exist.", "category_not_found"},
+	{users.ErrInvalidPhoto, http.StatusUnprocessableEntity, "The photo must be a JPEG, PNG, WebP or HEIF (HEIC) image.", "invalid_photo"},
+	{users.ErrPhotoTooLarge, http.StatusRequestEntityTooLarge, "The photo must be at most 15 MiB and 40 megapixels.", "photo_too_large"},
+	{receipts.ErrInvalidQR, http.StatusUnprocessableEntity, "The link is not a valid fiscal receipt.", "invalid_receipt_link"},
+	{receipts.ErrNotAPurchase, http.StatusUnprocessableEntity, "This receipt records no purchase (a training, pro forma or copy receipt).", "not_a_purchase"},
+
+	{receipts.ErrPortalUnavailable, http.StatusServiceUnavailable, "The Tax Administration portal is unavailable; try again later.", "portal_unavailable"},
+}
+
+// Map converts err to a sienna HTTP error. nil, errors that already are
+// HTTP errors, and unknown errors (sienna answers 500) pass through.
+func Map(err error) error {
+	if err == nil {
+		return nil
+	}
+
+	if _, ok := errors.AsType[*sienna.HTTPError](err); ok {
+		return err
+	}
+
+	for _, r := range rules {
+		if errors.Is(err, r.err) {
+			he := sienna.Wrap(err, r.status, r.message)
+			if r.code != "" {
+				he = he.WithCode(r.code)
+			}
+
+			return he
+		}
+	}
+
+	return err
+}
