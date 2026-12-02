@@ -1,0 +1,358 @@
+<script lang="ts">
+	import '../app.css';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { untrack } from 'svelte';
+	import { loadCategories, resetCategories } from '#lib/categories.svelte.ts';
+	import { initials } from '#lib/format.ts';
+	import { loadHousehold, session, signOut } from '#lib/session.svelte.ts';
+	import { apply, loadSettings } from '#lib/settings.svelte.ts';
+	import { clearPhotos } from '#lib/avatars.ts';
+	import Avatar from '#lib/components/Avatar.svelte';
+	import { loadProfile, profile, setProfile } from '#lib/profile.svelte.ts';
+	import { loadRates, resetRates } from '#lib/rates.svelte.ts';
+
+	let { children } = $props();
+
+	// Sign-in pages, for the signed out only; open pages, for everyone.
+	const publicPaths = ['/login', '/register'];
+	const openPaths = ['/about'];
+	const isPublic = $derived(publicPaths.includes(page.url.pathname));
+	const isOpen = $derived(openPaths.includes(page.url.pathname));
+
+	// Signed out: only the sign-in pages. Signed in: not those.
+	$effect(() => {
+		if (!session.signedIn && !isPublic && !isOpen) {
+			const next = page.url.pathname + page.url.search;
+			goto(`/login${next !== '/' ? `?next=${encodeURIComponent(next)}` : ''}`, { replace: true });
+		} else if (session.signedIn && isPublic) {
+			// Signing in sets the session before the sign-in page navigates,
+			// so this runs first: go where the sign-in page was asked to.
+			const n = page.url.searchParams.get('next');
+			goto(n && n.startsWith('/') && !n.startsWith('//') ? n : '/home', { replace: true });
+		}
+	});
+
+	// Runs when signing in or out only: the loaders read and write state
+	// that mustn't make this run again.
+	$effect(() => {
+		const signedIn = session.signedIn;
+		untrack(() => {
+			if (signedIn) {
+				loadHousehold().catch(() => {});
+				loadCategories().catch(() => {});
+				loadSettings().catch(() => {});
+				loadProfile().catch(() => {});
+				loadRates();
+			} else {
+				resetCategories();
+				setProfile(null);
+				clearPhotos();
+				resetRates();
+			}
+		});
+	});
+
+	// The cookie's settings were applied before paint (app.html); this also
+	// sets the toolbar color.
+	apply();
+
+	// Phone tab icons: 24×24 line drawings in currentColor, so they take the
+	// text color, and the accent on the active tab.
+	const tabs = [
+		{
+			href: '/home',
+			label: 'Početna',
+			// A dashboard: four rounded tiles.
+			icon: 'M4 5a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1Z M13 5a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1Z M4 14a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1Z M13 14a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1Z'
+		},
+		{
+			href: '/expenses',
+			label: 'Troškovi',
+			// A receipt with a torn edge.
+			icon: 'M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21Z M9.5 8h5 M9.5 12h5 M9.5 16h3'
+		},
+		{
+			href: '/scan',
+			label: 'Skeniraj',
+			// A viewfinder with a scan line.
+			icon: 'M4 8V6a2 2 0 0 1 2-2h2 M16 4h2a2 2 0 0 1 2 2v2 M20 16v2a2 2 0 0 1-2 2h-2 M8 20H6a2 2 0 0 1-2-2v-2 M7.5 12h9'
+		},
+		{
+			href: '/items',
+			label: 'Stavke',
+			// A list.
+			icon: 'M9 6.5h11 M9 12h11 M9 17.5h11 M4.5 6.5h.01 M4.5 12h.01 M4.5 17.5h.01'
+		},
+		{
+			href: '/stats',
+			label: 'Statistika',
+			// Bars on a baseline.
+			icon: 'M4 20h16 M7 16v-4 M12 16V6 M17 16v-7'
+		},
+		{
+			href: '/household',
+			label: 'Domaćinstvo',
+			// A house with a door.
+			icon: 'M3.5 10.5 12 3.5l8.5 7 M5.5 9v11h13V9 M10 20v-5.5h4V20'
+		}
+	];
+
+	const active = (href: string) => page.url.pathname === href || page.url.pathname.startsWith(href + '/');
+	let menuOpen = $state(false);
+</script>
+
+{#if session.signedIn && !isPublic}
+	<header class="top">
+		<div class="inner">
+			<a class="brand" href="/home"><img class="logo" src="/favicon.svg" alt="" width="28" height="28" /> Sitniš</a>
+			<nav class="desktop" aria-label="Glavni meni">
+				{#each tabs as t (t.href)}
+					<a href={t.href} class:active={active(t.href)}>{t.label}</a>
+				{/each}
+			</nav>
+			<div class="user">
+				<button class="btn ghost small" onclick={() => (menuOpen = !menuOpen)} aria-expanded={menuOpen} aria-haspopup="menu" aria-label="Korisnički meni">
+					<Avatar userID={session.userID} version={profile.data?.photo_version} name={session.name} />
+					<span class="name">{session.name}</span>
+				</button>
+				{#if menuOpen}
+					<div class="menu card" role="menu">
+						<div class="small muted">{session.household?.name}</div>
+						<a class="btn ghost small" role="menuitem" href="/settings" onclick={() => (menuOpen = false)}>Podešavanja</a>
+						<button class="btn ghost small" role="menuitem" onclick={() => { menuOpen = false; signOut(); }}>Odjavi se</button>
+					</div>
+				{/if}
+			</div>
+		</div>
+	</header>
+
+	<main class="page">
+		{@render children()}
+		{@render footer()}
+	</main>
+
+	<nav class="tabs" aria-label="Glavni meni">
+		{#each tabs as t (t.href)}
+			<a href={t.href} class:active={active(t.href)}>
+				<span class="icon" aria-hidden="true">
+					<svg viewBox="0 0 24 24" width="24" height="24"><path d={t.icon} /></svg>
+				</span>
+				<span>{t.label}</span>
+			</a>
+		{/each}
+	</nav>
+{:else if isPublic}
+	<main class="auth">
+		{@render children()}
+		{@render footer()}
+	</main>
+{:else if isOpen}
+	<header class="top">
+		<div class="inner">
+			<a class="brand" href="/login"><img class="logo" src="/favicon.svg" alt="" width="28" height="28" /> Sitniš</a>
+			<a class="btn small" href="/login">Prijava</a>
+		</div>
+	</header>
+	<main class="page open">
+		{@render children()}
+		{@render footer()}
+	</main>
+{/if}
+
+{#snippet footer()}
+	<footer class="foot small muted">
+		<a href="/about">O aplikaciji</a>
+		<span aria-hidden="true">·</span>
+		<span>MIT licenca</span>
+		<span aria-hidden="true">·</span>
+		<span>© 2026 Dušan Mitrović</span>
+	</footer>
+{/snippet}
+
+<style>
+	.top {
+		position: sticky;
+		top: 0;
+		z-index: 10;
+		background: color-mix(in srgb, var(--bg) 88%, transparent);
+		backdrop-filter: blur(8px);
+		border-bottom: 1px solid var(--border);
+	}
+
+	.inner {
+		max-width: 960px;
+		margin: 0 auto;
+		padding: 10px var(--space);
+		display: flex;
+		align-items: center;
+		gap: 24px;
+	}
+
+	.brand {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		font-weight: 700;
+		color: var(--text);
+		font-size: 1.1rem;
+	}
+
+	.brand:hover {
+		text-decoration: none;
+	}
+
+	.logo {
+		display: block;
+		width: 28px;
+		height: 28px;
+		border-radius: 6px;
+	}
+
+	.desktop {
+		display: flex;
+		gap: 4px;
+		flex: 1;
+	}
+
+	.desktop a {
+		padding: 6px 12px;
+		border-radius: var(--radius-sm);
+		color: var(--muted);
+		font-weight: 550;
+	}
+
+	.desktop a:hover {
+		background: var(--surface-2);
+		text-decoration: none;
+	}
+
+	.desktop a.active {
+		color: var(--text);
+		background: var(--surface-2);
+	}
+
+	.user {
+		position: relative;
+		margin-left: auto;
+	}
+
+	.menu {
+		position: absolute;
+		right: 0;
+		top: calc(100% + 6px);
+		min-width: 200px;
+		padding: 12px;
+		display: grid;
+		gap: 8px;
+		justify-items: start;
+	}
+
+	.page {
+		max-width: 960px;
+		margin: 0 auto;
+		padding: 24px var(--space) 96px;
+	}
+
+	.auth {
+		min-height: 100dvh;
+		display: grid;
+		grid-template-rows: 1fr auto;
+		place-items: center;
+		padding: var(--space);
+	}
+
+	.page.open {
+		padding-bottom: 32px;
+	}
+
+	.foot {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: 4px 8px;
+		margin-top: 40px;
+		padding-top: 16px;
+		border-top: 1px solid var(--border);
+	}
+
+	.auth .foot {
+		margin-top: 24px;
+		border-top: 0;
+	}
+
+	.tabs {
+		display: none;
+	}
+
+	@media (max-width: 720px) {
+		.desktop,
+		.name {
+			display: none;
+		}
+
+		.page {
+			padding-top: 16px;
+		}
+
+		.tabs {
+			display: grid;
+			/* Six equal columns; labels shrink on narrow phones so the longest
+			   (Domaćinstvo) still fits in one. */
+			grid-template-columns: repeat(6, minmax(0, 1fr));
+			position: fixed;
+			bottom: 0;
+			left: 0;
+			right: 0;
+			z-index: 10;
+			background: var(--surface);
+			border-top: 1px solid var(--border);
+			padding-bottom: env(safe-area-inset-bottom);
+		}
+
+		.tabs a {
+			display: grid;
+			justify-items: center;
+			gap: 2px;
+			min-height: 56px;
+			padding: 6px 0 6px;
+			font-size: min(0.68rem, 2.6vw);
+			white-space: nowrap;
+			color: var(--muted);
+			font-weight: 550;
+		}
+
+		.tabs .icon {
+			display: grid;
+			place-items: center;
+			width: 52px;
+			height: 30px;
+			border-radius: 15px;
+			transition: background 0.15s;
+		}
+
+		.tabs svg {
+			fill: none;
+			stroke: currentColor;
+			stroke-width: 1.8;
+			stroke-linecap: round;
+			stroke-linejoin: round;
+		}
+
+		.tabs a.active {
+			color: var(--accent);
+		}
+
+		.tabs a.active .icon {
+			background: var(--accent-soft);
+		}
+
+		.tabs a.active svg {
+			stroke-width: 2.2;
+		}
+
+		.tabs a:hover {
+			text-decoration: none;
+		}
+	}
+</style>
