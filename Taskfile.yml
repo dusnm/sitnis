@@ -1,0 +1,88 @@
+version: "3"
+vars:
+  VERSION:
+    sh: git describe --tags --always --dirty 2>/dev/null || echo dev
+tasks:
+  envup:
+    cmds:
+      - docker-compose -f ./docker/docker-compose.yml up -d
+  envdown:
+    cmds:
+      - docker-compose -f ./docker/docker-compose.yml down
+  seed:
+    desc: Load the demo data in docker/seeds/ (users.json, then .sql files) into the dev database
+    dotenv: [".env"]
+    env:
+      APP_DEV: 1
+    cmds:
+      - go run ./main.go seed -dir ./docker/seeds {{.CLI_ARGS}}
+  dev:cert:
+    desc: "Make a development TLS certificate with mkcert for localhost and this machine's LAN addresses (extra names: task dev:cert -- name ...)"
+    silent: true
+    preconditions:
+      - sh: command -v mkcert
+        msg: "mkcert is not installed (pacman -S mkcert)"
+    cmds:
+      - mkdir -p .cert
+      - |
+        lan=$(ip -4 -o addr show scope global | awk '$2 !~ /^(docker|br-|veth|virbr)/ {split($4, a, "/"); print a[1]}')
+        mkcert -cert-file .cert/dev.pem -key-file .cert/dev-key.pem localhost 127.0.0.1 ::1 $lan {{.CLI_ARGS}}
+      - |
+        echo
+        echo "Add to .env:  APP_TLS_CERT=.cert/dev.pem  APP_TLS_KEY=.cert/dev-key.pem"
+        echo "Trust the CA on this machine once:  mkcert -install"
+        echo "On a phone, install this CA certificate once: $(mkcert -CAROOT)/rootCA.pem"
+  ui:install:
+    desc: Install the web UI's dependencies (ui/)
+    dir: ui
+    cmds:
+      - npm ci
+  ui:dev:
+    desc: Run the web UI's dev server (Vite, hot reload); with APP_UI_DEV_URL=http://localhost:5173 the app serves it on /
+    dir: ui
+    cmds:
+      - npm run dev
+  ui:build:
+    desc: Build the web UI into ui/build
+    dir: ui
+    cmds:
+      - npm run build
+  ui:check:
+    desc: Type-check and test the web UI
+    dir: ui
+    cmds:
+      - npm run check
+      - npm test
+  fmt:
+    cmds:
+      - gofmt -w -s .
+      - go tool swag fmt --dir ./
+  swagger:
+    desc: Generate the API docs (docs/api/swagger.json and .yaml) from swag annotations
+    sources:
+      - main.go
+      - pkg/**/*.go
+    generates:
+      - docs/api/swagger.json
+      - docs/api/swagger.yaml
+    cmds:
+      - go tool swag init --generalInfo main.go --dir ./ --parseInternal --outputTypes json,yaml --output ./docs/api
+  build:
+    env:
+      CGO_ENABLED: 0
+    cmds:
+      - mkdir -p ./bin
+      - go mod download
+      - go mod verify
+      - go build -ldflags='-s -w -extldflags "-static" -X main.version={{.VERSION}}' -o ./bin/sitnis ./main.go
+  build-image:
+    desc: Build the production image (web UI and server) for linux/amd64 and linux/arm64
+    cmds:
+      - docker buildx build --platform linux/amd64 -f ./docker/prod/Dockerfile --build-arg VERSION={{.VERSION}} -t dusnm1/sitnis:latest .
+  run:
+    # Settings come from .env (git-ignored, holds generated secrets); see .env.example.
+    dotenv: [".env"]
+    env:
+      APP_DEV: 1
+    cmds:
+      - go run ./main.go {{.CLI_ARGS | default "serve"}}

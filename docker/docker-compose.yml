@@ -1,0 +1,65 @@
+# Local development database.
+#
+#   docker compose -f docker/docker-compose.yml up -d
+#
+# When the data volume is first created, provision/ creates the schema
+# (01-schema.sql) and sets Postgres up as a PowerSync source database
+# (02-powersync.sh: replication role and "powersync" publication; logical
+# replication is enabled below).
+# Credentials below are for local development only.
+
+name: sitnis
+
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-sitnis}
+      POSTGRES_USER: ${POSTGRES_USER:-sitnis}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sitnis}
+      POWERSYNC_DB_PASSWORD: ${POWERSYNC_DB_PASSWORD:-powersync}
+    command:
+      - postgres
+      # Required by PowerSync.
+      - -c
+      - wal_level=logical
+      # One slot per PowerSync instance, plus one while deploying new sync rules.
+      - -c
+      - max_replication_slots=10
+      - -c
+      - max_wal_senders=10
+      # Cap the WAL an idle replication slot can retain, so a stopped
+      # PowerSync instance cannot fill the disk.
+      - -c
+      - max_slot_wal_keep_size=2GB
+    ports:
+      - 127.0.0.1:${DB_PORT:-5432}:5432
+    volumes:
+      # Postgres 18 images keep data in a versioned subdirectory of this path.
+      - pgdata:/var/lib/postgresql
+      # Runs once, when the data volume is empty.
+      - ./provision:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+  dbadmin:
+    image: "dpage/pgadmin4:9.19"
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - 127.0.0.1:${DBADMIN_PORT:-8081}:80
+    environment:
+      - PGADMIN_DEFAULT_EMAIL=admin@sitnis.rs
+      - PGADMIN_DEFAULT_PASSWORD=sitnis
+      - PGADMIN_DISABLE_POSTFIX=true
+    volumes:
+      - pgadmindata:/var/lib/pgadmin
+volumes:
+  pgdata:
+  pgadmindata:

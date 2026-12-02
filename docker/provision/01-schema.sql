@@ -1,0 +1,331 @@
+-- sitnis schema. The postgres image runs provision/ scripts in name order,
+-- once, when the data volume is empty (reset: docker compose ... down -v).
+--
+-- The shape follows a Serbian fiscal receipt: one expense per receipt,
+-- with its items. An expense entered by hand is a receipt without an
+-- invoice number. IDs are UUIDv7 (clients generate them offline; uuidv7()
+-- is a fallback). Amounts are bigint minor units of the expense's
+-- currency (para for RSD: 1 RSD = 100 para).
+--
+-- Clients sync through PowerSync, which reads inserts, updates and
+-- deletes from logical replication, so no updated_at or tombstone columns
+-- are needed.
+
+BEGIN;
+
+CREATE TABLE users (
+    id            uuid PRIMARY KEY DEFAULT uuidv7(),
+    email         text NOT NULL,
+    display_name  text NOT NULL CHECK (length(btrim(display_name)) BETWEEN 1 AND 100),
+    -- Key of the profile photo in file storage (see pkg/storage); NULL
+    -- when the user has no photo.
+    photo_key     text CHECK (photo_key <> ''),
+    -- The currency amounts are shown in (stats, lists); others are
+    -- converted at the NBS middle rate. Only RSD is offered for now.
+    currency      char(3) NOT NULL DEFAULT 'RSD' CHECK (currency ~ '^[A-Z]{3}$')
+);
+CREATE UNIQUE INDEX users_email_key ON users (lower(email));
+
+-- Credentials, one row per user. Kept apart from users so the secrets are
+-- only read when authenticating, and are never published to PowerSync.
+CREATE TABLE auth (
+    user_id         uuid PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+    -- Argon2id output and its random salt. The key length is the hash's
+    -- length.
+    password_hash   bytea NOT NULL CHECK (length(password_hash) >= 16),
+    password_salt   bytea NOT NULL CHECK (length(password_salt) >= 16),
+    -- Argon2id parameters the hash was made with, so they can be raised
+    -- later: hashes with older parameters are re-hashed on the next login.
+    argon2_time     integer NOT NULL CHECK (argon2_time >= 1),
+    argon2_memory   integer NOT NULL CHECK (argon2_memory >= 8),  -- KiB
+    argon2_threads  smallint NOT NULL CHECK (argon2_threads BETWEEN 1 AND 255),
+    -- Encrypted TOTP secret and its HMAC algorithm; both NULL when TOTP
+    -- is off. SHA1 is the default; SHA256 is opt-in.
+    totp_key        bytea,
+    totp_algorithm  text CHECK (totp_algorithm IN ('SHA1', 'SHA256')),
+    -- Last accepted 30-second step, so a code is never accepted twice.
+    totp_last_step  bigint,
+    CHECK ((totp_key IS NULL) = (totp_algorithm IS NULL))
+);
+
+-- Login sessions. Each holds the hash of the session's current token (a
+-- JWT); the API checks it on every request, so deleting a row logs that
+-- device out at once. Logging in with TOTP enabled creates an unverified
+-- session that lasts minutes and only allows the TOTP step; a correct
+-- code verifies it.
+CREATE TABLE sessions (
+    id          uuid PRIMARY KEY DEFAULT uuidv7(),
+    user_id     uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    -- SHA-256 of the current token; replaced on every refresh.
+    token_hash  bytea NOT NULL UNIQUE CHECK (length(token_hash) = 32),
+    -- The User-Agent header as sent at login (capped at 1024 bytes); parsed
+    -- into app, browser, OS and device only for display.
+    user_agent  text NOT NULL CHECK (octet_length(user_agent) <= 1024),
+    -- Client address at login, updated on refresh.
+    ip          inet,
+    -- End of the session; moved forward on refresh.
+    expires_at  timestamptz NOT NULL,
+    -- False until the second factor (TOTP) is verified; true at once for
+    -- users without TOTP. Only verified sessions authorize requests.
+    verified    boolean NOT NULL DEFAULT false,
+    -- The device the session was started on: a random ID the server gives
+    -- each browser in a long-lived cookie (apps send X-Device-ID); a new
+    -- one when the client sent none. Selects the device's user_settings.
+    device_id   uuid NOT NULL
+);
+CREATE INDEX sessions_user_idx ON sessions (user_id);
+
+-- Registration is by invitation: a link carries a random code, of which
+-- only the SHA-256 is stored. Each user may issue 10; one revoked before
+-- use doesn't count. Invites made with `sitnis invite` have no creator and
+-- no limit. Using one creates the account in the same transaction.
+CREATE TABLE registration_invites (
+    id          uuid PRIMARY KEY DEFAULT uuidv7(),
+    code_hash   bytea NOT NULL UNIQUE CHECK (length(code_hash) = 32),
+    created_by  uuid REFERENCES users (id) ON DELETE CASCADE,
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    used_by     uuid REFERENCES users (id) ON DELETE SET NULL,
+    used_at     timestamptz,
+    revoked_at  timestamptz,
+    CHECK (used_at IS NULL OR revoked_at IS NULL),
+    CHECK (used_by IS NULL OR used_at IS NOT NULL)
+);
+CREATE INDEX registration_invites_created_by_idx ON registration_invites (created_by);
+
+-- The National Bank of Serbia's official middle exchange rate lists
+-- (zvanični srednji kurs dinara), fetched daily: dinars per unit of each
+-- currency. The latest list on or before a day is the one in effect; the
+-- history is kept.
+CREATE TABLE exchange_rate_lists (
+    id          uuid PRIMARY KEY DEFAULT uuidv7(),
+    list_date   date NOT NULL UNIQUE,
+    nbs_no      integer NOT NULL CHECK (nbs_no > 0),
+    fetched_at  timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE exchange_rates (
+    list_id   uuid NOT NULL REFERENCES exchange_rate_lists (id) ON DELETE CASCADE,
+    currency  char(3) NOT NULL CHECK (currency ~ '^[A-Z]{3}$' AND currency <> 'RSD'),
+    unit      integer NOT NULL CHECK (unit > 0),
+    middle    numeric(18, 6) NOT NULL CHECK (middle > 0),
+    PRIMARY KEY (list_id, currency)
+);
+
+-- Interface preferences, per user and device: font sizes and color modes
+-- suit one screen, not all of them. A session finds its row through its
+-- device_id; the row outlives sessions (signing out and back in on the
+-- same device keeps it). The web UI also keeps a copy in a cookie so pages
+-- paint with them before signing in. Not published to PowerSync.
+CREATE TABLE user_settings (
+    user_id     uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    device_id   uuid NOT NULL,
+    -- Root font size in CSS pixels.
+    font_size   smallint NOT NULL DEFAULT 16 CHECK (font_size BETWEEN 12 AND 22),
+    color_mode  text NOT NULL DEFAULT 'system' CHECK (color_mode IN ('system', 'light', 'dark')),
+    accent      text NOT NULL DEFAULT 'teal'
+                CHECK (accent IN ('orange', 'olive', 'green', 'teal', 'cyan', 'blue', 'purple', 'pink', 'red')),
+    updated_at  timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (user_id, device_id)
+);
+
+-- Households group users who share expenses. Every user is in exactly
+-- one: a personal household of their own until they join another (by
+-- invite code), and a new personal one when they leave. Members can read
+-- and change every expense of their household; a user's own expenses
+-- move with them when they join or leave.
+CREATE TABLE households (
+    id          uuid PRIMARY KEY DEFAULT uuidv7(),
+    name        text NOT NULL CHECK (length(btrim(name)) BETWEEN 1 AND 100),
+    created_at  timestamptz NOT NULL DEFAULT now()
+);
+
+-- One row per user: the household they're in.
+CREATE TABLE household_members (
+    user_id       uuid PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+    household_id  uuid NOT NULL REFERENCES households (id) ON DELETE CASCADE,
+    joined_at     timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX household_members_household_idx ON household_members (household_id);
+
+-- Single-use invite codes. Only the code's SHA-256 is stored. Server-only.
+CREATE TABLE household_invites (
+    code_hash     bytea PRIMARY KEY,
+    household_id  uuid NOT NULL REFERENCES households (id) ON DELETE CASCADE,
+    created_by    uuid REFERENCES users (id) ON DELETE SET NULL,
+    created_at    timestamptz NOT NULL DEFAULT now(),
+    expires_at    timestamptz NOT NULL,
+    used_by       uuid REFERENCES users (id) ON DELETE SET NULL,
+    used_at       timestamptz
+);
+CREATE INDEX household_invites_household_idx ON household_invites (household_id);
+
+-- A household's categories, shared by its members.
+CREATE TABLE categories (
+    id            uuid PRIMARY KEY DEFAULT uuidv7(),
+    household_id  uuid NOT NULL REFERENCES households (id) ON DELETE CASCADE,
+    name          text NOT NULL,
+    -- The taxonomy category (pkg/taxonomy: 1-25 the retail price lists'
+    -- government categories, 26-38 sitnis's own) this category stands
+    -- for, kept when it is renamed: items automatically categorized with
+    -- that code land here. NULL for the household's own.
+    code          smallint CHECK (code BETWEEN 1 AND 38),
+    UNIQUE (household_id, name),
+    UNIQUE (household_id, code),
+    -- Target for the same-household foreign key below.
+    UNIQUE (id, household_id)
+);
+
+CREATE TABLE expenses (
+    id              uuid PRIMARY KEY DEFAULT uuidv7(),
+    -- The user who added it; it moves with them between households.
+    owner_id        uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    -- The household that can see and change it: always its owner's.
+    household_id    uuid NOT NULL REFERENCES households (id) ON DELETE CASCADE,
+    -- invoiceResult.invoiceNumber, e.g. Z8XCEWBB-Z8XCEWBB-91159; identifies
+    -- the receipt, so it is imported once. NULL for manual entries.
+    invoice_number  text,
+    -- invoiceResult.sdcTime
+    issued_at       timestamptz NOT NULL,
+    -- invoiceResult.totalAmount, in minor units of currency
+    total           bigint NOT NULL,
+    -- ISO 4217 code; fiscal receipts are always RSD. Items use their
+    -- expense's currency.
+    currency        char(3) NOT NULL DEFAULT 'RSD' CHECK (currency ~ '^[A-Z]{3}$'),
+    -- invoiceRequest.taxId (PIB), businessName and locationName
+    tax_id          text,
+    merchant        text NOT NULL,
+    location        text,
+    -- Verification link from the QR code; items are fetched from it.
+    url             text,
+    -- Unique per owner, so joining a household never conflicts; imports
+    -- also refuse an invoice the household already has.
+    UNIQUE (owner_id, invoice_number),
+    UNIQUE (id, owner_id),
+    UNIQUE (id, household_id)
+);
+CREATE INDEX expenses_household_issued_idx ON expenses (household_id, issued_at DESC);
+CREATE INDEX expenses_owner_idx ON expenses (owner_id);
+
+-- invoiceRequest.items. owner_id and household_id are repeated so sync
+-- rules can select a household's items without a join; household_id
+-- follows the expense's (ON UPDATE CASCADE).
+CREATE TABLE expense_items (
+    id            uuid PRIMARY KEY DEFAULT uuidv7(),
+    expense_id    uuid NOT NULL,
+    owner_id      uuid NOT NULL,
+    household_id  uuid NOT NULL,
+    category_id   uuid,
+    -- name, quantity and totalPrice (minor units of the expense's
+    -- currency; negative for discounts). The name is stored exactly as
+    -- printed; normalized forms are derived for categorization and never
+    -- stored.
+    name         text NOT NULL,
+    quantity     numeric(12, 3) NOT NULL CHECK (quantity > 0),
+    total        bigint NOT NULL,
+    -- The product's barcode as GTIN-14 (an EAN-13 with a leading zero),
+    -- when the receipt has a valid one.
+    gtin         text CHECK (gtin ~ '^[0-9]{14}$'),
+    -- Who set category_id: 'user' (also when they cleared it),
+    -- 'price_list' (automatically, from the retail price lists) or 'shop'
+    -- (automatically, from the shop's registered activity, when no price
+    -- list knows the product). NULL until one happens. Automatic
+    -- categorization never touches 'user' items.
+    category_source text CHECK (category_source IN ('user', 'price_list', 'shop')),
+    -- An item can't point at another user's expense, nor at another
+    -- household's expense or category. When an expense moves to another
+    -- household its items follow; the category check waits for the end
+    -- of the transaction, so the move can remap their categories.
+    FOREIGN KEY (expense_id, owner_id) REFERENCES expenses (id, owner_id) ON DELETE CASCADE,
+    FOREIGN KEY (expense_id, household_id) REFERENCES expenses (id, household_id)
+        ON UPDATE CASCADE ON DELETE CASCADE,
+    FOREIGN KEY (category_id, household_id) REFERENCES categories (id, household_id)
+        ON DELETE SET NULL (category_id) DEFERRABLE INITIALLY DEFERRED
+);
+CREATE INDEX expense_items_expense_idx ON expense_items (expense_id);
+-- Listing a household's items by category (GET /api/v1/items).
+CREATE INDEX expense_items_household_category_idx ON expense_items (household_id, category_id);
+
+-- Products from the retail chains' published price lists (open data,
+-- `sitnis import-prices`), for categorizing items: a barcode or a
+-- normalized name and its government category. Server-only, not synced.
+-- source is the price list file; importing it again replaces its rows.
+CREATE TABLE price_list_products (
+    source    text NOT NULL,
+    -- GTIN-14; NULL when the published barcode is invalid or a store's
+    -- internal code (weighed goods).
+    gtin      text CHECK (gtin ~ '^[0-9]{14}$'),
+    -- productname.Normalize(name).Key
+    name_key  text NOT NULL CHECK (name_key <> ''),
+    -- pkg/taxonomy code.
+    code      smallint NOT NULL CHECK (code BETWEEN 1 AND 38),
+    UNIQUE NULLS NOT DISTINCT (source, gtin, name_key, code)
+);
+CREATE INDEX price_list_products_gtin_idx ON price_list_products (gtin) WHERE gtin IS NOT NULL;
+CREATE INDEX price_list_products_name_key_idx ON price_list_products (name_key);
+-- Similar names by trigrams (pg_trgm's %), for names that match no
+-- product exactly ("nivea men deo ultimate" ~ "nivea men deo sprej b w
+-- ultimate"). GIN with a similarity threshold is far faster here than a
+-- GiST nearest-neighbour search.
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+CREATE INDEX price_list_products_name_gin_idx ON price_list_products USING gin (name_key gin_trgm_ops);
+
+-- Registered companies from the business register (APR open data,
+-- refreshed weekly): the activity tells what a specialist shop sells.
+-- name_key is shops.NameKey(name). Server-only.
+CREATE TABLE companies (
+    -- Registration number (matični broj).
+    mb            text PRIMARY KEY,
+    name          text NOT NULL,
+    name_key      text NOT NULL,
+    municipality  text,
+    -- KD2025 activity code.
+    activity      text
+);
+CREATE INDEX companies_name_key_idx ON companies (name_key);
+CREATE INDEX companies_name_gin_idx ON companies USING gin (name_key gin_trgm_ops);
+
+-- Which registered company (and activity) a receipt's seller (PIB) was
+-- matched to; mb is NULL when none was. Cleared when the register is
+-- imported again. Server-only.
+CREATE TABLE shop_activities (
+    tax_id       text PRIMARY KEY,
+    mb           text,
+    activity     text,
+    resolved_at  timestamptz NOT NULL
+);
+
+-- What the daily price list refresh last fetched per source, so an
+-- unchanged file is neither downloaded (conditional GET) nor imported
+-- (same SHA-256) again. Server-only.
+CREATE TABLE price_list_downloads (
+    source         text PRIMARY KEY,
+    url            text NOT NULL,
+    etag           text,
+    last_modified  text,
+    sha256         text,
+    checked_at     timestamptz NOT NULL,
+    imported_at    timestamptz,
+    -- The last attempt's error; NULL when it succeeded.
+    last_error     text
+);
+
+-- One row per refresh run; the scheduler catches up when the last
+-- finished run is too old. Server-only.
+CREATE TABLE price_list_refreshes (
+    started_at   timestamptz PRIMARY KEY,
+    finished_at  timestamptz,
+    checked      integer NOT NULL DEFAULT 0,
+    imported     integer NOT NULL DEFAULT 0,
+    failed       integer NOT NULL DEFAULT 0,
+    categorized  integer NOT NULL DEFAULT 0
+);
+
+-- Records that seeding finished (development only). `sitnis seed` writes
+-- its single row only after every seed succeeded, so with -if-empty a run
+-- that failed partway seeds again next time. Delete the row to reseed.
+CREATE TABLE seed_state (
+    id         smallint PRIMARY KEY CHECK (id = 1),
+    seeded_at  timestamptz NOT NULL
+);
+
+COMMIT;
