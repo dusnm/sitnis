@@ -1,0 +1,77 @@
+// Stats periods: the presets the page offers and how a choice maps to the
+// URL (bookmarkable) and to GET /stats.
+
+export type PeriodKind = 'week' | 'calendar_week' | 'month' | 'calendar_month' | 'months' | 'calendar_year' | 'custom';
+
+export interface Preset {
+	id: string;
+	label: string;
+	period: PeriodKind;
+	n?: number;
+}
+
+export const PRESETS: Preset[] = [
+	{ id: '7d', label: '7 dana', period: 'week' },
+	{ id: 'week', label: 'Nedelja', period: 'calendar_week' },
+	{ id: '30d', label: '30 dana', period: 'month' },
+	{ id: 'month', label: 'Mesec', period: 'calendar_month' },
+	{ id: '3m', label: '3 meseca', period: 'months', n: 3 },
+	{ id: '6m', label: '6 meseci', period: 'months', n: 6 },
+	{ id: '12m', label: '12 meseci', period: 'months', n: 12 },
+	{ id: 'year', label: 'Godina', period: 'calendar_year' },
+	{ id: 'custom', label: 'Prilagođeno', period: 'custom' }
+];
+
+export interface Choice {
+	preset: string;
+	offset: number;
+	from: string;
+	to: string;
+	owner: string;
+}
+
+const DEFAULT = 'month';
+
+/** Reads the choice from the page's URL query. */
+export function readChoice(sp: { get(name: string): string | null }): Choice {
+	const preset = PRESETS.some((p) => p.id === sp.get('p')) ? sp.get('p')! : DEFAULT;
+	const offset = Math.min(0, Math.trunc(Number(sp.get('offset')) || 0));
+
+	return { preset, offset, from: sp.get('from') ?? '', to: sp.get('to') ?? '', owner: sp.get('owner') ?? '' };
+}
+
+/** The page's URL query for a choice (defaults left out). */
+export function choiceSearch(c: Choice): string {
+	const sp = new URLSearchParams();
+	if (c.preset !== DEFAULT) sp.set('p', c.preset);
+	if (c.offset) sp.set('offset', String(c.offset));
+	if (c.preset === 'custom') {
+		if (c.from) sp.set('from', c.from);
+		if (c.to) sp.set('to', c.to);
+	}
+	if (c.owner) sp.set('owner', c.owner);
+	const s = sp.toString();
+
+	return s ? `?${s}` : '';
+}
+
+/** The GET /stats query for a choice; null while a custom range is incomplete. */
+export function apiQuery(c: Choice): Record<string, string | number | undefined> | null {
+	const p = PRESETS.find((x) => x.id === c.preset) ?? PRESETS.find((x) => x.id === DEFAULT)!;
+	if (p.period === 'custom' && (!c.from || !c.to)) return null;
+
+	return {
+		period: p.period,
+		n: p.n,
+		offset: c.offset || undefined,
+		from: p.period === 'custom' ? c.from : undefined,
+		to: p.period === 'custom' ? c.to : undefined,
+		owner_id: c.owner || undefined
+	};
+}
+
+/** Change from previous to current, in whole percent; null without a base. */
+export function change(current: number, previous: number): number | null {
+	if (previous === 0) return null;
+	return Math.round(((current - previous) / Math.abs(previous)) * 100);
+}
