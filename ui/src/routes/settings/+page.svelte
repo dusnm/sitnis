@@ -1,4 +1,5 @@
 <script lang="ts">
+	import AppSection from '#lib/settings/AppSection.svelte';
 	import AppearanceSection from '#lib/settings/AppearanceSection.svelte';
 	import InvitesSection from '#lib/settings/InvitesSection.svelte';
 	import ProfileSection from '#lib/settings/ProfileSection.svelte';
@@ -10,7 +11,8 @@
 		{ id: 'izgled', label: 'Izgled' },
 		{ id: 'bezbednost', label: 'Bezbednost' },
 		{ id: 'pozivnice', label: 'Pozivnice' },
-		{ id: 'sesije', label: 'Sesije' }
+		{ id: 'sesije', label: 'Sesije' },
+		{ id: 'aplikacija', label: 'Aplikacija' }
 	];
 </script>
 
@@ -31,6 +33,7 @@
 		<SecuritySection />
 		<InvitesSection />
 		<SessionsSection />
+		<AppSection />
 	</div>
 </div>
 

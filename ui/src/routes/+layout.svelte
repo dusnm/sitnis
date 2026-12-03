@@ -1,4 +1,6 @@
 <script lang="ts">
+	// Catches the browser's one-time install offer for Podešavanja.
+	import '#lib/install.svelte.ts';
 	import '../app.css';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
