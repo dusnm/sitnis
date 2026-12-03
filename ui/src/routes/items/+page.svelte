@@ -6,6 +6,7 @@
 	import CategorySelect from '#lib/components/CategorySelect.svelte';
 	import DateField from '#lib/components/DateField.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
+	import ExpensesHeader from '#lib/components/ExpensesHeader.svelte';
 	import Money from '#lib/components/Money.svelte';
 	import { count, date, fromLocalInput, money, parseMoney, quantity } from '#lib/format.ts';
 	import { memberName } from '#lib/members.ts';
@@ -162,14 +163,15 @@
 	const current = $derived(Math.floor(offset / PAGE) + 1);
 </script>
 
-<svelte:head><title>Stavke · Sitniš</title></svelte:head>
+<svelte:head><title>Stavke · Troškovi · Sitniš</title></svelte:head>
 
-<div class="spread head">
-	<h1>Stavke</h1>
-	<button class="btn small filters-toggle" onclick={() => (showFilters = !showFilters)} aria-expanded={showFilters}>
-		Filteri{#if active}&nbsp;<span class="badge">{active}</span>{/if}
-	</button>
-</div>
+<ExpensesHeader view="items">
+	{#snippet extra()}
+		<button class="btn small filters-toggle" onclick={() => (showFilters = !showFilters)} aria-expanded={showFilters}>
+			Filteri{#if active}&nbsp;<span class="badge">{active}</span>{/if}
+		</button>
+	{/snippet}
+</ExpensesHeader>
 
 <form class="card filters" class:open={showFilters} onsubmit={apply}>
 	<label class="field wide">
@@ -280,14 +282,6 @@
 {/if}
 
 <style>
-	.head {
-		margin-bottom: 16px;
-	}
-
-	.head h1 {
-		margin: 0;
-	}
-
 	.filters {
 		display: grid;
 		grid-template-columns: repeat(4, 1fr);

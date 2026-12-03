@@ -196,36 +196,6 @@
 		font-weight: 600;
 	}
 
-	/* Lično / Domaćinstvo: two joined buttons. */
-	.switch {
-		display: inline-flex;
-		border: 1px solid var(--border);
-		border-radius: 999px;
-		padding: 2px;
-		background: var(--surface-2);
-	}
-
-	.switch button {
-		border: 0;
-		border-radius: 999px;
-		padding: 4px 12px;
-		background: transparent;
-		color: var(--muted);
-		font: inherit;
-		font-size: 0.9rem;
-		cursor: pointer;
-	}
-
-	.switch button.on {
-		background: var(--accent);
-		color: var(--on-accent);
-	}
-
-	.switch button:focus-visible {
-		outline: 2px solid var(--accent);
-		outline-offset: 2px;
-	}
-
 	.rows {
 		margin: 0;
 	}

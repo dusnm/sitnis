@@ -68,6 +68,8 @@
 		},
 		{
 			href: '/expenses',
+			// Stavke (/items) is the tab's other view.
+			also: '/items',
 			label: 'Troškovi',
 			// A receipt with a torn edge.
 			icon: 'M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21Z M9.5 8h5 M9.5 12h5 M9.5 16h3'
@@ -77,12 +79,6 @@
 			label: 'Skeniraj',
 			// A viewfinder with a scan line.
 			icon: 'M4 8V6a2 2 0 0 1 2-2h2 M16 4h2a2 2 0 0 1 2 2v2 M20 16v2a2 2 0 0 1-2 2h-2 M8 20H6a2 2 0 0 1-2-2v-2 M7.5 12h9'
-		},
-		{
-			href: '/items',
-			label: 'Stavke',
-			// A list.
-			icon: 'M9 6.5h11 M9 12h11 M9 17.5h11 M4.5 6.5h.01 M4.5 12h.01 M4.5 17.5h.01'
 		},
 		{
 			href: '/stats',
@@ -98,7 +94,8 @@
 		}
 	];
 
-	const active = (href: string) => page.url.pathname === href || page.url.pathname.startsWith(href + '/');
+	const under = (href: string) => page.url.pathname === href || page.url.pathname.startsWith(href + '/');
+	const active = (t: { href: string; also?: string }) => under(t.href) || (!!t.also && under(t.also));
 	let menuOpen = $state(false);
 </script>
 
@@ -108,7 +105,7 @@
 			<a class="brand" href="/home"><img class="logo" src="/favicon.svg" alt="" width="28" height="28" /> Sitniš</a>
 			<nav class="desktop" aria-label="Glavni meni">
 				{#each tabs as t (t.href)}
-					<a href={t.href} class:active={active(t.href)}>{t.label}</a>
+					<a href={t.href} class:active={active(t)}>{t.label}</a>
 				{/each}
 			</nav>
 			<div class="user">
@@ -134,7 +131,7 @@
 
 	<nav class="tabs" aria-label="Glavni meni">
 		{#each tabs as t (t.href)}
-			<a href={t.href} class:active={active(t.href)}>
+			<a href={t.href} class:active={active(t)}>
 				<span class="icon" aria-hidden="true">
 					<svg viewBox="0 0 24 24" width="24" height="24"><path d={t.icon} /></svg>
 				</span>
@@ -297,9 +294,9 @@
 
 		.tabs {
 			display: grid;
-			/* Six equal columns; labels shrink on narrow phones so the longest
+			/* Five equal columns; labels shrink on narrow phones so the longest
 			   (Domaćinstvo) still fits in one. */
-			grid-template-columns: repeat(6, minmax(0, 1fr));
+			grid-template-columns: repeat(5, minmax(0, 1fr));
 			position: fixed;
 			bottom: 0;
 			left: 0;

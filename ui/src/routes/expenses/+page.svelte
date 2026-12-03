@@ -4,6 +4,7 @@
 	import { get } from '#lib/api.ts';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
+	import ExpensesHeader from '#lib/components/ExpensesHeader.svelte';
 	import Money from '#lib/components/Money.svelte';
 	import { profile } from '#lib/profile.svelte.ts';
 	import { convert, rates } from '#lib/rates.svelte.ts';
@@ -107,24 +108,18 @@
 
 <svelte:head><title>Troškovi · Sitniš</title></svelte:head>
 
-<div class="spread head">
-	<h1>Troškovi</h1>
-	<div class="row">
-		<a class="btn" href="/expenses/new">Dodaj ručno</a>
-		<a class="btn primary" href="/scan">Skeniraj račun</a>
-	</div>
-</div>
-
-{#if shared}
-	<div class="row filter">
-		<select class="owner" aria-label="Član domaćinstva" value={owner} onchange={(e) => go((e.currentTarget as HTMLSelectElement).value)}>
-			<option value="">Svi članovi</option>
-			{#each members as mb (mb.user_id)}
-				<option value={mb.user_id}>{mb.you ? `${mb.display_name} (ti)` : mb.display_name}</option>
-			{/each}
-		</select>
-	</div>
-{/if}
+<ExpensesHeader view="expenses">
+	{#snippet extra()}
+		{#if shared}
+			<select class="owner" aria-label="Član domaćinstva" value={owner} onchange={(e) => go((e.currentTarget as HTMLSelectElement).value)}>
+				<option value="">Svi članovi</option>
+				{#each members as mb (mb.user_id)}
+					<option value={mb.user_id}>{mb.you ? `${mb.display_name} (ti)` : mb.display_name}</option>
+				{/each}
+			</select>
+		{/if}
+	{/snippet}
+</ExpensesHeader>
 
 {#if error}<div class="alert" role="alert">{error}</div>{/if}
 
@@ -196,24 +191,24 @@
 {/if}
 
 <style>
-	.head h1 {
-		margin: 0;
-	}
-
-	.head {
-		margin-bottom: 20px;
-	}
-
 	.month {
 		margin-bottom: 8px;
 	}
 
-	.filter {
-		margin-bottom: 16px;
+	.owner {
+		max-width: 200px;
+		min-width: 0;
 	}
 
-	.owner {
-		max-width: 220px;
+	/* Beside the switch and Dodaj ručno on a phone. */
+	@media (max-width: 720px) {
+		.owner {
+			max-width: 120px;
+			min-height: 32px;
+			padding-top: 0;
+			padding-bottom: 0;
+			font-size: 0.875rem;
+		}
 	}
 
 	.pager {

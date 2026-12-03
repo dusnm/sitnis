@@ -367,3 +367,35 @@ textarea:focus,
 	overflow: hidden;
 	clip: rect(0 0 0 0);
 }
+
+/* Two or more joined choices (buttons or links); the chosen one has .on. */
+.switch {
+	display: inline-flex;
+	border: 1px solid var(--border);
+	border-radius: 999px;
+	padding: 2px;
+	background: var(--surface-2);
+}
+
+.switch > button,
+.switch > a {
+	border: 0;
+	border-radius: 999px;
+	padding: 4px 12px;
+	background: transparent;
+	color: var(--muted);
+	font: inherit;
+	font-size: 0.9rem;
+	text-decoration: none;
+	cursor: pointer;
+}
+
+.switch > .on {
+	background: var(--accent);
+	color: var(--on-accent);
+}
+
+.switch > :focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+}
