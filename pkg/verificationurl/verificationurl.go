@@ -42,7 +42,13 @@ var (
 // in lowercase and without a port. Some issuers print the default port
 // (https://suf.purs.gov.rs:443/v/?vl=…), which is the same origin, so it
 // is accepted and dropped; any other port, user info or scheme is
-// ErrNotPortal. The path and query are kept exactly as written.
+// ErrNotPortal.
+//
+// The vl payload is base64, whose "+" the format percent-encodes (%2B).
+// Some issuers print it raw, which a URL query reads as a space, so the
+// link would decode to garbage; base64 has no spaces, so a raw "+" in vl
+// is always a plus, and is written %2B here. The rest of the path and
+// query is kept as written.
 func Canonical(link string) (string, error) {
 	u, err := url.Parse(strings.TrimSpace(link))
 	if err != nil {
@@ -56,8 +62,21 @@ func Canonical(link string) (string, error) {
 	}
 
 	u.Host = Host
+	u.RawQuery = escapePlus(u.RawQuery)
 
 	return u.String(), nil
+}
+
+// escapePlus writes a raw "+" in the query's vl value as %2B.
+func escapePlus(rawQuery string) string {
+	parts := strings.Split(rawQuery, "&")
+	for i, p := range parts {
+		if v, ok := strings.CutPrefix(p, "vl="); ok {
+			parts[i] = "vl=" + strings.ReplaceAll(v, "+", "%2B")
+		}
+	}
+
+	return strings.Join(parts, "&")
 }
 
 // Decode extracts the "vl" parameter from a verification URL, decodes its
@@ -73,11 +92,14 @@ func Decode(link string) (models.VerificationPayload, error) {
 	}
 
 	// The format is standard base64 with padding, percent-encoded for
-	// the URL; Query undoes the percent-encoding.
+	// the URL; Query undoes the percent-encoding. A "+" some issuers leave
+	// raw comes out as a space, which base64 never has: it was a plus.
 	vl := u.Query().Get("vl")
 	if vl == "" {
 		return models.VerificationPayload{}, ErrNoPayload
 	}
+
+	vl = strings.ReplaceAll(vl, " ", "+")
 
 	raw, err := base64.StdEncoding.DecodeString(vl)
 	if err != nil {

@@ -46,6 +46,9 @@ func TestDecodeLinkForms(t *testing.T) {
 		"percent-encoded (as printed in QR codes)": base + url.QueryEscape(std),
 		"lowercase escapes":                        base + strings.NewReplacer("+", "%2b", "/", "%2f", "=", "%3d").Replace(std),
 		"other parameters around it":               "https://suf.purs.gov.rs/v/?x=1&vl=" + url.QueryEscape(std) + "&y=2",
+		// Some issuers print "+" raw, which a query reads as a space.
+		"raw + (as some issuers print it)": base + std,
+		"raw +, canonicalised":             mustCanonical(t, base+std),
 	}
 
 	for name, link := range cases {
@@ -75,8 +78,6 @@ func TestDecodeErrors(t *testing.T) {
 		{"not base64", base + "not*base64!", verificationurl.ErrEncoding},
 		// Query drops a parameter it can't unescape, so it reads as missing.
 		{"bad escape", base + "abc%zz", verificationurl.ErrNoPayload},
-		// The format percent-encodes "+": a literal one is read as a space.
-		{"raw + left in", base + std, verificationurl.ErrEncoding},
 		// Padding is part of the format.
 		{"no padding", base + url.QueryEscape(strings.TrimRight(std, "=")), verificationurl.ErrEncoding},
 		// Base64URL ("-" and "_") is not the format.
@@ -104,10 +105,25 @@ func FuzzDecode(f *testing.F) {
 	})
 }
 
+func mustCanonical(t *testing.T, link string) string {
+	t.Helper()
+
+	c, err := verificationurl.Canonical(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return c
+}
+
 func TestCanonical(t *testing.T) {
-	const want = "https://suf.purs.gov.rs/v/?vl=A1+o/4=="
+	// A raw "+" in vl is base64's plus (base64 has no spaces): it is
+	// written %2B, the way the format specifies, so the stored link
+	// decodes, and both spellings of a receipt are one link.
+	const want = "https://suf.purs.gov.rs/v/?vl=A1%2Bo/4=="
 	for _, in := range []string{
 		want,
+		"https://suf.purs.gov.rs/v/?vl=A1+o/4==",
 		" https://suf.purs.gov.rs:443/v/?vl=A1+o/4==\n",
 		"HTTPS://SUF.purs.gov.rs:443/v/?vl=A1+o/4==",
 		"https://suf.purs.gov.rs:/v/?vl=A1+o/4==",
@@ -116,6 +132,12 @@ func TestCanonical(t *testing.T) {
 		if err != nil || got != want {
 			t.Errorf("Canonical(%q) = %q, %v; want %q", in, got, err, want)
 		}
+	}
+
+	// Only vl's "+" changes; other parameters are kept as written.
+	if got, err := verificationurl.Canonical("https://suf.purs.gov.rs/v/?x=a+b&vl=A1+o&y=c+d"); err != nil ||
+		got != "https://suf.purs.gov.rs/v/?x=a+b&vl=A1%2Bo&y=c+d" {
+		t.Errorf("Canonical with other parameters = %q, %v", got, err)
 	}
 
 	for _, bad := range []string{
