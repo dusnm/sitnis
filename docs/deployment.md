@@ -25,7 +25,7 @@ database schema and the NGINX config come from this repository, at the
 release you deploy:
 
 ```sh
-git clone --branch v0.0.1 https://github.com/dusnm/sitnis.git /opt/sitnis
+git clone --branch v0.0.2 https://github.com/dusnm/sitnis.git /opt/sitnis
 cd /opt/sitnis
 ```
 
@@ -48,7 +48,7 @@ the two keys base64:
 | `POWERSYNC_DB_PASSWORD` | A password for the replication role PowerSync (mobile sync) will use. The role is created now, even before PowerSync is deployed. | hex |
 | `APP_SIGNING_KEY` | Signs session tokens. Changing it signs everyone out. | base64 |
 | `APP_TOTP_KEY` | Encrypts two-factor secrets. **Losing it disables everyone's two-factor sign-in**: keep a copy somewhere other than the database backups. | base64 |
-| `SITNIS_VERSION` | The release to run, e.g. `0.0.1`. Leaving it unset means `latest`. | |
+| `SITNIS_VERSION` | The release to run, e.g. `0.0.2`. Leaving it unset means `latest`. | |
 
 ```sh
 head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n'; echo   # hex
@@ -127,6 +127,18 @@ docker compose -f docker/prod/docker-compose.yml exec sitnis \
 Open the printed link and register. After that, members invite others
 from **Podešavanja → Pozivnice**, and share expenses through
 **Domaćinstvo**.
+
+## Installing on phones
+
+Sitniš installs as an app from the browser, over HTTPS: it gets a
+home-screen icon, opens full screen and starts instantly.
+- **Android (Chrome):** the menu's **Install app**, or the button in
+  **Podešavanja → Aplikacija**.
+- **iPhone and iPad (Safari):** **Share → Add to Home Screen**.
+
+The installed app keeps only its own files on the phone, never expenses.
+Without internet it still opens, stays signed in, and shows what can't be
+loaded.
 
 ## Upgrading
 
