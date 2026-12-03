@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Installation · Sitniš</title>
+		<meta
+			name="description"
+			content="How to run Sitniš on your own server: with Docker Compose or by hand, with PostgreSQL, NGINX and HTTPS."
+		/>
+		<meta name="theme-color" content="#c2414a" />
+		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+		<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+		<link rel="canonical" href="https://sitnis.rs/en/installation/" />
+		<link rel="alternate" hreflang="sr" href="https://sitnis.rs/instalacija/" />
+		<link rel="alternate" hreflang="en" href="https://sitnis.rs/en/installation/" />
+		<link rel="alternate" hreflang="x-default" href="https://sitnis.rs/instalacija/" />
+		<!-- Link previews (OpenGraph, Twitter); the image comes from mockup/build-og.sh. -->
+		<meta property="og:type" content="website" />
+		<meta property="og:site_name" content="Sitniš" />
+		<meta property="og:locale" content="en_US" />
+		<meta property="og:locale:alternate" content="sr_RS" />
+		<meta property="og:url" content="https://sitnis.rs/en/installation/" />
+		<meta property="og:title" content="Installation · Sitniš" />
+		<meta property="og:description" content="How to run Sitniš on your own server: with Docker Compose or by hand, with PostgreSQL, NGINX and HTTPS." />
+		<meta property="og:image" content="https://sitnis.rs/og-en.jpg" />
+		<meta property="og:image:type" content="image/jpeg" />
+		<meta property="og:image:width" content="1200" />
+		<meta property="og:image:height" content="630" />
+		<meta property="og:image:alt" content="Sitniš: household expenses from Serbian fiscal receipts, next to the app's home screen." />
+		<meta name="twitter:card" content="summary_large_image" />
+		<link rel="stylesheet" href="/style.css" />
+	</head>
+	<body>
+		<a class="skip" href="#content">Skip to content</a>
+
+		<header class="top">
+			<div class="inner">
+				<a class="brand" href="/en/"><img src="/favicon.svg" alt="" width="28" height="28" /> Sitniš</a>
+				<nav class="nav" aria-label="Sections">
+					<a href="#docker">Docker</a>
+					<a href="#manual">By hand</a>
+					<a href="#after">After installing</a>
+				</nav>
+				<a class="btn small" href="/instalacija/" hreflang="sr" lang="sr-Latn">Srpski</a>
+			</div>
+		</header>
+
+		<main id="content" class="wrap doc">
+			<p class="crumbs"><a href="/en/">← Sitniš</a></p>
+			<h1>Installation</h1>
+			<p class="lead">
+				Sitniš runs on your own server: the app (a Go server with the web UI built in) and a PostgreSQL 18 database. NGINX
+				sits in front of them and handles HTTPS, which is required: the camera only scans receipts over HTTPS.
+			</p>
+			<p class="small muted">The app itself is in Serbian; this guide is also <a href="/instalacija/" hreflang="sr">in Serbian</a>.</p>
+
+			<div class="choices">
+				<a class="card choice" href="#docker">
+					<span class="tag">Recommended</span>
+					<h2>With Docker</h2>
+					<p>A ready-made image from Docker Hub and Compose with the database. About ten minutes and one configuration file.</p>
+				</a>
+				<a class="card choice" href="#manual">
+					<h2>By hand</h2>
+					<p>Build it from source and run it as a systemd service, with your own PostgreSQL.</p>
+				</a>
+			</div>
+
+			<section>
+				<h2>What you need</h2>
+				<ul>
+					<li>A Linux server (amd64 or arm64), about 1 GB of RAM and a few GB of disk. The retail price lists and the business register take a few hundred MB in the database.</li>
+					<li>A domain pointing at the server, here <code>sitnis.example.rs</code>.</li>
+					<li>NGINX and certbot on the server.</li>
+				</ul>
+			</section>
+
+			<section id="docker">
+				<h2>With Docker</h2>
+				<p>You need Docker Engine and the Compose plugin (<code>docker compose</code>).</p>
+
+				<h3>1. Get the deployment files</h3>
+				<p>
+					The image is on Docker Hub as <code>dusnm1/sitnis</code>. The compose file, the database schema and the NGINX config
+					come from the repository, at the release you install (see the list on
+					<a href="https://github.com/dusnm/sitnis/releases">GitHub</a>):
+				</p>
+				<pre><code>sudo git clone --branch v0.0.3 https://github.com/dusnm/sitnis.git /opt/sitnis
+cd /opt/sitnis</code></pre>
+
+				<h3>2. Set the secrets</h3>
+				<pre><code>sudo cp docker/prod/.env.example docker/prod/.env
+sudo chmod 600 docker/prod/.env</code></pre>
+				<p>Each secret is 32 random bytes: the passwords in hex, the keys in base64.</p>
+				<div class="table">
+					<table>
+						<thead>
+							<tr><th>Setting</th><th>What it is</th><th>Format</th></tr>
+						</thead>
+						<tbody>
+							<tr><td><code>POSTGRES_PASSWORD</code></td><td>The database password.</td><td>hex</td></tr>
+							<tr><td><code>POWERSYNC_DB_PASSWORD</code></td><td>The password of a role for the mobile app's future sync (PowerSync).</td><td>hex</td></tr>
+							<tr><td><code>APP_SIGNING_KEY</code></td><td>Signs sessions. Changing it signs everyone out.</td><td>base64</td></tr>
+							<tr><td><code>APP_TOTP_KEY</code></td><td>Encrypts two-factor secrets. <strong>Losing it disables everyone's two-factor sign-in</strong>, so keep a copy apart from the database backups.</td><td>base64</td></tr>
+							<tr><td><code>SITNIS_VERSION</code></td><td>The release to run, e.g. <code>0.0.3</code>.</td><td></td></tr>
+						</tbody>
+					</table>
+				</div>
+				<p>All four secrets at once:</p>
+				<pre><code>hex() { head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
+b64() { head -c 32 /dev/urandom | base64; }
+sudo sed -i -e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(hex)|" \
+  -e "s|^POWERSYNC_DB_PASSWORD=.*|POWERSYNC_DB_PASSWORD=$(hex)|" \
+  -e "s|^APP_SIGNING_KEY=.*|APP_SIGNING_KEY=$(b64)|" \
+  -e "s|^APP_TOTP_KEY=.*|APP_TOTP_KEY=$(b64)|" docker/prod/.env</code></pre>
+				<p class="note">
+					The database password must be hex: it goes into the database URL (<code>postgres://sitnis:PASSWORD@db…</code>), and a
+					<code>/</code> from base64 breaks it.
+				</p>
+
+				<h3>3. Start</h3>
+				<pre><code>sudo docker compose -f docker/prod/docker-compose.yml up -d
+sudo docker compose -f docker/prod/docker-compose.yml ps</code></pre>
+				<p>
+					On the first start the database creates its schema, and the app fetches the NBS exchange rates and, in the background,
+					the price lists and the business register. The app listens on <code>127.0.0.1:8080</code>.
+				</p>
+
+				<h3>4. NGINX and HTTPS</h3>
+				<pre><code>sudo sed 's/sitnis.example.com/sitnis.example.rs/' docker/prod/nginx.conf \
+  | sudo tee /etc/nginx/sites-available/sitnis.conf &gt;/dev/null
+sudo ln -s /etc/nginx/sites-available/sitnis.conf /etc/nginx/sites-enabled/sitnis.conf
+sudo nginx -t &amp;&amp; sudo systemctl reload nginx
+sudo certbot --nginx -d sitnis.example.rs</code></pre>
+				<p>
+					If your NGINX uses <code>conf.d/</code>, put the config there instead. It passes the visitor's address to the app and
+					allows requests up to 16 MB, for profile photos.
+				</p>
+
+				<h3>5. The first account</h3>
+				<p>Registration is invite-only. Create the first invite from the container, then open the link it prints:</p>
+				<pre><code>sudo docker compose -f docker/prod/docker-compose.yml exec sitnis \
+  sitnis invite -url https://sitnis.example.rs</code></pre>
+			</section>
+
+			<section id="manual">
+				<h2>By hand</h2>
+				<p>
+					Without Docker: the program is built from source and runs as a systemd service. The examples are for Debian 13; other
+					distributions have similar packages.
+				</p>
+
+				<h3>1. PostgreSQL 18</h3>
+				<p>
+					The schema uses <code>uuidv7()</code>, which exists from version 18. Debian 13 ships version 17, so install 18 from the
+					<a href="https://www.postgresql.org/download/linux/debian/">PostgreSQL repository</a>. Then create the database and its
+					user:
+				</p>
+				<pre><code>DB_PASSWORD=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
+sudo -u postgres psql -c "CREATE ROLE sitnis LOGIN PASSWORD '$DB_PASSWORD'"
+sudo -u postgres createdb -O sitnis sitnis
+echo "$DB_PASSWORD"   # you need it for APP_DATABASE_URL</code></pre>
+
+				<h3>2. Build the program</h3>
+				<p>You need Go 1.26 and Node.js 22:</p>
+				<pre><code>git clone --branch v0.0.3 https://github.com/dusnm/sitnis.git
+cd sitnis
+(cd ui &amp;&amp; npm ci &amp;&amp; npm run build)
+CGO_ENABLED=0 go build -ldflags="-s -w -X main.version=v0.0.3" -o sitnis ./main.go</code></pre>
+
+				<h3>3. The database schema</h3>
+				<p>
+					The schema is in <code>docker/provision/</code>. Apply it as the <code>sitnis</code> user, so the tables are its own.
+					The second file, run as <code>postgres</code>, creates a role for the mobile app's future sync and needs a password:
+				</p>
+				<pre><code>PGPASSWORD="$DB_PASSWORD" psql -h localhost -U sitnis -d sitnis -v ON_ERROR_STOP=1 \
+  -f docker/provision/01-schema.sql
+sudo -u postgres env POSTGRES_USER=postgres POSTGRES_DB=sitnis \
+  POWERSYNC_DB_PASSWORD=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n') \
+  sh docker/provision/02-powersync.sh</code></pre>
+				<p class="note">
+					You can ignore the warning that <code>wal_level</code> isn't <code>logical</code>: that's only needed once you run
+					PowerSync.
+				</p>
+
+				<h3>4. Install</h3>
+				<pre><code>sudo useradd --system --home-dir /var/lib/sitnis --shell /usr/sbin/nologin sitnis
+sudo install -m 0755 sitnis /usr/local/bin/sitnis
+sudo mkdir -p /usr/share/sitnis &amp;&amp; sudo cp -r ui/build /usr/share/sitnis/ui
+sudo install -d -o sitnis -g sitnis /var/lib/sitnis /var/lib/sitnis/storage
+sudo install -d -m 0750 -g sitnis /etc/sitnis</code></pre>
+				<p>
+					The settings go in <code>/etc/sitnis/sitnis.env</code> (owner <code>root:sitnis</code>, mode <code>0640</code>).
+					Generate the keys with <code>head -c 32 /dev/urandom | base64</code>:
+				</p>
+				<pre><code>TZ=Europe/Belgrade
+APP_NETWORK=tcp
+APP_ADDR=127.0.0.1:8080
+APP_DATABASE_URL=postgres://sitnis:PASSWORD@localhost:5432/sitnis?sslmode=disable
+APP_SIGNING_KEY=
+APP_TOTP_KEY=
+APP_UI_DIR=/usr/share/sitnis/ui
+APP_STORAGE_DIR=/var/lib/sitnis/storage
+APP_TRUSTED_PROXIES=127.0.0.1
+APP_REQUEST_ID_HEADER=X-Request-ID</code></pre>
+				<p class="note">
+					<code>APP_TRUSTED_PROXIES=127.0.0.1</code> matters: with it, the app trusts the visitor address NGINX sends, so
+					sign-in rate limiting works per visitor rather than for everyone at once.
+				</p>
+
+				<h3>5. The systemd service</h3>
+				<p><code>/etc/systemd/system/sitnis.service</code>:</p>
+				<pre><code>[Unit]
+Description=Sitniš
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+User=sitnis
+Group=sitnis
+EnvironmentFile=/etc/sitnis/sitnis.env
+WorkingDirectory=/var/lib/sitnis
+ExecStart=/usr/local/bin/sitnis serve
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/sitnis
+
+[Install]
+WantedBy=multi-user.target</code></pre>
+				<pre><code>sudo systemctl daemon-reload
+sudo systemctl enable --now sitnis
+journalctl -u sitnis -f</code></pre>
+
+				<h3>6. NGINX, HTTPS and the first account</h3>
+				<p>
+					The NGINX config is the same as with Docker (<code>docker/prod/nginx.conf</code>, step 4 above): it forwards to
+					<code>127.0.0.1:8080</code>. Create the first invite like this:
+				</p>
+				<pre><code>sudo -u sitnis sh -c 'set -a; . /etc/sitnis/sitnis.env; sitnis invite -url https://sitnis.example.rs'</code></pre>
+			</section>
+
+			<section id="after">
+				<h2>After installing</h2>
+
+				<h3>On your phone</h3>
+				<p>
+					Open your domain on your phone and install Sitniš as an app: on Android from Chrome's menu or in
+					<strong>Podešavanja → Aplikacija</strong>, on iPhone with <strong>Share → Add to Home Screen</strong>.
+				</p>
+
+				<h3>New releases</h3>
+				<p>
+					With Docker: get the new release's files (<code>git fetch --tags &amp;&amp; git checkout vX.Y.Z</code>), set
+					<code>SITNIS_VERSION</code> in <code>docker/prod/.env</code>, then run <code>docker compose … pull</code> and
+					<code>up -d</code>. By hand: build the new release, replace the program and <code>/usr/share/sitnis/ui</code>, then
+					<code>systemctl restart sitnis</code>. A release that changes the database schema says so in its notes, with
+					instructions. Back up before every upgrade.
+				</p>
+
+				<h3>Backups</h3>
+				<p>
+					Keep the database (<code>pg_dump -Fc</code>) and the photos (<code>/var/lib/sitnis/storage</code>, or the Docker
+					volume <code>sitnis_storage</code>), and <code>APP_TOTP_KEY</code> apart from both. The exact commands for Docker are
+					in the <a href="https://github.com/dusnm/sitnis/blob/main/docs/deployment.md#backups">guide in the repository</a>.
+				</p>
+			</section>
+		</main>
+
+		<footer class="foot wrap">
+			<p>
+				<img src="/favicon.svg" alt="" width="20" height="20" /> Sitniš · © 2026 Dušan Mitrović ·
+				<a href="https://github.com/dusnm/sitnis/blob/main/LICENSE">MIT License</a> ·
+				<a href="https://github.com/dusnm/sitnis">GitHub</a>
+			</p>
+		</footer>
+	</body>
+</html>

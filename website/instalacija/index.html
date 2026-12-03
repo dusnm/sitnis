@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="sr-Latn">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Instalacija · Sitniš</title>
+		<meta
+			name="description"
+			content="Kako da pokrenete Sitniš na svom serveru: uz Docker Compose ili ručno, sa PostgreSQL-om, NGINX-om i HTTPS-om."
+		/>
+		<meta name="theme-color" content="#c2414a" />
+		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+		<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+		<link rel="canonical" href="https://sitnis.rs/instalacija/" />
+		<link rel="alternate" hreflang="sr" href="https://sitnis.rs/instalacija/" />
+		<link rel="alternate" hreflang="en" href="https://sitnis.rs/en/installation/" />
+		<link rel="alternate" hreflang="x-default" href="https://sitnis.rs/instalacija/" />
+		<!-- Link previews (OpenGraph, Twitter); the image comes from mockup/build-og.sh. -->
+		<meta property="og:type" content="website" />
+		<meta property="og:site_name" content="Sitniš" />
+		<meta property="og:locale" content="sr_RS" />
+		<meta property="og:locale:alternate" content="en_US" />
+		<meta property="og:url" content="https://sitnis.rs/instalacija/" />
+		<meta property="og:title" content="Instalacija · Sitniš" />
+		<meta property="og:description" content="Kako da pokrenete Sitniš na svom serveru: uz Docker Compose ili ručno, sa PostgreSQL-om, NGINX-om i HTTPS-om." />
+		<meta property="og:image" content="https://sitnis.rs/og-sr.jpg" />
+		<meta property="og:image:type" content="image/jpeg" />
+		<meta property="og:image:width" content="1200" />
+		<meta property="og:image:height" content="630" />
+		<meta property="og:image:alt" content="Sitniš: troškovi domaćinstva sa fiskalnih računa, pored početnog ekrana aplikacije." />
+		<meta name="twitter:card" content="summary_large_image" />
+		<link rel="stylesheet" href="/style.css" />
+	</head>
+	<body>
+		<a class="skip" href="#sadrzaj">Preskoči na sadržaj</a>
+
+		<header class="top">
+			<div class="inner">
+				<a class="brand" href="/"><img src="/favicon.svg" alt="" width="28" height="28" /> Sitniš</a>
+				<nav class="nav" aria-label="Odeljci">
+					<a href="#docker">Docker</a>
+					<a href="#rucno">Ručno</a>
+					<a href="#posle">Posle instalacije</a>
+				</nav>
+				<a class="btn small" href="/en/installation/" hreflang="en" lang="en">English</a>
+			</div>
+		</header>
+
+		<main id="sadrzaj" class="wrap doc">
+			<p class="crumbs"><a href="/">← Sitniš</a></p>
+			<h1>Instalacija</h1>
+			<p class="lead">
+				Sitniš radi na vašem serveru: aplikacija (Go server sa ugrađenim veb interfejsom) i baza PostgreSQL 18. Ispred njih
+				NGINX vodi računa o HTTPS-u, a on je obavezan, jer kamera skenira račune samo preko HTTPS-a.
+			</p>
+
+			<div class="choices">
+				<a class="card choice" href="#docker">
+					<span class="tag">Preporučeno</span>
+					<h2>Uz Docker</h2>
+					<p>Gotova slika sa Docker Huba i Compose sa bazom. Desetak minuta, uz jednu konfiguraciju.</p>
+				</a>
+				<a class="card choice" href="#rucno">
+					<h2>Ručno</h2>
+					<p>Izgradite program iz izvornog koda i pokrenite ga kao systemd servis, uz svoj PostgreSQL.</p>
+				</a>
+			</div>
+
+			<section>
+				<h2>Šta vam treba</h2>
+				<ul>
+					<li>Linux server (amd64 ili arm64), oko 1 GB RAM-a i nekoliko GB prostora. Cenovnici i registar privrednih društava zauzimaju nekoliko stotina MB u bazi.</li>
+					<li>Domen koji pokazuje na server, ovde <code>sitnis.example.rs</code>.</li>
+					<li>NGINX i certbot na serveru.</li>
+				</ul>
+			</section>
+
+			<section id="docker">
+				<h2>Uz Docker</h2>
+				<p>Potrebni su Docker Engine i Compose dodatak (<code>docker compose</code>).</p>
+
+				<h3>1. Preuzmite fajlove za instalaciju</h3>
+				<p>
+					Slika je na Docker Hubu kao <code>dusnm1/sitnis</code>. Compose fajl, šema baze i NGINX konfiguracija dolaze iz
+					repozitorijuma, iz izdanja koje instalirate (spisak je na
+					<a href="https://github.com/dusnm/sitnis/releases">GitHubu</a>):
+				</p>
+				<pre><code>sudo git clone --branch v0.0.3 https://github.com/dusnm/sitnis.git /opt/sitnis
+cd /opt/sitnis</code></pre>
+
+				<h3>2. Podesite tajne</h3>
+				<pre><code>sudo cp docker/prod/.env.example docker/prod/.env
+sudo chmod 600 docker/prod/.env</code></pre>
+				<p>Svaka tajna je 32 nasumična bajta: lozinke heksadecimalno, a ključevi u base64 obliku.</p>
+				<div class="table">
+					<table>
+						<thead>
+							<tr><th>Podešavanje</th><th>Čemu služi</th><th>Oblik</th></tr>
+						</thead>
+						<tbody>
+							<tr><td><code>POSTGRES_PASSWORD</code></td><td>Lozinka baze.</td><td>hex</td></tr>
+							<tr><td><code>POWERSYNC_DB_PASSWORD</code></td><td>Lozinka uloge za buduću sinhronizaciju mobilne aplikacije (PowerSync).</td><td>hex</td></tr>
+							<tr><td><code>APP_SIGNING_KEY</code></td><td>Potpisuje sesije. Ako ga promenite, svi se odjavljuju.</td><td>base64</td></tr>
+							<tr><td><code>APP_TOTP_KEY</code></td><td>Šifruje tajne za dvostepenu prijavu. <strong>Ako ga izgubite, niko više ne može da se prijavi dvostepeno</strong>, pa čuvajte kopiju odvojeno od rezervnih kopija baze.</td><td>base64</td></tr>
+							<tr><td><code>SITNIS_VERSION</code></td><td>Izdanje koje se pokreće, npr. <code>0.0.3</code>.</td><td></td></tr>
+						</tbody>
+					</table>
+				</div>
+				<p>Sve četiri tajne odjednom:</p>
+				<pre><code>hex() { head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
+b64() { head -c 32 /dev/urandom | base64; }
+sudo sed -i -e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(hex)|" \
+  -e "s|^POWERSYNC_DB_PASSWORD=.*|POWERSYNC_DB_PASSWORD=$(hex)|" \
+  -e "s|^APP_SIGNING_KEY=.*|APP_SIGNING_KEY=$(b64)|" \
+  -e "s|^APP_TOTP_KEY=.*|APP_TOTP_KEY=$(b64)|" docker/prod/.env</code></pre>
+				<p class="note">
+					Lozinka baze mora biti heksadecimalna: ulazi u adresu baze (<code>postgres://sitnis:LOZINKA@db…</code>), a znak
+					<code>/</code> iz base64 je kvari.
+				</p>
+
+				<h3>3. Pokrenite</h3>
+				<pre><code>sudo docker compose -f docker/prod/docker-compose.yml up -d
+sudo docker compose -f docker/prod/docker-compose.yml ps</code></pre>
+				<p>
+					Pri prvom pokretanju baza sama pravi šemu, a aplikacija preuzima kursnu listu NBS i, u pozadini, cenovnike i registar
+					privrednih društava. Aplikacija sluša na <code>127.0.0.1:8080</code>.
+				</p>
+
+				<h3>4. NGINX i HTTPS</h3>
+				<pre><code>sudo sed 's/sitnis.example.com/sitnis.example.rs/' docker/prod/nginx.conf \
+  | sudo tee /etc/nginx/sites-available/sitnis.conf &gt;/dev/null
+sudo ln -s /etc/nginx/sites-available/sitnis.conf /etc/nginx/sites-enabled/sitnis.conf
+sudo nginx -t &amp;&amp; sudo systemctl reload nginx
+sudo certbot --nginx -d sitnis.example.rs</code></pre>
+				<p>
+					Ako vaš NGINX koristi <code>conf.d/</code>, postavite konfiguraciju tamo. Ona prosleđuje adresu posetioca i dozvoljava
+					zahteve do 16 MB, zbog profilnih fotografija.
+				</p>
+
+				<h3>5. Prvi nalog</h3>
+				<p>Registracija je samo uz pozivnicu. Prvu napravite iz kontejnera, pa otvorite link koji ispiše:</p>
+				<pre><code>sudo docker compose -f docker/prod/docker-compose.yml exec sitnis \
+  sitnis invite -url https://sitnis.example.rs</code></pre>
+			</section>
+
+			<section id="rucno">
+				<h2>Ručno</h2>
+				<p>
+					Bez Dockera: program se gradi iz izvornog koda i radi kao systemd servis. Primeri su za Debian 13; na drugim
+					distribucijama su paketi slični.
+				</p>
+
+				<h3>1. PostgreSQL 18</h3>
+				<p>
+					Šema koristi <code>uuidv7()</code>, koji postoji tek od verzije 18. Debian 13 ima verziju 17, pa instalirajte 18 iz
+					<a href="https://www.postgresql.org/download/linux/debian/">PostgreSQL repozitorijuma</a>. Zatim napravite bazu i
+					korisnika:
+				</p>
+				<pre><code>DB_PASSWORD=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
+sudo -u postgres psql -c "CREATE ROLE sitnis LOGIN PASSWORD '$DB_PASSWORD'"
+sudo -u postgres createdb -O sitnis sitnis
+echo "$DB_PASSWORD"   # treba vam za APP_DATABASE_URL</code></pre>
+
+				<h3>2. Izgradite program</h3>
+				<p>Potrebni su Go 1.26 i Node.js 22:</p>
+				<pre><code>git clone --branch v0.0.3 https://github.com/dusnm/sitnis.git
+cd sitnis
+(cd ui &amp;&amp; npm ci &amp;&amp; npm run build)
+CGO_ENABLED=0 go build -ldflags="-s -w -X main.version=v0.0.3" -o sitnis ./main.go</code></pre>
+
+				<h3>3. Šema baze</h3>
+				<p>
+					Šema je u <code>docker/provision/</code>. Primenite je kao korisnik <code>sitnis</code>, da tabele budu njegove. Drugi
+					fajl, kao <code>postgres</code>, pravi ulogu za buduću sinhronizaciju mobilne aplikacije i treba mu lozinka:
+				</p>
+				<pre><code>PGPASSWORD="$DB_PASSWORD" psql -h localhost -U sitnis -d sitnis -v ON_ERROR_STOP=1 \
+  -f docker/provision/01-schema.sql
+sudo -u postgres env POSTGRES_USER=postgres POSTGRES_DB=sitnis \
+  POWERSYNC_DB_PASSWORD=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n') \
+  sh docker/provision/02-powersync.sh</code></pre>
+				<p class="note">
+					Upozorenje da <code>wal_level</code> nije <code>logical</code> možete zanemariti: to je potrebno tek kad pokrenete
+					PowerSync.
+				</p>
+
+				<h3>4. Instalirajte</h3>
+				<pre><code>sudo useradd --system --home-dir /var/lib/sitnis --shell /usr/sbin/nologin sitnis
+sudo install -m 0755 sitnis /usr/local/bin/sitnis
+sudo mkdir -p /usr/share/sitnis &amp;&amp; sudo cp -r ui/build /usr/share/sitnis/ui
+sudo install -d -o sitnis -g sitnis /var/lib/sitnis /var/lib/sitnis/storage
+sudo install -d -m 0750 -g sitnis /etc/sitnis</code></pre>
+				<p>
+					Podešavanja idu u <code>/etc/sitnis/sitnis.env</code> (vlasnik <code>root:sitnis</code>, prava
+					<code>0640</code>). Ključeve napravite sa <code>head -c 32 /dev/urandom | base64</code>:
+				</p>
+				<pre><code>TZ=Europe/Belgrade
+APP_NETWORK=tcp
+APP_ADDR=127.0.0.1:8080
+APP_DATABASE_URL=postgres://sitnis:LOZINKA@localhost:5432/sitnis?sslmode=disable
+APP_SIGNING_KEY=
+APP_TOTP_KEY=
+APP_UI_DIR=/usr/share/sitnis/ui
+APP_STORAGE_DIR=/var/lib/sitnis/storage
+APP_TRUSTED_PROXIES=127.0.0.1
+APP_REQUEST_ID_HEADER=X-Request-ID</code></pre>
+				<p class="note">
+					<code>APP_TRUSTED_PROXIES=127.0.0.1</code> je važan: aplikacija tako veruje adresi posetioca koju šalje NGINX, pa
+					ograničenje pokušaja prijave radi po posetiocu, a ne za sve odjednom.
+				</p>
+
+				<h3>5. systemd servis</h3>
+				<p><code>/etc/systemd/system/sitnis.service</code>:</p>
+				<pre><code>[Unit]
+Description=Sitniš
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+User=sitnis
+Group=sitnis
+EnvironmentFile=/etc/sitnis/sitnis.env
+WorkingDirectory=/var/lib/sitnis
+ExecStart=/usr/local/bin/sitnis serve
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/sitnis
+
+[Install]
+WantedBy=multi-user.target</code></pre>
+				<pre><code>sudo systemctl daemon-reload
+sudo systemctl enable --now sitnis
+journalctl -u sitnis -f</code></pre>
+
+				<h3>6. NGINX, HTTPS i prvi nalog</h3>
+				<p>
+					NGINX konfiguracija je ista kao uz Docker (<code>docker/prod/nginx.conf</code>, korak 4 iznad): prosleđuje na
+					<code>127.0.0.1:8080</code>. Prvu pozivnicu napravite ovako:
+				</p>
+				<pre><code>sudo -u sitnis sh -c 'set -a; . /etc/sitnis/sitnis.env; sitnis invite -url https://sitnis.example.rs'</code></pre>
+			</section>
+
+			<section id="posle">
+				<h2>Posle instalacije</h2>
+
+				<h3>Na telefonu</h3>
+				<p>
+					Otvorite svoj domen na telefonu i instalirajte Sitniš kao aplikaciju: na Androidu iz menija Chromea ili u
+					<strong>Podešavanja → Aplikacija</strong>, a na iPhoneu preko <strong>Deli → Dodaj na početni ekran</strong>.
+				</p>
+
+				<h3>Nova izdanja</h3>
+				<p>
+					Uz Docker: preuzmite fajlove novog izdanja (<code>git fetch --tags &amp;&amp; git checkout vX.Y.Z</code>), upišite
+					<code>SITNIS_VERSION</code> u <code>docker/prod/.env</code> i pokrenite
+					<code>docker compose … pull</code> i <code>up -d</code>. Ručno: izgradite novo izdanje, zamenite program i
+					<code>/usr/share/sitnis/ui</code>, pa <code>systemctl restart sitnis</code>. Izdanje koje menja šemu baze to piše u
+					napomenama, sa uputstvom. Pre svake nadogradnje napravite rezervnu kopiju.
+				</p>
+
+				<h3>Rezervne kopije</h3>
+				<p>
+					Čuvajte bazu (<code>pg_dump -Fc</code>) i fotografije (<code>/var/lib/sitnis/storage</code>, odnosno Docker volume
+					<code>sitnis_storage</code>), a <code>APP_TOTP_KEY</code> odvojeno od njih. Tačne komande za Docker su u
+					<a href="https://github.com/dusnm/sitnis/blob/main/docs/deployment.md#backups">uputstvu u repozitorijumu</a>.
+				</p>
+			</section>
+		</main>
+
+		<footer class="foot wrap">
+			<p>
+				<img src="/favicon.svg" alt="" width="20" height="20" /> Sitniš · © 2026 Dušan Mitrović ·
+				<a href="https://github.com/dusnm/sitnis/blob/main/LICENSE">MIT licenca</a> ·
+				<a href="https://github.com/dusnm/sitnis">GitHub</a>
+			</p>
+		</footer>
+	</body>
+</html>
