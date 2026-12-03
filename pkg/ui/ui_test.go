@@ -30,12 +30,12 @@ func built(t *testing.T) string {
 		t.Fatal(err)
 	}
 
-	if err := os.MkdirAll(filepath.Join(dir, "_app", "immutable"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(dir, "_app", "immutable", "workers"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 
 	for name, body := range map[string]string{"index.html": page, "_app/x.js": "console.log(1)", "_app/immutable/y.js": "y", "favicon.png": "png",
-		"manifest.webmanifest": "{}", "service-worker.js": "self"} {
+		"manifest.webmanifest": "{}", "service-worker.js": "self", "_app/immutable/workers/qr.worker-x.js": "w"} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -68,7 +68,7 @@ func TestFiles(t *testing.T) {
 		rec := get(h, http.MethodGet, p)
 		csp := rec.Header().Get("Content-Security-Policy")
 		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "__sveltekit") ||
-			!strings.Contains(csp, "script-src 'self' "+hash) || strings.Contains(csp, "unsafe-inline' ") && strings.Contains(csp, "script-src 'self' 'unsafe-inline'") {
+			!strings.Contains(csp, "script-src 'self' "+hash) || strings.Contains(csp, "unsafe-eval") || strings.Contains(csp, "unsafe-inline' ") && strings.Contains(csp, "script-src 'self' 'unsafe-inline'") {
 			t.Errorf("%s: %d, CSP %q", p, rec.Code, csp)
 		}
 	}
@@ -142,6 +142,14 @@ func TestFilesHeaders(t *testing.T) {
 
 	if got := get(h, http.MethodGet, "/").Header().Get("Permissions-Policy"); !strings.Contains(got, "camera=(self)") {
 		t.Errorf("Permissions-Policy %q", got)
+	}
+
+	// The QR decoder's worker may compile WebAssembly; other files get no policy of their own.
+	if got := get(h, http.MethodGet, "/_app/immutable/workers/qr.worker-x.js").Header().Get("Content-Security-Policy"); !strings.Contains(got, "script-src 'self' 'wasm-unsafe-eval'") {
+		t.Errorf("worker CSP %q", got)
+	}
+	if got := get(h, http.MethodGet, "/_app/immutable/y.js").Header().Get("Content-Security-Policy"); got != "" {
+		t.Errorf("asset CSP %q", got)
 	}
 
 	for target, want := range map[string]string{

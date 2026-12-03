@@ -32,6 +32,11 @@ func init() {
 	_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")
 }
 
+// workerPolicy is the policy of the app's workers (the QR decoder): a
+// worker gets its policy from its own script's response, not the page's,
+// and compiling the decoder's WebAssembly needs 'wasm-unsafe-eval'.
+const workerPolicy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'"
+
 // Policy is the UI's Content-Security-Policy without its script-src,
 // which is added per mode.
 const Policy = "default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; " +
@@ -39,7 +44,7 @@ const Policy = "default-src 'self'; img-src 'self' blob: data:; media-src 'self'
 
 // devPolicy allows what the Vite dev server needs: its inline scripts and
 // its reload websocket.
-const devPolicy = "default-src 'self'; script-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; " +
+const devPolicy = "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; img-src 'self' blob: data:; media-src 'self' blob:; " +
 	"style-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 
 // reserved are paths the app owns; the UI never answers them, so an
@@ -90,6 +95,10 @@ func Files(dir string) http.Handler {
 				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 			} else {
 				w.Header().Set("Cache-Control", "no-cache")
+			}
+
+			if strings.HasPrefix(name, "_app/immutable/workers/") && strings.HasSuffix(name, ".js") {
+				w.Header().Set("Content-Security-Policy", workerPolicy)
 			}
 
 			files.ServeHTTP(w, r)
