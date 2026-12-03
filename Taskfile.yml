@@ -76,9 +76,19 @@ tasks:
       - go mod verify
       - go build -ldflags='-s -w -extldflags "-static" -X main.version={{.VERSION}}' -o ./bin/sitnis ./main.go
   build-image:
-    desc: Build the production image (web UI and server) for linux/amd64 and linux/arm64
+    desc: Build the production image (web UI and server) for this machine as dusnm1/sitnis:latest
     cmds:
-      - docker buildx build --platform linux/amd64 -f ./docker/prod/Dockerfile --build-arg VERSION={{.VERSION}} -t dusnm1/sitnis:latest .
+      - docker buildx build --load -f ./docker/prod/Dockerfile --build-arg VERSION={{.VERSION}} -t dusnm1/sitnis:latest .
+  release-image:
+    desc: Build the image of the checked-out release tag for linux/amd64 and linux/arm64 and push it as dusnm1/sitnis:<version> and :latest
+    vars:
+      TAG:
+        sh: git describe --tags --exact-match 2>/dev/null | sed 's/^v//'
+    preconditions:
+      - sh: test -n "{{.TAG}}" && test -z "$(git status --porcelain)"
+        msg: Check out a release tag (vX.Y.Z) with a clean tree first.
+    cmds:
+      - docker buildx build --platform linux/amd64,linux/arm64 -f ./docker/prod/Dockerfile --build-arg VERSION=v{{.TAG}} -t dusnm1/sitnis:{{.TAG}} -t dusnm1/sitnis:latest --push .
   run:
     # Settings come from .env (git-ignored, holds generated secrets); see .env.example.
     dotenv: [".env"]
