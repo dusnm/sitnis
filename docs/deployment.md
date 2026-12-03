@@ -39,16 +39,42 @@ cp docker/prod/.env.example docker/prod/.env
 chmod 600 docker/prod/.env
 ```
 
-Fill in every secret, generating each one with
-`head -c 32 /dev/urandom | base64`:
+Fill in every secret with 32 random bytes. The two passwords are hex and
+the two keys base64:
 
-| Setting | What it is |
-|---|---|
-| `POSTGRES_PASSWORD` | The database password. The app reaches Postgres only over Compose's internal network. |
-| `POWERSYNC_DB_PASSWORD` | A password for the replication role PowerSync (mobile sync) will use. The role is created now, even before PowerSync is deployed. |
-| `APP_SIGNING_KEY` | Signs session tokens. Changing it signs everyone out. |
-| `APP_TOTP_KEY` | Encrypts two-factor secrets. **Losing it disables everyone's two-factor sign-in**: keep a copy somewhere other than the database backups. |
-| `SITNIS_VERSION` | The release to run, e.g. `0.0.1`. Leaving it unset means `latest`. |
+| Setting | What it is | Generate with |
+|---|---|---|
+| `POSTGRES_PASSWORD` | The database password. The app reaches Postgres only over Compose's internal network. | hex |
+| `POWERSYNC_DB_PASSWORD` | A password for the replication role PowerSync (mobile sync) will use. The role is created now, even before PowerSync is deployed. | hex |
+| `APP_SIGNING_KEY` | Signs session tokens. Changing it signs everyone out. | base64 |
+| `APP_TOTP_KEY` | Encrypts two-factor secrets. **Losing it disables everyone's two-factor sign-in**: keep a copy somewhere other than the database backups. | base64 |
+| `SITNIS_VERSION` | The release to run, e.g. `0.0.1`. Leaving it unset means `latest`. | |
+
+```sh
+head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n'; echo   # hex
+head -c 32 /dev/urandom | base64                            # base64
+```
+
+Don't use base64 for `POSTGRES_PASSWORD`. Compose puts it unescaped into the
+app's database URL (`postgres://sitnis:PASSWORD@db:5432/…`), and a `/` from
+base64 breaks the URL, so the app can't connect. The keys must be base64:
+the app expects exactly 32 bytes, encoded that way.
+
+Or fill in all four at once:
+
+```sh
+hex() { head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
+b64() { head -c 32 /dev/urandom | base64; }
+sed -i -e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(hex)|" \
+  -e "s|^POWERSYNC_DB_PASSWORD=.*|POWERSYNC_DB_PASSWORD=$(hex)|" \
+  -e "s|^APP_SIGNING_KEY=.*|APP_SIGNING_KEY=$(b64)|" \
+  -e "s|^APP_TOTP_KEY=.*|APP_TOTP_KEY=$(b64)|" docker/prod/.env
+```
+
+Postgres stores its password when it first creates the database, so
+changing `POSTGRES_PASSWORD` later doesn't change it. If you started with a
+password the app couldn't use, and the database is still empty, start over
+with `docker compose -f docker/prod/docker-compose.yml down -v`.
 
 Optional settings:
 - `SITNIS_PORT`: the port on 127.0.0.1 that NGINX connects to; default 8080.
