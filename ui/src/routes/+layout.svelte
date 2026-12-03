@@ -175,6 +175,8 @@
 		background: color-mix(in srgb, var(--bg) 88%, transparent);
 		backdrop-filter: blur(8px);
 		border-bottom: 1px solid var(--border);
+		/* Installed on iOS, the page runs under the status bar. */
+		padding-top: env(safe-area-inset-top);
 	}
 
 	.inner {

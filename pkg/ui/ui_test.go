@@ -34,7 +34,8 @@ func built(t *testing.T) string {
 		t.Fatal(err)
 	}
 
-	for name, body := range map[string]string{"index.html": page, "_app/x.js": "console.log(1)", "_app/immutable/y.js": "y", "favicon.png": "png"} {
+	for name, body := range map[string]string{"index.html": page, "_app/x.js": "console.log(1)", "_app/immutable/y.js": "y", "favicon.png": "png",
+		"manifest.webmanifest": "{}", "service-worker.js": "self"} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -131,6 +132,8 @@ func TestFilesHeaders(t *testing.T) {
 		"/_app/x.js":           "no-cache",
 		"/favicon.png":         "no-cache",
 		"/expenses":            "no-cache",
+		// Browsers check the worker for a new version on each load.
+		"/service-worker.js": "no-cache",
 	} {
 		if got := get(h, http.MethodGet, target).Header().Get("Cache-Control"); got != want {
 			t.Errorf("%s: Cache-Control %q, want %q", target, got, want)
@@ -139,5 +142,14 @@ func TestFilesHeaders(t *testing.T) {
 
 	if got := get(h, http.MethodGet, "/").Header().Get("Permissions-Policy"); !strings.Contains(got, "camera=(self)") {
 		t.Errorf("Permissions-Policy %q", got)
+	}
+
+	for target, want := range map[string]string{
+		"/manifest.webmanifest": "application/manifest+json",
+		"/service-worker.js":    "text/javascript; charset=utf-8",
+	} {
+		if got := get(h, http.MethodGet, target).Header().Get("Content-Type"); got != want {
+			t.Errorf("%s: Content-Type %q, want %q", target, got, want)
+		}
 	}
 }

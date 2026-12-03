@@ -15,6 +15,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"io/fs"
+	"mime"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -24,6 +25,12 @@ import (
 	"regexp"
 	"strings"
 )
+
+func init() {
+	// The web app manifest (installing the app). Go's own table lacks it,
+	// and the Docker image has no /etc/mime.types to fall back on.
+	_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")
+}
 
 // Policy is the UI's Content-Security-Policy without its script-src,
 // which is added per mode.

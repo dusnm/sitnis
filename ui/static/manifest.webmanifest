@@ -1,0 +1,33 @@
+{
+	"id": "/",
+	"name": "Sitniš",
+	"short_name": "Sitniš",
+	"description": "Troškovi domaćinstva: skenirajte fiskalne račune i pratite gde odlazi novac.",
+	"lang": "sr-Latn",
+	"dir": "ltr",
+	"start_url": "/",
+	"scope": "/",
+	"display": "standalone",
+	"background_color": "#111412",
+	"theme_color": "#007a72",
+	"categories": ["finance", "productivity"],
+	"icons": [
+		{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+		{ "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+		{ "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+	],
+	"shortcuts": [
+		{
+			"name": "Skeniraj račun",
+			"short_name": "Skeniraj",
+			"url": "/scan",
+			"icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+		},
+		{
+			"name": "Dodaj trošak ručno",
+			"short_name": "Dodaj ručno",
+			"url": "/expenses/new",
+			"icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+		}
+	]
+}
