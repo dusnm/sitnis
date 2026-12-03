@@ -69,29 +69,45 @@ export function hasSession(): boolean {
 	return stored() !== null;
 }
 
-let refreshing: Promise<boolean> | null = null;
+/**
+ * A refresh's outcome. Only `ended` (the server refused the session) signs
+ * out; `offline` (no network, or the server down) keeps the session, so an
+ * installed app opened without internet stays signed in and tries again on
+ * the next request.
+ */
+type Refreshed = 'ok' | 'ended' | 'offline';
 
-/** Exchanges the token for a new one; false when the session has ended. */
-function refresh(): Promise<boolean> {
-	refreshing ??= (async () => {
+let refreshing: Promise<Refreshed> | null = null;
+
+/** Exchanges the token for a new one. */
+function refresh(): Promise<Refreshed> {
+	refreshing ??= (async (): Promise<Refreshed> => {
 		try {
 			const s = stored();
-			if (!s) return false;
+			if (!s) return 'ended';
 			const res = await deps.fetch('/api/v1/auth/refresh', {
 				method: 'POST',
 				headers: { Accept: 'application/json', Authorization: `Bearer ${s.token}` }
 			});
-			if (!res.ok) return false;
+			if (res.status >= 500) return 'offline';
+			if (!res.ok) return 'ended';
 			saveSession(((await res.json()) as { data: Session }).data);
-			return true;
+			return 'ok';
 		} catch {
-			return false;
+			return 'offline';
 		} finally {
 			refreshing = null;
 		}
 	})();
 
 	return refreshing;
+}
+
+/** What a request throws when it can't reach the server (message() says so). */
+class Offline extends Error {
+	constructor() {
+		super('The server could not be reached.');
+	}
 }
 
 function signOut() {
@@ -125,7 +141,9 @@ export async function call<T>(method: string, path: string, opts: Options = {}):
 		if (!token && !opts.anonymous) {
 			let s = stored();
 			if (s && s.expiresAt - deps.now() < MARGIN) {
-				if (!(await refresh())) {
+				const r = await refresh();
+				if (r === 'offline') throw new Offline();
+				if (r === 'ended') {
 					signOut();
 					throw new ApiError(401, 'Sesija je istekla. Prijavite se ponovo.', 'invalid_token');
 				}
@@ -153,11 +171,10 @@ export async function call<T>(method: string, path: string, opts: Options = {}):
 	if (res.status === 401 && !opts.anonymous && !opts.token && hasSession()) {
 		const problem = await res.clone().json().catch(() => ({}));
 		if (problem?.code === 'invalid_token') {
-			if (await refresh()) {
-				res = await send();
-			} else {
-				signOut();
-			}
+			const r = await refresh();
+			if (r === 'ok') res = await send();
+			else if (r === 'offline') throw new Offline();
+			else signOut();
 		}
 	}
 

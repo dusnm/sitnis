@@ -77,6 +77,51 @@ describe('call', () => {
 		expect(store.size).toBe(0);
 	});
 
+	it('keeps the session when the refresh fails for lack of network', async () => {
+		// An installed app opened offline after the token expired.
+		saveSession(session('t', 10_000));
+		configure({
+			fetch: (async () => {
+				throw new TypeError('Failed to fetch');
+			}) as never
+		});
+
+		const err = await call('GET', '/expenses').catch((e) => e);
+		expect(err).toBeInstanceOf(Error);
+		expect(err).not.toBeInstanceOf(ApiError);
+		expect(signedOut).toBe(0);
+		expect(store.size).toBe(1);
+
+		// Back online: the refresh goes through and the request with it.
+		configure({
+			fetch: (async (url: string) =>
+				url === '/api/v1/auth/refresh' ? json(200, { data: session('t2', 600_000) }) : json(200, { data: [1] })) as never
+		});
+		expect((await call<number[]>('GET', '/expenses')).data).toEqual([1]);
+		expect(signedOut).toBe(0);
+	});
+
+	it('keeps the session when the server is down during a refresh after 401', async () => {
+		saveSession(session('t', 600_000));
+		configure({
+			fetch: (async (url: string) =>
+				url === '/api/v1/auth/refresh' ? json(503, {}) : json(401, { code: 'invalid_token' })) as never
+		});
+
+		await expect(call('GET', '/expenses')).rejects.not.toBeInstanceOf(ApiError);
+		expect(signedOut).toBe(0);
+		expect(store.size).toBe(1);
+	});
+
+	it('signs out when the server refuses the refresh before expiry', async () => {
+		saveSession(session('t', 10_000));
+		configure({ fetch: (async () => json(401, { code: 'invalid_token' })) as never });
+
+		await expect(call('GET', '/expenses')).rejects.toBeInstanceOf(ApiError);
+		expect(signedOut).toBe(1);
+		expect(store.size).toBe(0);
+	});
+
 	it('handles 204 and anonymous calls', async () => {
 		clearSession();
 		configure({
