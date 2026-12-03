@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="sr-Latn">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Sitniš: troškovi domaćinstva sa fiskalnih računa</title>
+		<meta
+			name="description"
+			content="Sitniš beleži troškove domaćinstva: skenirajte QR kod sa fiskalnog računa, a stavke, kategorije i statistika stižu same. Otvoren kod, na vašem serveru."
+		/>
+		<meta name="theme-color" content="#c2414a" />
+		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+		<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+		<link rel="canonical" href="https://sitnis.rs/" />
+		<link rel="alternate" hreflang="sr" href="https://sitnis.rs/" />
+		<link rel="alternate" hreflang="en" href="https://sitnis.rs/en/" />
+		<link rel="alternate" hreflang="x-default" href="https://sitnis.rs/" />
+		<!-- Link previews (OpenGraph, Twitter); the image comes from mockup/build-og.sh. -->
+		<meta property="og:type" content="website" />
+		<meta property="og:site_name" content="Sitniš" />
+		<meta property="og:locale" content="sr_RS" />
+		<meta property="og:locale:alternate" content="en_US" />
+		<meta property="og:url" content="https://sitnis.rs/" />
+		<meta property="og:title" content="Sitniš: gde ode sitniš?" />
+		<meta property="og:description" content="Troškovi domaćinstva sa fiskalnih računa: skenirajte QR kod, a sve ostalo stiže samo. Otvoren kod, na vašem serveru." />
+		<meta property="og:image" content="https://sitnis.rs/og-sr.jpg" />
+		<meta property="og:image:type" content="image/jpeg" />
+		<meta property="og:image:width" content="1200" />
+		<meta property="og:image:height" content="630" />
+		<meta property="og:image:alt" content="Sitniš: troškovi domaćinstva sa fiskalnih računa, pored početnog ekrana aplikacije." />
+		<meta name="twitter:card" content="summary_large_image" />
+		<link rel="stylesheet" href="/style.css" />
+	</head>
+	<body>
+		<a class="skip" href="#sadrzaj">Preskoči na sadržaj</a>
+
+		<header class="top">
+			<div class="inner">
+				<a class="brand" href="/"><img src="/favicon.svg" alt="" width="28" height="28" /> Sitniš</a>
+				<nav class="nav" aria-label="Odeljci">
+					<a href="#mogucnosti">Mogućnosti</a>
+					<a href="#kako-radi">Kako radi</a>
+					<a href="#otvoren-kod">Otvoren kod</a>
+				</nav>
+				<a class="btn small" href="/en/" hreflang="en" lang="en">English</a>
+				<a class="btn primary small" href="/instalacija/">Instalacija</a>
+			</div>
+		</header>
+
+		<main id="sadrzaj">
+			<section class="hero wrap">
+				<div class="hero-text">
+					<img class="coin" src="/logo.svg" alt="" width="96" height="96" />
+					<h1>Gde ode sitniš?</h1>
+					<p class="lead">
+						Sitniš beleži troškove domaćinstva sa fiskalnih računa. Skenirate QR kod, a stavke, kategorije i
+						statistika stižu same: bez prepisivanja, bez tabela.
+					</p>
+					<div class="actions">
+						<a class="btn primary" href="/instalacija/">Pokrenite svoj Sitniš</a>
+						<a class="btn" href="https://github.com/dusnm/sitnis">Izvorni kod</a>
+					</div>
+					<p class="small muted">
+						Besplatno i otvorenog koda: pokrenite ga na svom serveru, uz Docker ili ručno.
+					</p>
+				</div>
+
+				<!--
+					The app's home page (demo data): in a GNOME Web window on wide screens, in a phone on narrow ones,
+					light or dark like the visitor's system (mockup/). Each visitor downloads one image.
+				-->
+				<picture class="shot">
+					<source media="(min-width: 861px) and (prefers-color-scheme: dark)" type="image/webp" srcset="/screens/desktop-dark.webp" />
+					<source media="(min-width: 861px) and (prefers-color-scheme: dark)" srcset="/screens/desktop-dark.jpg" />
+					<source media="(min-width: 861px)" type="image/webp" srcset="/screens/desktop-light.webp" />
+					<source media="(min-width: 861px)" srcset="/screens/desktop-light.jpg" />
+					<source media="(prefers-color-scheme: dark)" type="image/webp" srcset="/screens/phone-dark.webp" />
+					<source media="(prefers-color-scheme: dark)" srcset="/screens/phone-dark.jpg" />
+					<source type="image/webp" srcset="/screens/phone-light.webp" />
+					<img src="/screens/phone-light.jpg" width="320" height="600" alt="Početni ekran Sitniša: potrošeno ovog meseca, poređenje sa prošlim mesecom i najveće kategorije." />
+				</picture>
+			</section>
+
+			<section id="mogucnosti" class="wrap section">
+				<h2>Šta sve radi</h2>
+				<div class="grid">
+					<article class="card feature">
+						<div class="icon" aria-hidden="true">
+							<svg viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2 M16 4h2a2 2 0 0 1 2 2v2 M20 16v2a2 2 0 0 1-2 2h-2 M8 20H6a2 2 0 0 1-2-2v-2 M7.5 12h9" /></svg>
+						</div>
+						<h3>Fiskalni računi u sekundi</h3>
+						<p>Usmerite kameru na QR kod sa računa. Iznos i datum se upisuju odmah, a stavke stižu sa portala Poreske uprave. Ceo štos računa skenirate jedan za drugim.</p>
+					</article>
+					<article class="card feature">
+						<div class="icon" aria-hidden="true">
+							<svg viewBox="0 0 24 24"><path d="M4 7h16v10H4Z M4 11h16 M7.5 14.5h3" /></svg>
+						</div>
+						<h3>Uplatnice i računi za plaćanje</h3>
+						<p>NBS IPS QR kod sa računa za struju, infostan ili telefon popunjava trošak umesto vas: primalac, svrha i iznos. Vi samo proverite i sačuvate.</p>
+					</article>
+					<article class="card feature">
+						<div class="icon" aria-hidden="true">
+							<svg viewBox="0 0 24 24"><path d="M4 5h7v7H4Z M13 5h7v7h-7Z M4 14h7v5H4Z M13 14h7v5h-7Z" /></svg>
+						</div>
+						<h3>Kategorije same od sebe</h3>
+						<p>Stavke se razvrstavaju prema cenovnicima trgovinskih lanaca i delatnosti prodavnice. Kategorije možete preimenovati i dodavati svoje.</p>
+					</article>
+					<article class="card feature">
+						<div class="icon" aria-hidden="true">
+							<svg viewBox="0 0 24 24"><path d="M3.5 10.5 12 3.5l8.5 7 M5.5 9v11h13V9 M10 20v-5.5h4V20" /></svg>
+						</div>
+						<h3>Zajedničko domaćinstvo</h3>
+						<p>Pozovite ukućane kodom. Svi vide i dopunjuju zajedničke troškove, a statistiku možete gledati za domaćinstvo ili samo za sebe.</p>
+					</article>
+					<article class="card feature">
+						<div class="icon" aria-hidden="true">
+							<svg viewBox="0 0 24 24"><path d="M4 20h16 M7 16v-4 M12 16V6 M17 16v-7" /></svg>
+						</div>
+						<h3>Statistika koja nešto govori</h3>
+						<p>Po kategorijama, prodavnicama i danima, u poređenju sa istim periodom ranije. Iznosi u stranim valutama se preračunavaju po kursu NBS.</p>
+					</article>
+					<article class="card feature">
+						<div class="icon" aria-hidden="true">
+							<svg viewBox="0 0 24 24"><path d="M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z M11 18h2" /></svg>
+						</div>
+						<h3>Kao aplikacija na telefonu</h3>
+						<p>Instalirajte Sitniš na početni ekran na Androidu ili iPhoneu. Otvara se odmah, preko celog ekrana, i radi i kad nema interneta.</p>
+					</article>
+				</div>
+			</section>
+
+			<section id="kako-radi" class="wrap section">
+				<h2>Kako radi</h2>
+				<ol class="steps">
+					<li class="card">
+						<span class="num" aria-hidden="true">1</span>
+						<h3>Skenirajte račun</h3>
+						<p>Kamerom, sa fotografije ili nalepljenim linkom. Šaljete samo link sa računa, ne sliku.</p>
+					</li>
+					<li class="card">
+						<span class="num" aria-hidden="true">2</span>
+						<h3>Stavke stižu same</h3>
+						<p>Sitniš preuzima stavke sa portala za proveru računa i razvrstava ih u kategorije.</p>
+					</li>
+					<li class="card">
+						<span class="num" aria-hidden="true">3</span>
+						<h3>Vidite gde ode novac</h3>
+						<p>Mesec na jednom ekranu: koliko, na šta i kako u odnosu na prošli mesec.</p>
+					</li>
+				</ol>
+			</section>
+
+			<section id="otvoren-kod" class="wrap section">
+				<div class="card open">
+					<div>
+						<h2>Vaši podaci, vaš server</h2>
+						<ul class="checks">
+							<li>Bez reklama, bez praćenja, bez prodaje podataka.</li>
+							<li>Otvoren kod pod MIT licencom: možete ga pregledati, menjati i pokrenuti sami.</li>
+							<li>Na sopstvenom serveru za par minuta, uz Docker i jednu konfiguraciju.</li>
+							<li>Dvostepena prijava i nalozi samo uz pozivnicu.</li>
+						</ul>
+					</div>
+					<div class="open-actions">
+						<a class="btn primary" href="https://github.com/dusnm/sitnis">Kod na GitHubu</a>
+						<a class="btn" href="/instalacija/">Uputstvo za instalaciju</a>
+					</div>
+				</div>
+			</section>
+		</main>
+
+		<footer class="foot wrap">
+			<p>
+				<img src="/favicon.svg" alt="" width="20" height="20" /> Sitniš · © 2026 Dušan Mitrović ·
+				<a href="https://github.com/dusnm/sitnis/blob/main/LICENSE">MIT licenca</a> ·
+				<a href="https://github.com/dusnm/sitnis">GitHub</a>
+			</p>
+			<p class="small muted">
+				Podaci: kursna lista <a href="https://www.nbs.rs">Narodne banke Srbije</a>, cenovnici sa
+				<a href="https://data.gov.rs">data.gov.rs</a> (Otvorena licenca), delatnosti iz
+				<a href="https://www.apr.gov.rs">APR-a</a> i fiskalni računi sa portala
+				<a href="https://suf.purs.gov.rs">Poreske uprave</a>. Sitniš nije povezan ni sa jednom od ovih institucija.
+			</p>
+		</footer>
+	</body>
+</html>
