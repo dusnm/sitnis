@@ -1,6 +1,14 @@
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import QRCode from 'qrcode';
 import { describe, expect, it } from 'vitest';
-import { decodePixels, receiptLink } from './qr';
+import { cropRect, fullRect, receiptLink, recently, type Pixels } from './qr';
+import { decodeRGBA, useWasmBinary } from './qr.decode';
+
+// The decoder the worker runs (qr.worker.ts), called directly. Node can't
+// fetch the bundled file, so it gets the package's bytes.
+const decodePixels = (px: Pixels) => decodeRGBA(px.data, px.width, px.height);
+useWasmBinary(new Uint8Array(readFileSync(createRequire(import.meta.url).resolve('zxing-wasm/reader/zxing_reader.wasm'))));
 
 // A synthetic link of a real receipt's length (no real receipt data).
 const link = 'https://suf.purs.gov.rs/v/?vl=' + encodeURIComponent('A'.repeat(760) + '==');
@@ -56,5 +64,33 @@ describe('decodePixels', () => {
 
 	it('finds nothing in a blank picture', async () => {
 		expect(await decodePixels({ data: new Uint8ClampedArray(64 * 64 * 4).fill(255), width: 64, height: 64 })).toBeNull();
+	});
+});
+
+describe('cropRect', () => {
+	it('takes the centre square of 70% of the shorter side, scaled to at most 800 px', () => {
+		expect(cropRect(1920, 1080)).toEqual({ sx: 582, sy: 162, sw: 756, sh: 756, dw: 756, dh: 756 });
+		expect(cropRect(3840, 2160)).toEqual({ sx: 1164, sy: 324, sw: 1512, sh: 1512, dw: 800, dh: 800 });
+		expect(cropRect(1080, 1920)).toEqual({ sx: 162, sy: 582, sw: 756, sh: 756, dw: 756, dh: 756 });
+	});
+});
+
+describe('fullRect', () => {
+	it('scales the whole frame down to 1280 px wide, never up', () => {
+		expect(fullRect(1920, 1080)).toEqual({ sx: 0, sy: 0, sw: 1920, sh: 1080, dw: 1280, dh: 720 });
+		expect(fullRect(640, 480)).toEqual({ sx: 0, sy: 0, sw: 640, sh: 480, dw: 640, dh: 480 });
+	});
+});
+
+describe('recently', () => {
+	it('reports a text seen again within the window', () => {
+		let t = 0;
+		const seen = recently(3000, () => t);
+		expect(seen('a')).toBe(false);
+		t = 1000;
+		expect(seen('a')).toBe(true);
+		expect(seen('b')).toBe(false);
+		t = 5000;
+		expect(seen('a')).toBe(false);
 	});
 });
