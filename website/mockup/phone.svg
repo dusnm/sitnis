@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="240" height="450" viewBox="0 0 240 450" role="img" aria-labelledby="title desc">
+  <!--
+    The phone in the sitnis.rs hero: a Galaxy S25 Ultra mockup (titanium
+    pink-gold frame; originally "by CozyDigital") with the app's screen.
+    build.sh links SCREEN to a screenshot of the app at 412x848 CSS
+    pixels, the screen's exact shape (206x424), and renders it to WebP and
+    JPEG.
+  -->
+  <title id="title">Sitniš na telefonu</title>
+  <desc id="desc">Početni ekran aplikacije Sitniš na telefonu Samsung Galaxy S25 Ultra.</desc>
+  <defs>
+    <linearGradient id="frame" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d8c3b7"/><stop offset=".28" stop-color="#6e625e"/><stop offset=".58" stop-color="#ead9cf"/><stop offset="1" stop-color="#655a56"/></linearGradient>
+    <clipPath id="screenClip"><rect x="17" y="13" width="206" height="424" rx="12"/></clipPath>
+    <filter id="shadow" x="-20%" y="-10%" width="140%" height="130%"><feGaussianBlur stdDeviation="2.2"/></filter>
+  </defs>
+  <rect x="14" y="12" width="214" height="432" rx="16" fill="#000" opacity=".18" filter="url(#shadow)"/>
+  <rect x="11" y="7" width="218" height="436" rx="17" fill="#171717"/>
+  <rect x="13" y="9" width="214" height="432" rx="15" fill="url(#frame)" stroke="#090909" stroke-width="1.1"/>
+  <rect x="17" y="13" width="206" height="424" rx="12" fill="#000"/>
+  <image x="17" y="13" width="206" height="424" preserveAspectRatio="xMidYMid slice" clip-path="url(#screenClip)" xlink:href="SCREEN" href="SCREEN"/>
+  <circle cx="120" cy="22" r="4.4" fill="#080808" stroke="#777" stroke-width=".65"/><circle cx="120" cy="22" r="1.45" fill="#263044"/>
+  <rect x="17.5" y="13.5" width="205" height="423" rx="11.5" fill="none" stroke="#d8d8d8" stroke-width=".55"/>
+</svg>
