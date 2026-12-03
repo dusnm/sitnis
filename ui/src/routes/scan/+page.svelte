@@ -1,20 +1,36 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { onDestroy } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { ApiError, post } from '#lib/api.ts';
 	import { setDraft } from '#lib/draft.svelte.ts';
 	import { loadCategories } from '#lib/categories.svelte.ts';
 	import { parseIps, suggestCode } from '#lib/ips.ts';
+	import { money } from '#lib/format.ts';
 	import { message } from '#lib/messages.ts';
-	import { decodeFile, receiptLink, scanCamera } from '#lib/qr.ts';
+	import { decodeFile, receiptLink, scanCamera, type Scanner } from '#lib/qr.ts';
 	import type { Expense } from '#lib/types.ts';
 
 	type Mode = 'camera' | 'photo' | 'link';
 
 	let mode = $state<Mode>('camera');
 	let video = $state<HTMLVideoElement>();
-	let stop: (() => void) | null = null;
+	let scanner = $state<Scanner | null>(null);
 	let cameraOn = $state(false);
+	let torchOn = $state(false);
+	let zoomed = $state(false);
+	// A green flash on the viewfinder when a receipt is read.
+	let hit = $state(false);
+
+	// The receipts scanned since the camera was opened: the camera keeps
+	// scanning, each is imported in the background and listed here.
+	interface Scanned {
+		link: string;
+		status: 'loading' | 'done' | 'exists' | 'error';
+		expense?: Expense;
+		error?: string;
+	}
+
+	let batch = $state<Scanned[]>([]);
 	let busy = $state(false);
 	let error = $state('');
 	let pasted = $state('');
@@ -27,15 +43,10 @@
 		existing = null;
 		if (!video) return;
 		try {
-			stop = await scanCamera(
-				video,
-				(text) => {
-					cameraOn = false;
-					stop = null;
-					handleCode(text);
-				},
-				(text) => receiptLink(text) !== null || parseIps(text) !== null
-			);
+			scanner = await scanCamera(video, onCameraCode, {
+				accepts: (text) => receiptLink(text) !== null || parseIps(text) !== null,
+				continuous: true
+			});
 			cameraOn = true;
 		} catch (err) {
 			cameraOn = false;
@@ -47,9 +58,69 @@
 	}
 
 	function stopCamera() {
-		stop?.();
-		stop = null;
+		scanner?.stop();
+		scanner = null;
 		cameraOn = false;
+		torchOn = false;
+		zoomed = false;
+	}
+
+	// The camera opens by itself when the browser says it may already;
+	// otherwise the button asks, so no permission prompt comes unasked.
+	onMount(async () => {
+		if (!cameraSupported || mode !== 'camera') return;
+		try {
+			const p = await navigator.permissions.query({ name: 'camera' as PermissionName });
+			if (p.state === 'granted' && mode === 'camera' && !cameraOn) await startCamera();
+		} catch {
+			// The browser can't tell (Firefox): the button it is.
+		}
+	});
+
+	// From the camera: a receipt joins the batch and the camera keeps going;
+	// an IPS payment code needs checking in the form, so the camera stops.
+	function onCameraCode(text: string) {
+		const link = receiptLink(text);
+		if (!link) {
+			stopCamera();
+			handleCode(text);
+			return;
+		}
+
+		if (batch.some((b) => b.link === link)) return;
+		hit = true;
+		setTimeout(() => (hit = false), 400);
+		navigator.vibrate?.(60);
+		const entry: Scanned = { link, status: 'loading' };
+		batch.unshift(entry);
+		importInBatch(batch[0]);
+	}
+
+	async function importInBatch(entry: Scanned) {
+		try {
+			const { data } = await post<Expense>('/receipts', { url: entry.link });
+			entry.expense = data;
+			entry.status = 'done';
+		} catch (err) {
+			if (err instanceof ApiError && err.status === 409) {
+				entry.status = 'exists';
+			} else {
+				entry.status = 'error';
+				entry.error = message(err, 'receipt');
+			}
+		}
+	}
+
+	async function toggleTorch() {
+		if (!scanner?.torch) return;
+		await scanner.torch(!torchOn).catch(() => {});
+		torchOn = !torchOn;
+	}
+
+	async function toggleZoom() {
+		if (!scanner?.zoom) return;
+		await scanner.zoom(zoomed ? 1 : Math.min(2, scanner.maxZoom)).catch(() => {});
+		zoomed = !zoomed;
 	}
 
 	function select(m: Mode) {
@@ -157,8 +228,9 @@
 
 <h1>Skeniraj račun</h1>
 <p class="muted">
-	Skenirajte QR kod sa fiskalnog računa: iznos i datum se upisuju odmah, a stavke stižu sa portala Poreske uprave. Može i NBS
-	IPS QR kod sa uplatnice ili računa za plaćanje: podaci se popunjavaju u formular koji proverite i sačuvate.
+	Skenirajte QR kodove sa fiskalnih računa, jedan za drugim: kamera ostaje uključena, iznos i datum se upisuju odmah, a stavke
+	stižu sa portala Poreske uprave. Može i NBS IPS QR kod sa uplatnice ili računa za plaćanje: podaci se popunjavaju u formular koji
+	proverite i sačuvate.
 </p>
 
 <div class="tabs" role="tablist">
@@ -181,7 +253,7 @@
 <div class="card">
 	{#if mode === 'camera'}
 		<div class="stack">
-			<div class="viewfinder" class:live={cameraOn}>
+			<div class="viewfinder" class:live={cameraOn} class:hit>
 				<!-- svelte-ignore a11y_media_has_caption -->
 				<video bind:this={video} muted playsinline></video>
 				{#if cameraOn}
@@ -193,8 +265,16 @@
 				{/if}
 			</div>
 			{#if cameraOn}
-				<p class="small muted center">Usmerite kameru na QR kod; skeniranje je automatsko.</p>
-				<button class="btn center-btn" onclick={stopCamera}>Isključi kameru</button>
+				<p class="small muted center">Usmerite kameru na QR kod; skeniranje je automatsko, račun za računom.</p>
+				<div class="row controls">
+					{#if scanner?.torch}
+						<button class="btn small" aria-pressed={torchOn} class:on={torchOn} onclick={toggleTorch}>🔦 Svetlo</button>
+					{/if}
+					{#if scanner?.zoom}
+						<button class="btn small" aria-pressed={zoomed} class:on={zoomed} onclick={toggleZoom}>2× Uvećaj</button>
+					{/if}
+					<button class="btn small" onclick={stopCamera}>Isključi kameru</button>
+				</div>
 			{:else}
 				<button class="btn primary center-btn" disabled={!cameraSupported || busy} onclick={startCamera}>Uključi kameru</button>
 			{/if}
@@ -223,6 +303,36 @@
 		</form>
 	{/if}
 </div>
+
+{#if batch.length}
+	<section class="card stack batch" aria-live="polite">
+		<div class="spread">
+			<h2>U ovoj seriji: {batch.length}</h2>
+			<a class="btn primary small" href="/expenses">Gotovo</a>
+		</div>
+		<ul class="list">
+			{#each batch as b (b.link)}
+				<li class="entry">
+					{#if b.status === 'loading'}
+						<span class="spinner"></span>
+						<span class="what muted">Uvozim račun…</span>
+					{:else if b.status === 'done' && b.expense}
+						<span class="ok" aria-hidden="true">✓</span>
+						<a class="what" href={`/expenses/${b.expense.id}`}>{b.expense.merchant || 'Račun'}</a>
+						<span class="num">{money(b.expense.total, b.expense.currency)}</span>
+					{:else if b.status === 'exists'}
+						<span class="muted" aria-hidden="true">•</span>
+						<span class="what muted">Već unet</span>
+						<a class="small" href="/expenses">Troškovi</a>
+					{:else}
+						<span class="bad" aria-hidden="true">!</span>
+						<span class="what">{b.error}</span>
+					{/if}
+				</li>
+			{/each}
+		</ul>
+	</section>
+{/if}
 
 <style>
 	.tabs {
@@ -282,12 +392,66 @@
 		color: #bbb;
 	}
 
+	/* The guide: the square the scanner reads first (qr.ts cropRect). */
 	.frame {
 		position: absolute;
 		inset: 15% 25%;
 		border: 3px solid rgba(255, 255, 255, 0.9);
 		border-radius: 12px;
 		box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.35);
+		transition: border-color 0.15s;
+	}
+
+	.hit .frame {
+		border-color: #3ddc84;
+	}
+
+	.controls {
+		justify-content: center;
+		gap: 8px;
+	}
+
+	.controls .on {
+		border-color: var(--accent);
+		color: var(--accent);
+	}
+
+	.batch {
+		margin-top: var(--space);
+	}
+
+	.batch h2 {
+		margin: 0;
+		font-size: 1.05rem;
+	}
+
+	.batch .list {
+		margin: 0;
+	}
+
+	.entry {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		min-height: 40px;
+	}
+
+	.entry .what {
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.ok {
+		color: var(--accent);
+		font-weight: 700;
+	}
+
+	.bad {
+		color: var(--danger);
+		font-weight: 700;
 	}
 
 	.drop {
