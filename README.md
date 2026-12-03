@@ -341,32 +341,19 @@ docker/              local Postgres (docker-compose), its provisioning scripts, 
 
 ## Deployment
 
-Sitniš ships as one Docker image (`docker/prod/Dockerfile`): the server
-and the built web UI, which it serves on `/`. `docker/prod/docker-compose.yml`
-runs it with Postgres; the host's NGINX terminates TLS in front of it.
+Sitniš ships as one Docker image, [`dusnm1/sitnis`](https://hub.docker.com/r/dusnm1/sitnis):
+the server, with the web UI built in. `docker/prod/docker-compose.yml`
+runs it with Postgres, and NGINX on the host handles HTTPS in front of it.
+A fresh deployment fetches the exchange rates, the price lists and the
+business register by itself; the first account comes from `sitnis invite`.
+
+[docs/deployment.md](docs/deployment.md) has the step-by-step guide:
+configuration, NGINX and HTTPS, the first account, upgrades, and backups.
 
 ```sh
-task build-image      # dusnm1/sitnis:latest for linux/amd64 and linux/arm64
+task build-image      # dusnm1/sitnis:latest, for this machine
+task release-image    # at a release tag: amd64 and arm64, pushed as :X.Y.Z and :latest
 ```
-
-On the server, with this repository checked out (compose mounts
-`docker/provision` to create the schema):
-
-```sh
-cp docker/prod/.env.example docker/prod/.env    # fill in the secrets
-docker compose -f docker/prod/docker-compose.yml up -d
-docker compose -f docker/prod/docker-compose.yml exec sitnis \
-  sitnis invite -url https://sitnis.example.com # the first account's invite
-install -m 0644 docker/prod/nginx.conf /etc/nginx/conf.d/sitnis.conf
-nginx -t && systemctl reload nginx && certbot --nginx -d sitnis.example.com
-```
-
-A fresh deployment needs nothing else: on the first start Postgres creates
-the schema, and the app fetches the NBS exchange rates (then once a day,
-at 08:05), the retail price lists and the business register (nightly) by
-itself. The app listens on `127.0.0.1:8080` (`SITNIS_PORT`); profile
-photos live in the `storage` volume and the data in `pgdata`: back up both,
-and keep `APP_TOTP_KEY` apart from them.
 
 ## License
 

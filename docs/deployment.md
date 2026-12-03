@@ -1,0 +1,163 @@
+# Deploying Sitniš
+
+Sitniš runs as two containers: the app (the Go server with the web UI built
+in) and Postgres. NGINX on the host sits in front of them and handles HTTPS.
+The camera can only scan receipts over HTTPS, so a domain with a certificate
+is required.
+
+```
+browser ──HTTPS──▶ NGINX (host) ──▶ 127.0.0.1:8080 ──▶ sitnis ──▶ db (Postgres 18)
+```
+
+## Requirements
+
+- A Linux server (amd64 or arm64) with Docker Engine and the Compose plugin
+  (`docker compose`).
+- NGINX and certbot on the host.
+- A domain name pointing at the server, here `sitnis.example.com`.
+- About 1 GB of RAM and a few GB of disk. The retail price lists and the
+  business register take a few hundred MB in the database.
+
+## 1. Get the deployment files
+
+The image is on Docker Hub as `dusnm1/sitnis`. The compose file, the
+database schema and the NGINX config come from this repository, at the
+release you deploy:
+
+```sh
+git clone --branch v0.0.1 https://github.com/dusnm/sitnis.git /opt/sitnis
+cd /opt/sitnis
+```
+
+Compose only needs `docker/prod/` and `docker/provision/` (the schema),
+so a copy of those two directories works too.
+
+## 2. Configure
+
+```sh
+cp docker/prod/.env.example docker/prod/.env
+chmod 600 docker/prod/.env
+```
+
+Fill in every secret, generating each one with
+`head -c 32 /dev/urandom | base64`:
+
+| Setting | What it is |
+|---|---|
+| `POSTGRES_PASSWORD` | The database password. The app reaches Postgres only over Compose's internal network. |
+| `POWERSYNC_DB_PASSWORD` | A password for the replication role PowerSync (mobile sync) will use. The role is created now, even before PowerSync is deployed. |
+| `APP_SIGNING_KEY` | Signs session tokens. Changing it signs everyone out. |
+| `APP_TOTP_KEY` | Encrypts two-factor secrets. **Losing it disables everyone's two-factor sign-in**: keep a copy somewhere other than the database backups. |
+| `SITNIS_VERSION` | The release to run, e.g. `0.0.1`. Leaving it unset means `latest`. |
+
+Optional settings:
+- `SITNIS_PORT`: the port on 127.0.0.1 that NGINX connects to; default 8080.
+- `APP_LOG_LEVEL`: `debug`, `info`, `warn` or `error`; default `info`.
+- `APP_PRICE_REFRESH`: `off` disables the nightly retail price-list
+  download; default `on`.
+- `APP_TRUSTED_PROXIES`: by default, trusts NGINX reaching the app through
+  Docker's network.
+
+## 3. Start
+
+```sh
+docker compose -f docker/prod/docker-compose.yml up -d
+docker compose -f docker/prod/docker-compose.yml ps    # both should become healthy
+```
+
+**On the first start:**
+- Postgres creates the schema from `docker/provision`. This happens only
+  while its data volume is empty.
+- The app fetches the NBS exchange rates right away, then once a day at
+  08:05 Belgrade time.
+- It downloads the retail price lists and the business register in the
+  background. These are used for automatic categories; the first download
+  takes a few minutes, and later ones run nightly.
+
+Follow the logs with `docker compose -f docker/prod/docker-compose.yml logs -f sitnis`.
+
+## 4. NGINX and HTTPS
+
+```sh
+sed 's/sitnis.example.com/your.domain/' docker/prod/nginx.conf > /etc/nginx/conf.d/sitnis.conf
+nginx -t && systemctl reload nginx
+certbot --nginx -d your.domain
+```
+
+`docker/prod/nginx.conf` passes the client's address to the app and allows
+16 MB requests, which profile photos need. It also has an optional rate
+limit, commented out.
+
+## 5. Create the first account
+
+Registration is invite-only. Create the first invite from inside the
+container:
+
+```sh
+docker compose -f docker/prod/docker-compose.yml exec sitnis \
+  sitnis invite -url https://your.domain
+```
+
+Open the printed link and register. After that, members invite others
+from **Podešavanja → Pozivnice**, and share expenses through
+**Domaćinstvo**.
+
+## Upgrading
+
+```sh
+cd /opt/sitnis
+git fetch --tags && git checkout vX.Y.Z      # the new release's files
+# set SITNIS_VERSION=X.Y.Z in docker/prod/.env
+docker compose -f docker/prod/docker-compose.yml pull
+docker compose -f docker/prod/docker-compose.yml up -d
+```
+
+Back up first (see below). `docker/provision` only runs on an empty
+database, so it never changes an existing one. A release that changes the
+schema says so in its release notes, with the SQL to run.
+
+## Backups
+
+Back up two things: the database and the `storage` volume, which holds the
+profile photos. Keep `docker/prod/.env`, or at least `APP_TOTP_KEY`,
+somewhere else.
+
+```sh
+cd /opt/sitnis
+# Database, in Postgres's custom format.
+docker compose -f docker/prod/docker-compose.yml exec -T db \
+  pg_dump -U sitnis -Fc sitnis > sitnis-$(date +%F).dump
+# Profile photos.
+docker run --rm -v sitnis_storage:/data:ro -v "$PWD":/backup debian:trixie-slim \
+  tar czf /backup/storage-$(date +%F).tar.gz -C /data .
+```
+
+**Restoring** onto a fresh deployment, after step 3:
+
+```sh
+docker compose -f docker/prod/docker-compose.yml stop sitnis
+docker compose -f docker/prod/docker-compose.yml exec -T db \
+  pg_restore -U sitnis -d sitnis --clean --if-exists < sitnis-YYYY-MM-DD.dump
+docker run --rm -v sitnis_storage:/data -v "$PWD":/backup debian:trixie-slim \
+  tar xzf /backup/storage-YYYY-MM-DD.tar.gz -C /data
+docker compose -f docker/prod/docker-compose.yml start sitnis
+```
+
+Use the same `APP_TOTP_KEY` as before, or two-factor sign-in stops
+working.
+
+## Troubleshooting
+
+- **Compose won't start:** it names any secret missing from
+  `docker/prod/.env`.
+- **The app's container isn't healthy:** check
+  `docker compose -f docker/prod/docker-compose.yml logs sitnis` for the
+  startup error.
+- **Sign-in works but the camera doesn't:** the site must be on HTTPS.
+- **Every request appears to come from 172.x.x.x:** NGINX isn't sending
+  `X-Real-IP`, or `APP_TRUSTED_PROXIES` doesn't include Docker's network.
+- **Amounts in other currencies aren't converted:** the exchange rates
+  haven't been fetched yet. The logs show when NBS can't be reached; failed
+  fetches are retried every 30 minutes until noon.
+- **Building the image yourself:** run `task build-image` from a checkout;
+  it builds `dusnm1/sitnis:latest` for the local machine.
