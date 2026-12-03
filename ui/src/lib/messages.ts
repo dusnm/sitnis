@@ -31,6 +31,9 @@ const byCode: Record<string, string> = {
 	duplicate_receipt: 'Ovaj račun je već unet.',
 	id_taken: 'Trošak sa ovim ID-jem već postoji. Osvežite stranicu i pokušajte ponovo.',
 	category_not_found: 'Ta kategorija ne postoji. Osvežite stranicu i pokušajte ponovo.',
+	category_exists: 'Kategorija sa tim nazivom već postoji.',
+	category_default: 'Podrazumevane kategorije mogu da se preimenuju, ali ne i da se obrišu.',
+	invalid_category_name: 'Naziv kategorije mora imati od 1 do 60 znakova.',
 	invalid_receipt_link: 'Ovo nije ispravan link fiskalnog računa.',
 	portal_unavailable: 'Portal Poreske uprave trenutno ne radi. Pokušajte ponovo kasnije.',
 	no_photo: 'Fotografija nije pronađena.'

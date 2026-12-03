@@ -48,7 +48,10 @@ export interface ItemDetails extends Item {
 export interface Category {
 	id: string;
 	name: string;
+	/** The taxonomy code of a default category; absent for the household's own. */
 	code?: number;
+	/** How many of the household's items are in it. */
+	items?: number;
 }
 
 export interface Member {

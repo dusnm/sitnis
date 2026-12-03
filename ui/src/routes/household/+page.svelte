@@ -1,13 +1,19 @@
 <script lang="ts">
 	import { del, post, put } from '#lib/api.ts';
 	import Avatar from '#lib/components/Avatar.svelte';
-	import { loadCategories } from '#lib/categories.svelte.ts';
-	import { date, dateTime, initials } from '#lib/format.ts';
+	import { categories, loadCategories } from '#lib/categories.svelte.ts';
+	import { count, date, dateTime } from '#lib/format.ts';
 	import { message } from '#lib/messages.ts';
 	import { loadHousehold, session, setHousehold } from '#lib/session.svelte.ts';
 	import type { Household, Invite } from '#lib/types.ts';
 
 	const household = $derived(session.household);
+
+	$effect(() => {
+		loadCategories().catch(() => {});
+	});
+
+	const own = $derived(categories.list.filter((c) => !c.code).length);
 
 	let name = $state('');
 	let renaming = $state(false);
@@ -154,6 +160,19 @@
 			{#if household.members.length > 1}
 				<div><button class="btn danger small" disabled={busy === 'leave'} onclick={leave}>Napusti domaćinstvo</button></div>
 			{/if}
+		</section>
+
+		<section class="card stack">
+			<div class="spread">
+				<h2>Kategorije</h2>
+				<a class="btn small" href="/household/categories">Uredi kategorije</a>
+			</div>
+			<p class="muted small">
+				{#if categories.loaded}
+					{count(categories.list.length, 'kategorija', 'kategorije', 'kategorija')}, od toga {count(own, 'vaša', 'vaše', 'vaših')}.
+				{/if}
+				Dodajte svoje kategorije ili preimenujte podrazumevane.
+			</p>
 		</section>
 
 		<section class="card stack">
