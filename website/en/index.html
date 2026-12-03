@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Sitniš: household expenses from Serbian fiscal receipts</title>
+		<meta
+			name="description"
+			content="Sitniš tracks household expenses: scan the QR code on a Serbian fiscal receipt, and the items, categories and statistics follow on their own. Open source, on your own server."
+		/>
+		<meta name="theme-color" content="#c2414a" />
+		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+		<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+		<link rel="canonical" href="https://sitnis.rs/en/" />
+		<link rel="alternate" hreflang="sr" href="https://sitnis.rs/" />
+		<link rel="alternate" hreflang="en" href="https://sitnis.rs/en/" />
+		<link rel="alternate" hreflang="x-default" href="https://sitnis.rs/" />
+		<!-- Link previews (OpenGraph, Twitter); the image comes from mockup/build-og.sh. -->
+		<meta property="og:type" content="website" />
+		<meta property="og:site_name" content="Sitniš" />
+		<meta property="og:locale" content="en_US" />
+		<meta property="og:locale:alternate" content="sr_RS" />
+		<meta property="og:url" content="https://sitnis.rs/en/" />
+		<meta property="og:title" content="Sitniš: where do all the pennies go?" />
+		<meta property="og:description" content="Household expenses from Serbian fiscal receipts: scan the QR code, and everything else follows. Open source, on your own server." />
+		<meta property="og:image" content="https://sitnis.rs/og-en.jpg" />
+		<meta property="og:image:type" content="image/jpeg" />
+		<meta property="og:image:width" content="1200" />
+		<meta property="og:image:height" content="630" />
+		<meta property="og:image:alt" content="Sitniš: household expenses from Serbian fiscal receipts, next to the app's home screen." />
+		<meta name="twitter:card" content="summary_large_image" />
+		<link rel="stylesheet" href="/style.css" />
+	</head>
+	<body>
+		<a class="skip" href="#content">Skip to content</a>
+
+		<header class="top">
+			<div class="inner">
+				<a class="brand" href="/en/"><img src="/favicon.svg" alt="" width="28" height="28" /> Sitniš</a>
+				<nav class="nav" aria-label="Sections">
+					<a href="#features">Features</a>
+					<a href="#how-it-works">How it works</a>
+					<a href="#open-source">Open source</a>
+				</nav>
+				<a class="btn small" href="/" hreflang="sr" lang="sr-Latn">Srpski</a>
+				<a class="btn primary small" href="/en/installation/">Installation</a>
+			</div>
+		</header>
+
+		<main id="content">
+			<section class="hero wrap">
+				<div class="hero-text">
+					<img class="coin" src="/logo.svg" alt="" width="96" height="96" />
+					<h1>Where do all the pennies go?</h1>
+					<p class="lead">
+						Sitniš (Serbian for the coins in your pocket) tracks household expenses from Serbian fiscal receipts. Scan the QR code, and the
+						items, categories and statistics follow on their own: no retyping, no spreadsheets.
+					</p>
+					<div class="actions">
+						<a class="btn primary" href="/en/installation/">Run your own Sitniš</a>
+						<a class="btn" href="https://github.com/dusnm/sitnis">Source code</a>
+					</div>
+					<p class="small muted">Free and open source: run it on your own server, with Docker or by hand. The app itself is in Serbian.</p>
+				</div>
+
+				<!--
+					The app's home page (demo data): in a GNOME Web window on wide screens, in a phone on narrow ones,
+					light or dark like the visitor's system (mockup/). Each visitor downloads one image.
+				-->
+				<picture class="shot">
+					<source media="(min-width: 861px) and (prefers-color-scheme: dark)" type="image/webp" srcset="/screens/desktop-dark.webp" />
+					<source media="(min-width: 861px) and (prefers-color-scheme: dark)" srcset="/screens/desktop-dark.jpg" />
+					<source media="(min-width: 861px)" type="image/webp" srcset="/screens/desktop-light.webp" />
+					<source media="(min-width: 861px)" srcset="/screens/desktop-light.jpg" />
+					<source media="(prefers-color-scheme: dark)" type="image/webp" srcset="/screens/phone-dark.webp" />
+					<source media="(prefers-color-scheme: dark)" srcset="/screens/phone-dark.jpg" />
+					<source type="image/webp" srcset="/screens/phone-light.webp" />
+					<img src="/screens/phone-light.jpg" width="320" height="600" alt="Sitniš's home screen: spent this month, the comparison with last month and the top categories." />
+				</picture>
+			</section>
+
+			<section id="features" class="wrap section">
+				<h2>What it does</h2>
+				<div class="grid">
+					<article class="card feature">
+						<div class="icon" aria-hidden="true">
+							<svg viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2 M16 4h2a2 2 0 0 1 2 2v2 M20 16v2a2 2 0 0 1-2 2h-2 M8 20H6a2 2 0 0 1-2-2v-2 M7.5 12h9" /></svg>
+						</div>
+						<h3>Fiscal receipts in seconds</h3>
+						<p>Point the camera at the receipt's QR code. The amount and date go in at once, and the items arrive from the Tax Administration's portal. Scan a whole pile of receipts one after another.</p>
+					</article>
+					<article class="card feature">
+						<div class="icon" aria-hidden="true">
+							<svg viewBox="0 0 24 24"><path d="M4 7h16v10H4Z M4 11h16 M7.5 14.5h3" /></svg>
+						</div>
+						<h3>Bills and payment slips</h3>
+						<p>The NBS IPS QR code on an electricity, utilities or phone bill fills in the expense for you: payee, purpose and amount. You just check it and save.</p>
+					</article>
+					<article class="card feature">
+						<div class="icon" aria-hidden="true">
+							<svg viewBox="0 0 24 24"><path d="M4 5h7v7H4Z M13 5h7v7h-7Z M4 14h7v5H4Z M13 14h7v5h-7Z" /></svg>
+						</div>
+						<h3>Categories on their own</h3>
+						<p>Items are sorted using the retail chains' published price lists and the shop's line of business. Rename the categories and add your own.</p>
+					</article>
+					<article class="card feature">
+						<div class="icon" aria-hidden="true">
+							<svg viewBox="0 0 24 24"><path d="M3.5 10.5 12 3.5l8.5 7 M5.5 9v11h13V9 M10 20v-5.5h4V20" /></svg>
+						</div>
+						<h3>A shared household</h3>
+						<p>Invite the people you live with by code. Everyone sees and adds to the shared expenses, and the statistics show the household or just you.</p>
+					</article>
+					<article class="card feature">
+						<div class="icon" aria-hidden="true">
+							<svg viewBox="0 0 24 24"><path d="M4 20h16 M7 16v-4 M12 16V6 M17 16v-7" /></svg>
+						</div>
+						<h3>Statistics that tell you something</h3>
+						<p>By category, shop and day, compared with the same period before. Amounts in other currencies are converted at the National Bank of Serbia's rate.</p>
+					</article>
+					<article class="card feature">
+						<div class="icon" aria-hidden="true">
+							<svg viewBox="0 0 24 24"><path d="M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z M11 18h2" /></svg>
+						</div>
+						<h3>Like an app on your phone</h3>
+						<p>Install Sitniš on your home screen on Android or iPhone. It opens instantly, full screen, and works even without internet.</p>
+					</article>
+				</div>
+			</section>
+
+			<section id="how-it-works" class="wrap section">
+				<h2>How it works</h2>
+				<ol class="steps">
+					<li class="card">
+						<span class="num" aria-hidden="true">1</span>
+						<h3>Scan the receipt</h3>
+						<p>With the camera, from a photo or by pasting the link. Only the receipt's link is sent, never a picture.</p>
+					</li>
+					<li class="card">
+						<span class="num" aria-hidden="true">2</span>
+						<h3>The items arrive by themselves</h3>
+						<p>Sitniš fetches the items from the receipt verification portal and sorts them into categories.</p>
+					</li>
+					<li class="card">
+						<span class="num" aria-hidden="true">3</span>
+						<h3>See where the money goes</h3>
+						<p>The month on one screen: how much, on what, and how it compares with last month.</p>
+					</li>
+				</ol>
+			</section>
+
+			<section id="open-source" class="wrap section">
+				<div class="card open">
+					<div>
+						<h2>Your data, your server</h2>
+						<ul class="checks">
+							<li>No ads, no tracking, no selling of data.</li>
+							<li>Open source under the MIT License: read it, change it and run it yourself.</li>
+							<li>On your own server in minutes, with Docker and one configuration file.</li>
+							<li>Two-factor sign-in, and accounts by invitation only.</li>
+						</ul>
+					</div>
+					<div class="open-actions">
+						<a class="btn primary" href="https://github.com/dusnm/sitnis">Code on GitHub</a>
+						<a class="btn" href="/en/installation/">Installation guide</a>
+					</div>
+				</div>
+			</section>
+		</main>
+
+		<footer class="foot wrap">
+			<p>
+				<img src="/favicon.svg" alt="" width="20" height="20" /> Sitniš · © 2026 Dušan Mitrović ·
+				<a href="https://github.com/dusnm/sitnis/blob/main/LICENSE">MIT License</a> ·
+				<a href="https://github.com/dusnm/sitnis">GitHub</a>
+			</p>
+			<p class="small muted">
+				Data: exchange rates from the <a href="https://www.nbs.rs">National Bank of Serbia</a>, price lists from
+				<a href="https://data.gov.rs">data.gov.rs</a> (Open Licence), lines of business from the
+				<a href="https://www.apr.gov.rs">Serbian Business Registers Agency</a>, and fiscal receipts from the
+				<a href="https://suf.purs.gov.rs">Tax Administration</a>'s portal. Sitniš is not affiliated with any of these institutions.
+			</p>
+		</footer>
+	</body>
+</html>
