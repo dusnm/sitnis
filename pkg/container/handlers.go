@@ -214,5 +214,20 @@ func (c *Container) RemoveMemberHandler() sienna.HandlerFunc {
 
 // CategoriesHandler handles GET /api/v1/categories.
 func (c *Container) CategoriesHandler() sienna.HandlerFunc {
-	return categories.List(c.ExpensesService())
+	return categories.List(c.CategoriesService())
+}
+
+// CreateCategoryHandler handles POST /api/v1/categories.
+func (c *Container) CreateCategoryHandler() sienna.HandlerFunc {
+	return categories.Create(c.CategoriesService())
+}
+
+// RenameCategoryHandler handles PUT /api/v1/categories/{id}.
+func (c *Container) RenameCategoryHandler() sienna.HandlerFunc {
+	return categories.Rename(c.CategoriesService())
+}
+
+// DeleteCategoryHandler handles DELETE /api/v1/categories/{id}.
+func (c *Container) DeleteCategoryHandler() sienna.HandlerFunc {
+	return categories.Delete(c.CategoriesService())
 }

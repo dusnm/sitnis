@@ -9,9 +9,11 @@ import (
 	"github.com/dusnm/sienna"
 
 	"sitnis/pkg/repositories"
+	categoriesrepo "sitnis/pkg/repositories/categories"
 	expensesrepo "sitnis/pkg/repositories/expenses"
 	invitesrepo "sitnis/pkg/repositories/invites"
 	"sitnis/pkg/services/auth"
+	categorysvc "sitnis/pkg/services/categories"
 	"sitnis/pkg/services/expenses"
 	"sitnis/pkg/services/households"
 	invitesvc "sitnis/pkg/services/invites"
@@ -51,6 +53,10 @@ var rules = []rule{
 	{households.ErrLastMember, http.StatusConflict, "You're the household's only member, so you can't leave it.", "last_member"},
 	{households.ErrRemoveSelf, http.StatusConflict, "To leave the household, use leave instead of removing yourself.", "remove_self"},
 	{households.ErrInvalidName, http.StatusUnprocessableEntity, "The household name must be 1 to 100 characters.", "invalid_household_name"},
+
+	{categoriesrepo.ErrNameTaken, http.StatusConflict, "A category with this name already exists.", "category_exists"},
+	{categoriesrepo.ErrDefault, http.StatusConflict, "Default categories can be renamed but not deleted.", "category_default"},
+	{categorysvc.ErrInvalidName, http.StatusUnprocessableEntity, "The category name must be 1 to 60 characters.", "invalid_category_name"},
 
 	{expenses.ErrDuplicateInvoice, http.StatusConflict, "This receipt was already imported.", "duplicate_receipt"},
 	{expensesrepo.ErrDuplicateInvoice, http.StatusConflict, "This receipt was already imported.", "duplicate_receipt"},

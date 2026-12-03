@@ -115,6 +115,8 @@ type Category struct {
 	// Code is the taxonomy category (1 to taxonomy.MaxCode) the category
 	// stands for, or 0 for the user's own.
 	Code int
+	// Items is how many items are in it, when listed.
+	Items int
 }
 
 // ExpenseFilter selects expenses by IssuedAt: From inclusive, To

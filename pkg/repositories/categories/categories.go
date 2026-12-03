@@ -4,6 +4,7 @@ package categories
 
 import (
 	"context"
+	"errors"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -11,6 +12,15 @@ import (
 	"sitnis/pkg/models"
 	"sitnis/pkg/repositories"
 	"sitnis/pkg/taxonomy"
+)
+
+var (
+	// ErrNameTaken means the household already has a category with the
+	// name, ignoring case.
+	ErrNameTaken = errors.New("a category with this name already exists")
+	// ErrDefault means the category is one of the defaults (it has a
+	// taxonomy code), which can be renamed but not deleted.
+	ErrDefault = errors.New("default categories can't be deleted")
 )
 
 // Repository reads and writes the categories table.
@@ -31,13 +41,19 @@ func (r *Repository) Exists(ctx context.Context, householdID, id pgtype.UUID) (b
 	return found, err
 }
 
-// List returns the household's categories: the coded ones in code order,
-// then the household's own by name.
+// List returns the household's categories with how many items each
+// has: the coded ones in code order, then the household's own by name.
 func (r *Repository) List(ctx context.Context, householdID pgtype.UUID) ([]models.Category, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT id, household_id, name, COALESCE(code, 0) FROM categories
-		WHERE household_id = $1
-		ORDER BY code NULLS LAST, name`, householdID)
+		SELECT c.id, c.household_id, c.name, COALESCE(c.code, 0), COALESCE(n.items, 0)
+		FROM categories c
+		LEFT JOIN (
+			SELECT category_id, count(*) AS items FROM expense_items
+			WHERE household_id = $1 AND category_id IS NOT NULL
+			GROUP BY category_id
+		) n ON n.category_id = c.id
+		WHERE c.household_id = $1
+		ORDER BY c.code NULLS LAST, c.name`, householdID)
 	if err != nil {
 		return nil, err
 	}
@@ -45,11 +61,88 @@ func (r *Repository) List(ctx context.Context, householdID pgtype.UUID) ([]model
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (models.Category, error) {
 		var c models.Category
 		var code int16
-		err := row.Scan(&c.ID, &c.HouseholdID, &c.Name, &code)
-		c.Code = int(code)
+		var items int64
+		err := row.Scan(&c.ID, &c.HouseholdID, &c.Name, &code, &items)
+		c.Code, c.Items = int(code), int(items)
 
 		return c, err
 	})
+}
+
+// nameTaken reports whether another of the household's categories (not
+// except) has name, ignoring case.
+func (r *Repository) nameTaken(ctx context.Context, householdID, except pgtype.UUID, name string) (bool, error) {
+	var taken bool
+	err := r.db.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM categories
+			WHERE household_id = $1 AND lower(name) = lower($2) AND ($3::uuid IS NULL OR id <> $3))`,
+		householdID, name, except).Scan(&taken)
+
+	return taken, err
+}
+
+const uniqueName = "categories_household_id_name_key"
+
+// Create adds one of the household's own categories (no code).
+func (r *Repository) Create(ctx context.Context, householdID pgtype.UUID, name string) (models.Category, error) {
+	if taken, err := r.nameTaken(ctx, householdID, pgtype.UUID{}, name); err != nil || taken {
+		return models.Category{}, takenOr(err)
+	}
+
+	c := models.Category{ID: models.NewID(), HouseholdID: householdID, Name: name}
+	_, err := r.db.Exec(ctx, `INSERT INTO categories (id, household_id, name) VALUES ($1, $2, $3)`, c.ID, householdID, name)
+	if repositories.IsUniqueViolation(err, uniqueName) {
+		return models.Category{}, ErrNameTaken
+	}
+
+	return c, err
+}
+
+// Rename renames one of the household's categories, defaults included
+// (their code stays).
+func (r *Repository) Rename(ctx context.Context, householdID, id pgtype.UUID, name string) error {
+	if taken, err := r.nameTaken(ctx, householdID, id, name); err != nil || taken {
+		return takenOr(err)
+	}
+
+	tag, err := r.db.Exec(ctx, `UPDATE categories SET name = $3 WHERE id = $1 AND household_id = $2`, id, householdID, name)
+	switch {
+	case repositories.IsUniqueViolation(err, uniqueName):
+		return ErrNameTaken
+	case err != nil:
+		return err
+	case tag.RowsAffected() == 0:
+		return repositories.ErrNotFound
+	}
+
+	return nil
+}
+
+// Delete removes one of the household's own categories; its items are
+// left without a category. Defaults are ErrDefault.
+func (r *Repository) Delete(ctx context.Context, householdID, id pgtype.UUID) error {
+	tag, err := r.db.Exec(ctx, `DELETE FROM categories WHERE id = $1 AND household_id = $2 AND code IS NULL`, id, householdID)
+	if err != nil || tag.RowsAffected() > 0 {
+		return err
+	}
+
+	found, err := r.Exists(ctx, householdID, id)
+	switch {
+	case err != nil:
+		return err
+	case found:
+		return ErrDefault
+	}
+
+	return repositories.ErrNotFound
+}
+
+func takenOr(err error) error {
+	if err != nil {
+		return err
+	}
+
+	return ErrNameTaken
 }
 
 // Default is one of the categories a new household starts with.

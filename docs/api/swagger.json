@@ -734,7 +734,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Your household's categories, shared by its members: the coded ones (code 1-38) in code order, then the household's own by name.",
+                "description": "Your household's categories, shared by its members, with how many items each has: the coded ones (code 1-38) in code order, then the household's own by name.",
                 "produces": [
                     "application/json"
                 ],
@@ -766,6 +766,183 @@
                     },
                     "401": {
                         "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Adds a category of your household's own; any member may. Names are unique in the household, ignoring case.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "categories"
+                ],
+                "summary": "Add a category",
+                "parameters": [
+                    {
+                        "description": "Category",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/CategoryNameRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/Category"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "409": {
+                        "description": "Name taken (code category_exists)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid name (code validation_error)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/categories/{id}": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Renames one of your household's categories, defaults included: a renamed default keeps its code, so automatic categorization still files items into it.",
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "categories"
+                ],
+                "summary": "Rename a category",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Category ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "New name",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/CategoryNameRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "404": {
+                        "description": "No such category",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "409": {
+                        "description": "Name taken (code category_exists)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid name (code validation_error)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Deletes one of your household's own categories; its items are left without a category. Defaults (with a code) can't be deleted.",
+                "tags": [
+                    "categories"
+                ],
+                "summary": "Delete a category",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Category ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "404": {
+                        "description": "No such category",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "409": {
+                        "description": "A default category (code category_default)",
                         "schema": {
                             "$ref": "#/definitions/Problem"
                         }
@@ -2545,16 +2722,33 @@
             "type": "object",
             "properties": {
                 "code": {
-                    "description": "Code is the taxonomy category it stands for (1-25 the government's,\n26-38 sitnis's own); absent for the household's own categories.\nItems categorized automatically land in the category with their code.",
+                    "description": "Code is the taxonomy category it stands for (1-25 the government's,\n26-38 sitnis's own); absent for the household's own categories.\nItems categorized automatically land in the category with their code.\nCategories with a code can be renamed but not deleted.",
                     "type": "integer",
                     "example": 1
                 },
                 "id": {
                     "type": "string"
                 },
+                "items": {
+                    "description": "Items is how many of the household's items are in it.",
+                    "type": "integer",
+                    "example": 12
+                },
                 "name": {
                     "type": "string",
                     "example": "Mleko, mlečni i mešoviti proizvodi, jaja"
+                }
+            }
+        },
+        "CategoryNameRequest": {
+            "type": "object",
+            "required": [
+                "name"
+            ],
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "example": "Kućni ljubimci"
                 }
             }
         },

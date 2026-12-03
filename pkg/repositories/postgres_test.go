@@ -843,6 +843,96 @@ func TestListCategories(t *testing.T) {
 	})
 }
 
+func TestManageCategories(t *testing.T) {
+	withTx(t, func(ctx context.Context, tx pgx.Tx) {
+		repo := categories.New(tx)
+		u, other := newUser(t, ctx, tx, "manage"), newUser(t, ctx, tx, "manage-other")
+		for _, id := range []pgtype.UUID{u.ID, other.ID} {
+			if err := repo.InsertDefaults(ctx, id); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		pets, err := repo.Create(ctx, u.ID, "Ljubimci")
+		if err != nil || pets.Code != 0 || pets.HouseholdID != u.ID {
+			t.Fatalf("Create = %+v, %v", pets, err)
+		}
+
+		// Names are unique ignoring case, against the defaults too.
+		for _, name := range []string{"ljubimci", "OSTALO"} {
+			if _, err := repo.Create(ctx, u.ID, name); !errors.Is(err, categories.ErrNameTaken) {
+				t.Fatalf("Create(%q) = %v, want ErrNameTaken", name, err)
+			}
+		}
+
+		// Another household may use the same name.
+		if _, err := repo.Create(ctx, other.ID, "Ljubimci"); err != nil {
+			t.Fatal(err)
+		}
+
+		// Renaming to its own name in another case is fine; to another's is not.
+		if err := repo.Rename(ctx, u.ID, pets.ID, "LJUBIMCI"); err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.Rename(ctx, u.ID, pets.ID, "ostalo"); !errors.Is(err, categories.ErrNameTaken) {
+			t.Fatalf("Rename to a taken name = %v", err)
+		}
+		if err := repo.Rename(ctx, other.ID, pets.ID, "Tuđe"); !errors.Is(err, repositories.ErrNotFound) {
+			t.Fatalf("Rename another household's = %v", err)
+		}
+
+		// A default can be renamed and keeps its code, but not deleted.
+		byCode, _ := repo.ByCode(ctx, u.ID)
+		dairy := byCode[1]
+		if err := repo.Rename(ctx, u.ID, dairy, "Mlečno"); err != nil {
+			t.Fatal(err)
+		}
+		if after, _ := repo.ByCode(ctx, u.ID); after[1] != dairy {
+			t.Fatal("renaming lost the code")
+		}
+		if err := repo.Delete(ctx, u.ID, dairy); !errors.Is(err, categories.ErrDefault) {
+			t.Fatalf("Delete default = %v", err)
+		}
+
+		// Items are counted, and left uncategorized when theirs is deleted.
+		e := models.Expense{ID: models.NewID(), IssuedAt: time.Now(), Total: 300, Currency: "RSD", Merchant: "x", Items: []models.Item{
+			{ID: models.NewID(), Name: "Granule", Quantity: 1000, Total: 100, CategoryID: pets.ID, CategorySource: models.CategoryByUser},
+			{ID: models.NewID(), Name: "Pesak", Quantity: 1000, Total: 100, CategoryID: pets.ID, CategorySource: models.CategoryByUser},
+			{ID: models.NewID(), Name: "Mleko", Quantity: 1000, Total: 100, CategoryID: dairy, CategorySource: models.CategoryByUser},
+		}}
+		if err := expenses.New(tx).Insert(ctx, sc(u), e); err != nil {
+			t.Fatal(err)
+		}
+
+		list, err := repo.List(ctx, u.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		counts := map[string]int{}
+		for _, c := range list {
+			counts[c.Name] = c.Items
+		}
+		if counts["LJUBIMCI"] != 2 || counts["Mlečno"] != 1 || counts["Ostalo"] != 0 {
+			t.Fatalf("counts = %v", counts)
+		}
+
+		if err := repo.Delete(ctx, other.ID, pets.ID); !errors.Is(err, repositories.ErrNotFound) {
+			t.Fatalf("Delete another household's = %v", err)
+		}
+		if err := repo.Delete(ctx, u.ID, pets.ID); err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.Delete(ctx, u.ID, pets.ID); !errors.Is(err, repositories.ErrNotFound) {
+			t.Fatalf("Delete twice = %v", err)
+		}
+
+		var left int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM expense_items WHERE expense_id = $1 AND category_id IS NULL`, e.ID).Scan(&left); err != nil || left != 2 {
+			t.Fatalf("uncategorized items = %d, %v", left, err)
+		}
+	})
+}
+
 func TestCategoryCodes(t *testing.T) {
 	withTx(t, func(ctx context.Context, tx pgx.Tx) {
 		repo := categories.New(tx)

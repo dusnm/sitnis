@@ -10,6 +10,7 @@ import (
 	"sitnis/pkg/rates/nbs"
 	"sitnis/pkg/repositories/pricedownloads"
 	"sitnis/pkg/services/auth"
+	categorysvc "sitnis/pkg/services/categories"
 	"sitnis/pkg/services/categorize"
 	"sitnis/pkg/services/expenses"
 	"sitnis/pkg/services/households"
@@ -38,6 +39,7 @@ type serviceGetters struct {
 	classifier       lazy[*categorize.Classifier]
 	shopResolver     lazy[*shops.Resolver]
 	households       lazy[*households.Service]
+	categories       lazy[*categorysvc.Service]
 	invites          lazy[*invitesvc.Service]
 	files            lazy[storage.Storage]
 	rates            lazy[*ratesvc.Service]
@@ -268,6 +270,13 @@ func (f failingLocker) TryLock(context.Context) (func(), bool, error) {
 func (c *Container) ShopResolver() *shops.Resolver {
 	return c.services.shopResolver.get(func() *shops.Resolver {
 		return shops.NewResolver(c.CompaniesRepository())
+	})
+}
+
+// CategoriesService manages the caller's household's categories.
+func (c *Container) CategoriesService() *categorysvc.Service {
+	return c.services.categories.get(func() *categorysvc.Service {
+		return categorysvc.New(c.CategoriesRepository())
 	})
 }
 

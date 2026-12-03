@@ -49,12 +49,10 @@ type Store interface {
 	GetItem(ctx context.Context, householdID, id pgtype.UUID) (models.ListedItem, error)
 }
 
-// Categories lists the household's categories and checks that a
-// category is the household's; *repositories/categories.Repository
-// implements it.
+// Categories checks that a category is the household's;
+// *repositories/categories.Repository implements it.
 type Categories interface {
 	Exists(ctx context.Context, householdID, id pgtype.UUID) (bool, error)
-	List(ctx context.Context, householdID pgtype.UUID) ([]models.Category, error)
 }
 
 // Service records and categorizes expenses. Every method acts for a
@@ -154,11 +152,6 @@ func (s *Service) GetItem(ctx context.Context, sc models.Scope, id pgtype.UUID) 
 	it, err := s.store.GetItem(ctx, sc.HouseholdID, id)
 
 	return it, translate(err)
-}
-
-// Categories returns the household's categories, coded ones first.
-func (s *Service) Categories(ctx context.Context, sc models.Scope) ([]models.Category, error) {
-	return s.categories.List(ctx, sc.HouseholdID)
 }
 
 // manual prepares an expense entered by hand for storing: the member's,

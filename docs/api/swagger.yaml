@@ -9,13 +9,26 @@ definitions:
           Code is the taxonomy category it stands for (1-25 the government's,
           26-38 sitnis's own); absent for the household's own categories.
           Items categorized automatically land in the category with their code.
+          Categories with a code can be renamed but not deleted.
         example: 1
         type: integer
       id:
         type: string
+      items:
+        description: Items is how many of the household's items are in it.
+        example: 12
+        type: integer
       name:
         example: Mleko, mlečni i mešoviti proizvodi, jaja
         type: string
+    type: object
+  CategoryNameRequest:
+    properties:
+      name:
+        example: Kućni ljubimci
+        type: string
+    required:
+    - name
     type: object
   CreateExpenseItem:
     properties:
@@ -1406,8 +1419,9 @@ paths:
       - totp
   /api/v1/categories:
     get:
-      description: 'Your household''s categories, shared by its members: the coded
-        ones (code 1-38) in code order, then the household''s own by name.'
+      description: 'Your household''s categories, shared by its members, with how
+        many items each has: the coded ones (code 1-38) in code order, then the household''s
+        own by name.'
       produces:
       - application/json
       responses:
@@ -1429,6 +1443,121 @@ paths:
       security:
       - BearerAuth: []
       summary: List categories
+      tags:
+      - categories
+    post:
+      consumes:
+      - application/json
+      description: Adds a category of your household's own; any member may. Names
+        are unique in the household, ignoring case.
+      parameters:
+      - description: Category
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/CategoryNameRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/Category'
+              type: object
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "409":
+          description: Name taken (code category_exists)
+          schema:
+            $ref: '#/definitions/Problem'
+        "422":
+          description: Invalid name (code validation_error)
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: Add a category
+      tags:
+      - categories
+  /api/v1/categories/{id}:
+    delete:
+      description: Deletes one of your household's own categories; its items are left
+        without a category. Defaults (with a code) can't be deleted.
+      parameters:
+      - description: Category ID
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "404":
+          description: No such category
+          schema:
+            $ref: '#/definitions/Problem'
+        "409":
+          description: A default category (code category_default)
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: Delete a category
+      tags:
+      - categories
+    put:
+      consumes:
+      - application/json
+      description: 'Renames one of your household''s categories, defaults included:
+        a renamed default keeps its code, so automatic categorization still files
+        items into it.'
+      parameters:
+      - description: Category ID
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: New name
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/CategoryNameRequest'
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "404":
+          description: No such category
+          schema:
+            $ref: '#/definitions/Problem'
+        "409":
+          description: Name taken (code category_exists)
+          schema:
+            $ref: '#/definitions/Problem'
+        "422":
+          description: Invalid name (code validation_error)
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: Rename a category
       tags:
       - categories
   /api/v1/exchange-rates:
