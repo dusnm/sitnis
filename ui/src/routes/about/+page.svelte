@@ -11,7 +11,8 @@
 		{ name: 'uasurfer', url: 'https://github.com/LumenResearch/uasurfer', license: 'Apache-2.0', what: 'prepoznavanje uređaja u sesijama' },
 		{ name: 'http-swagger', url: 'https://github.com/swaggo/http-swagger', license: 'MIT', what: 'dokumentacija API-ja' },
 		{ name: 'Svelte i SvelteKit', url: 'https://svelte.dev', license: 'MIT', what: 'korisnički interfejs' },
-		{ name: 'jsQR', url: 'https://github.com/cozmo/jsQR', license: 'Apache-2.0', what: 'čitanje QR kodova sa računa' },
+		{ name: 'zxing-wasm', url: 'https://github.com/Sec-ant/zxing-wasm', license: 'MIT', what: 'čitanje QR kodova sa računa' },
+		{ name: 'ZXing-C++', url: 'https://github.com/zxing-cpp/zxing-cpp', license: 'Apache-2.0', what: 'prepoznavanje QR kodova (u okviru zxing-wasm)' },
 		{ name: 'node-qrcode', url: 'https://github.com/soldair/node-qrcode', license: 'MIT', what: 'QR kod za dvostepenu prijavu' },
 		{ name: 'vokativ-js', url: 'https://github.com/vuk/vokativ-js', license: 'MIT', what: 'vokativ imena u pozdravu (prilagođen kod i rečnik)' }
 	];

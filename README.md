@@ -161,9 +161,13 @@ Settings → General → About → Certificate Trust Settings. Rerun `task dev:c
 when the machine's LAN address changes. The CA's key stays in
 `mkcert -CAROOT`; never share it. Scanning a receipt's QR code with the camera
 needs a secure context: `localhost` in development, HTTPS in production.
-The code is decoded in the browser (`BarcodeDetector` where available, else
-jsQR); only the link is sent to `POST /api/v1/receipts`. A photo of the
-receipt or the pasted link work too.
+The code is decoded in the browser, by ZXing (zxing-wasm, WebAssembly) in a
+worker, or `BarcodeDetector` where the browser has one. Only the link is sent
+to `POST /api/v1/receipts`. The camera keeps scanning, so a pile of receipts
+goes in one after another; a photo of the receipt or the pasted link work
+too. The worker's script is served with its own CSP, which adds
+`'wasm-unsafe-eval'` (WebAssembly only, never JavaScript `eval`) so it can
+compile the decoder; the page's policy stays without it.
 
 In production it serves the built files from `APP_UI_DIR` (the Docker image
 sets `/usr/share/sitnis/ui`; see Deployment), with the same
@@ -364,7 +368,8 @@ It is built on open-source components under their own licenses, among them
 [sienna](https://github.com/dusnm/sienna) (LGPL-3.0), pgx, golang-jwt,
 http-swagger, gen2brain/h265, Svelte/SvelteKit and vokativ-js (MIT, its
 rules and dictionary adapted in `ui/src/lib/vocative.ts`), excelize and the
-Go `x/` packages (BSD-3-Clause), and uasurfer and jsQR (Apache-2.0). The
+Go `x/` packages (BSD-3-Clause), zxing-wasm (MIT), and uasurfer and ZXing-C++
+(Apache-2.0). The
 web UI's About page (`/about`) lists them.
 
 Data it uses comes with attribution: exchange rates from the National Bank
