@@ -95,8 +95,8 @@
 		},
 		{
 			href: '/expenses',
-			// Stavke (/items) is the tab's other view.
-			also: '/items',
+			// Stavke (/items) and Kategorije (/categories) are its other views.
+			also: ['/items', '/categories'],
 			label: 'Troškovi',
 			// A receipt with a torn edge.
 			icon: 'M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21Z M9.5 8h5 M9.5 12h5 M9.5 16h3'
@@ -112,17 +112,11 @@
 			label: 'Statistika',
 			// Bars on a baseline.
 			icon: 'M4 20h16 M7 16v-4 M12 16V6 M17 16v-7'
-		},
-		{
-			href: '/household',
-			label: 'Domaćinstvo',
-			// A house with a door.
-			icon: 'M3.5 10.5 12 3.5l8.5 7 M5.5 9v11h13V9 M10 20v-5.5h4V20'
 		}
 	];
 
 	const under = (href: string) => page.url.pathname === href || page.url.pathname.startsWith(href + '/');
-	const active = (t: { href: string; also?: string }) => under(t.href) || (!!t.also && under(t.also));
+	const active = (t: { href: string; also?: string[] }) => under(t.href) || !!t.also?.some(under);
 	let menuOpen = $state(false);
 	let userMenu = $state<HTMLElement>();
 
@@ -172,7 +166,7 @@
 				</button>
 				{#if menuOpen}
 					<div class="menu card" role="menu">
-						<div class="small muted">{session.household?.name}</div>
+						<a class="btn ghost small" role="menuitem" href="/household" onclick={() => (menuOpen = false)}>Domaćinstvo</a>
 						<a class="btn ghost small" role="menuitem" href="/reports" onclick={() => (menuOpen = false)}>Izveštaji</a>
 						<a class="btn ghost small" role="menuitem" href="/settings" onclick={() => (menuOpen = false)}>Podešavanja</a>
 						<button class="btn ghost small" role="menuitem" onclick={() => { menuOpen = false; signOut(); }}>Odjavi se</button>
@@ -452,9 +446,9 @@
 
 		.tabs {
 			display: grid;
-			/* Five equal columns; labels shrink on narrow phones so the longest
-			   (Domaćinstvo) still fits in one. */
-			grid-template-columns: repeat(5, minmax(0, 1fr));
+			/* Four equal columns; labels shrink on narrow phones so the longest
+			   (Statistika) still fits in one. */
+			grid-template-columns: repeat(4, minmax(0, 1fr));
 			position: fixed;
 			bottom: 0;
 			left: 0;

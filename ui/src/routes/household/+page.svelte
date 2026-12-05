@@ -165,13 +165,13 @@
 		<section class="card stack">
 			<div class="spread">
 				<h2>Kategorije</h2>
-				<a class="btn small" href="/household/categories">Uredi kategorije</a>
+				<a class="btn small" href="/categories">Uredi kategorije</a>
 			</div>
 			<p class="muted small">
 				{#if categories.loaded}
 					{count(categories.list.length, 'kategorija', 'kategorije', 'kategorija')}, od toga {count(own, 'vaša', 'vaše', 'vaših')}.
 				{/if}
-				Dodajte svoje kategorije ili preimenujte podrazumevane.
+				Zajedničke su za celo domaćinstvo; nalaze se pod Troškovi → Kategorije.
 			</p>
 		</section>
 

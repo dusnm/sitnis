@@ -1,17 +1,26 @@
 <script lang="ts">
 	// The head of the Troškovi tab, in one row: the switch between the
-	// receipts (Računi, /expenses) and their items (Stavke, /items), the
-	// view's filter, and adding by hand. Scanning has its own tab.
+	// receipts (Računi, /expenses), their items (Stavke, /items) and the
+	// household's categories (Kategorije, /categories), the view's filter,
+	// and adding by hand. Scanning has its own tab.
 	import type { Snippet } from 'svelte';
 
-	let { view, extra }: { view: 'expenses' | 'items'; extra?: Snippet } = $props();
+	type View = 'expenses' | 'items' | 'categories';
+	let { view, extra }: { view: View; extra?: Snippet } = $props();
+
+	const views: { id: View; href: string; label: string }[] = [
+		{ id: 'expenses', href: '/expenses', label: 'Računi' },
+		{ id: 'items', href: '/items', label: 'Stavke' },
+		{ id: 'categories', href: '/categories', label: 'Kategorije' }
+	];
 </script>
 
 <div class="head">
-	<h1 class="sr-only">Troškovi · {view === 'expenses' ? 'Računi' : 'Stavke'}</h1>
+	<h1 class="sr-only">Troškovi · {views.find((v) => v.id === view)?.label}</h1>
 	<nav class="switch big" aria-label="Prikaz troškova">
-		<a href="/expenses" class:on={view === 'expenses'} aria-current={view === 'expenses' ? 'page' : undefined}>Računi</a>
-		<a href="/items" class:on={view === 'items'} aria-current={view === 'items' ? 'page' : undefined}>Stavke</a>
+		{#each views as v (v.id)}
+			<a href={v.href} class:on={view === v.id} aria-current={view === v.id ? 'page' : undefined}>{v.label}</a>
+		{/each}
 	</nav>
 	<div class="end">
 		{@render extra?.()}

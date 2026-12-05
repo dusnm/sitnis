@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { del, post, put } from '#lib/api.ts';
+	import ExpensesHeader from '#lib/components/ExpensesHeader.svelte';
 	import { categories, loadCategories } from '#lib/categories.svelte.ts';
 	import { count } from '#lib/format.ts';
 	import { message } from '#lib/messages.ts';
@@ -85,13 +86,13 @@
 	};
 </script>
 
-<svelte:head><title>Kategorije · Domaćinstvo · Sitniš</title></svelte:head>
+<svelte:head><title>Kategorije · Troškovi · Sitniš</title></svelte:head>
 
-<p><a href="/household">← Domaćinstvo</a></p>
-<h1>Kategorije</h1>
+<ExpensesHeader view="categories" />
+
 <p class="muted">
-	Kategorije dele svi članovi domaćinstva. Podrazumevane kategorije možete preimenovati, a stavke se u njih i dalje
-	razvrstavaju automatski; obrisati se mogu samo vaše.
+	Kategorije dele svi članovi vašeg <a href="/household">domaćinstva</a>. Dodirnite kategoriju da vidite njene stavke.
+	Podrazumevane možete preimenovati, a stavke se u njih i dalje razvrstavaju automatski; obrisati se mogu samo vaše.
 </p>
 
 {#if error}<div class="alert" role="alert">{error}</div>{/if}
@@ -122,10 +123,10 @@
 						<button type="button" class="btn small ghost" onclick={() => (editing = null)}>Otkaži</button>
 					</form>
 				{:else}
-					<span class="what">
+					<a class="what" href={`/items?category=${c.id}`} title={`Stavke u kategoriji „${c.name}“`}>
 						<strong>{c.name}</strong>
 						{#if items(c)}<span class="small muted">{items(c)}</span>{/if}
-					</span>
+					</a>
 					<span class="actions">
 						<button class="btn small ghost" onclick={() => startEdit(c)}>Preimenuj</button>
 						{#if !c.code}
@@ -180,6 +181,17 @@
 		flex-wrap: wrap;
 		align-items: baseline;
 		gap: 2px 10px;
+		align-self: stretch;
+		align-content: center;
+		color: var(--text);
+	}
+
+	.what:hover strong {
+		color: var(--accent);
+	}
+
+	.what:hover {
+		text-decoration: none;
 	}
 
 	.actions {
