@@ -19,6 +19,9 @@ type User struct {
 	PhotoKey string
 	// Currency is what amounts are shown in; others are converted.
 	Currency string
+	// SecondaryCurrency is the one the app can switch every amount to;
+	// empty for none. Never the same as Currency.
+	SecondaryCurrency string
 	// ReportScope is whose expenses the user's monthly report covers.
 	ReportScope ReportScope
 }

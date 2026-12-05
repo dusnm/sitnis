@@ -71,6 +71,8 @@ export interface Profile {
 	currency: string;
 	/** Whose expenses the monthly report covers. */
 	report_scope: ReportScope;
+	/** The currency the header's switch flips amounts to; absent for none. */
+	secondary_currency?: string;
 	photo_version?: string;
 	totp_enabled: boolean;
 	invites: { limit: number; left: number };

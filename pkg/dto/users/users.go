@@ -21,6 +21,10 @@ type UpdateRequest struct {
 	// Currency is what amounts are shown in (RSD, EUR, USD, CHF or GBP); omitted,
 	// it stays as it is.
 	Currency string `json:"currency,omitempty" enums:"RSD,EUR,USD,CHF,GBP" example:"RSD"`
+	// SecondaryCurrency is a second currency the app can switch every
+	// amount to (one of the same five, not Currency); "" clears it, and
+	// omitted, it stays as it is.
+	SecondaryCurrency *string `json:"secondary_currency,omitempty" enums:"RSD,EUR,USD,CHF,GBP" example:"EUR"`
 	// ReportScope is whose expenses the monthly report covers: the
 	// household's or only your own; omitted, it stays as it is.
 	ReportScope string `json:"report_scope,omitempty" enums:"household,own" example:"household"`
@@ -30,6 +34,10 @@ type UpdateRequest struct {
 func (r UpdateRequest) Validate() error {
 	var v sienna.ValidationError
 	CheckDisplayName(&v, "/display_name", r.DisplayName)
+
+	if c := r.SecondaryCurrency; c != nil && *c != "" && !models.ValidReportCurrency(*c) {
+		v.Add("/secondary_currency", "must be empty or one of: "+strings.Join(models.ReportCurrencies, ", "))
+	}
 
 	if r.ReportScope != "" && !models.ValidReportScope(r.ReportScope) {
 		v.Add("/report_scope", "must be one of: household, own")
@@ -115,6 +123,9 @@ type OwnProfile struct {
 	// Currency is what amounts are shown in; others are converted at the
 	// NBS middle rate.
 	Currency string `json:"currency" example:"RSD"`
+	// SecondaryCurrency is the currency the app can switch amounts to;
+	// absent for none.
+	SecondaryCurrency string `json:"secondary_currency,omitempty" example:"EUR"`
 	// ReportScope is whose expenses the monthly report covers.
 	ReportScope string `json:"report_scope" enums:"household,own" example:"household"`
 	// PhotoVersion changes with each new photo; empty without one. The
@@ -133,13 +144,14 @@ type Quota struct {
 // FromOwn converts the user's own profile.
 func FromOwn(u models.User, totp bool, invitesLeft int) OwnProfile {
 	return OwnProfile{
-		ID:           dto.FormatID(u.ID),
-		Email:        u.Email,
-		DisplayName:  u.DisplayName,
-		Currency:     u.Currency,
-		ReportScope:  string(u.ReportScope),
-		PhotoVersion: models.PhotoVersion(u.PhotoKey),
-		TOTPEnabled:  totp,
-		Invites:      Quota{Limit: models.InvitesPerUser, Left: invitesLeft},
+		ID:                dto.FormatID(u.ID),
+		Email:             u.Email,
+		DisplayName:       u.DisplayName,
+		Currency:          u.Currency,
+		SecondaryCurrency: u.SecondaryCurrency,
+		ReportScope:       string(u.ReportScope),
+		PhotoVersion:      models.PhotoVersion(u.PhotoKey),
+		TOTPEnabled:       totp,
+		Invites:           Quota{Limit: models.InvitesPerUser, Left: invitesLeft},
 	}
 }

@@ -174,7 +174,9 @@ docker compose -f docker/prod/docker-compose.yml exec -T db \
 ```
 
 Upgrading from 0.0.4 needs `docs/upgrade/0.0.5.sql` (monthly reports,
-notifications and push).
+notifications and push). Upgrading to 0.0.8 or later from an older
+version needs `docs/upgrade/0.0.8.sql` (the secondary currency). Run the
+files in order, skipping those for versions you already have.
 
 ## Backups
 

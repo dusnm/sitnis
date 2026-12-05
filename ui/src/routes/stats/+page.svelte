@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { reportCurrency } from '#lib/view.svelte.ts';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { get } from '#lib/api.ts';
@@ -37,7 +38,7 @@
 		let cancelled = false;
 		loading = true;
 		error = '';
-		get<Stats>('/stats', { query: q })
+		get<Stats>('/stats', { query: { ...q, currency: reportCurrency() } })
 			.then(({ data }) => !cancelled && (stats = data))
 			.catch((err) => !cancelled && (error = message(err)))
 			.finally(() => !cancelled && (loading = false));

@@ -24,6 +24,11 @@ CREATE TABLE users (
     -- converted at the NBS middle rate. RSD, EUR, USD, CHF or GBP
     -- (models.ReportCurrencies).
     currency      char(3) NOT NULL DEFAULT 'RSD' CHECK (currency ~ '^[A-Z]{3}$'),
+    -- A second currency the app can switch every amount to (the header's
+    -- switch), e.g. EUR for a user who shows dinars; NULL for none. Never
+    -- the same as currency: setting currency to it clears it.
+    secondary_currency char(3)
+                  CHECK (secondary_currency ~ '^[A-Z]{3}$' AND secondary_currency <> currency),
     -- Whose expenses the monthly report covers: the whole household's,
     -- or only the user's own.
     report_scope  text NOT NULL DEFAULT 'household' CHECK (report_scope IN ('household', 'own'))

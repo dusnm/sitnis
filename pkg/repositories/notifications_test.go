@@ -206,3 +206,48 @@ func TestPushSubscriptions(t *testing.T) {
 		}
 	})
 }
+
+func TestSecondaryCurrency(t *testing.T) {
+	withTx(t, func(ctx context.Context, tx pgx.Tx) {
+		repo := users.New(tx)
+		u := newUser(t, ctx, tx, "secondary")
+
+		if err := repo.SetSecondaryCurrency(ctx, u.ID, "EUR"); err != nil {
+			t.Fatal(err)
+		}
+
+		if got, _ := repo.GetByID(ctx, u.ID); got.Currency != "RSD" || got.SecondaryCurrency != "EUR" {
+			t.Fatalf("after setting: %q, %q", got.Currency, got.SecondaryCurrency)
+		}
+
+		// The display currency becomes the secondary one: that is cleared.
+		if err := repo.SetCurrency(ctx, u.ID, "EUR"); err != nil {
+			t.Fatal(err)
+		}
+
+		if got, _ := repo.GetByID(ctx, u.ID); got.Currency != "EUR" || got.SecondaryCurrency != "" {
+			t.Fatalf("after switching the display currency: %q, %q", got.Currency, got.SecondaryCurrency)
+		}
+
+		if err := repo.SetSecondaryCurrency(ctx, u.ID, "RSD"); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := repo.SetSecondaryCurrency(ctx, u.ID, ""); err != nil {
+			t.Fatal(err)
+		}
+
+		if got, _ := repo.GetByID(ctx, u.ID); got.SecondaryCurrency != "" {
+			t.Fatalf("not cleared: %q", got.SecondaryCurrency)
+		}
+	})
+
+	withTx(t, func(ctx context.Context, tx pgx.Tx) {
+		u := newUser(t, ctx, tx, "secondary-same")
+
+		// The database refuses it even without the service's check.
+		if err := users.New(tx).SetSecondaryCurrency(ctx, u.ID, "RSD"); err == nil {
+			t.Fatal("secondary currency equal to the display currency was stored")
+		}
+	})
+}

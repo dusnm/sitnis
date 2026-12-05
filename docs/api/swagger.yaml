@@ -499,6 +499,12 @@ definitions:
         - own
         example: household
         type: string
+      secondary_currency:
+        description: |-
+          SecondaryCurrency is the currency the app can switch amounts to;
+          absent for none.
+        example: EUR
+        type: string
       totp_enabled:
         type: boolean
     type: object
@@ -1047,6 +1053,19 @@ definitions:
         - household
         - own
         example: household
+        type: string
+      secondary_currency:
+        description: |-
+          SecondaryCurrency is a second currency the app can switch every
+          amount to (one of the same five, not Currency); "" clears it, and
+          omitted, it stays as it is.
+        enum:
+        - RSD
+        - EUR
+        - USD
+        - CHF
+        - GBP
+        example: EUR
         type: string
     type: object
 info:
@@ -2643,8 +2662,10 @@ paths:
       consumes:
       - application/json
       description: Replaces your display name and, when sent, the currency amounts
-        are shown in (RSD, EUR, USD, CHF or GBP) and whose expenses your monthly report
-        covers. A personal household still named after you follows.
+        are shown in (RSD, EUR, USD, CHF or GBP), the secondary currency the app can
+        switch them to ("" clears it; not the display currency, code same_currency)
+        and whose expenses your monthly report covers. A personal household still
+        named after you follows.
       parameters:
       - description: Profile
         in: body

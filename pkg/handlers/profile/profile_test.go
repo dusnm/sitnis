@@ -42,6 +42,14 @@ func (f *fake) SetCurrency(_ context.Context, _ pgtype.UUID, c string) error {
 	return nil
 }
 
+func (f *fake) SetSecondaryCurrency(_ context.Context, _ pgtype.UUID, c string) error {
+	if c != "" && c == f.user.Currency {
+		return users.ErrSameCurrency
+	}
+	f.user.SecondaryCurrency = c
+	return nil
+}
+
 func (f *fake) SetReportScope(_ context.Context, _ pgtype.UUID, s models.ReportScope) error {
 	f.user.ReportScope = s
 	return nil
@@ -165,5 +173,37 @@ func TestPhotoServing(t *testing.T) {
 		if rec := serve(f, me, http.MethodGet, path, nil, nil); rec.Code != http.StatusNotFound {
 			t.Fatalf("%s: %d", path, rec.Code)
 		}
+	}
+}
+
+func TestSecondaryCurrency(t *testing.T) {
+	f := &fake{user: models.User{ID: me.ID, Email: "ana@example.com", DisplayName: "Ana", Currency: "RSD"}}
+	json := map[string]string{"Content-Type": "application/json"}
+	put := func(body string) *httptest.ResponseRecorder {
+		return serve(f, me, http.MethodPut, "/api/v1/profile", strings.NewReader(body), json)
+	}
+
+	if rec := put(`{"display_name": "Ana", "secondary_currency": "EUR"}`); rec.Code != http.StatusOK ||
+		!strings.Contains(rec.Body.String(), `"secondary_currency":"EUR"`) {
+		t.Fatalf("set EUR: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// Left out: unchanged.
+	if rec := put(`{"display_name": "Ana"}`); !strings.Contains(rec.Body.String(), `"secondary_currency":"EUR"`) {
+		t.Fatalf("omitted: %s", rec.Body.String())
+	}
+
+	if rec := put(`{"display_name": "Ana", "secondary_currency": "RSD"}`); rec.Code != http.StatusUnprocessableEntity ||
+		!strings.Contains(rec.Body.String(), `"same_currency"`) {
+		t.Fatalf("same as display: %d %s", rec.Code, rec.Body.String())
+	}
+
+	if rec := put(`{"display_name": "Ana", "secondary_currency": "JPY"}`); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("JPY: %d", rec.Code)
+	}
+
+	if rec := put(`{"display_name": "Ana", "secondary_currency": ""}`); rec.Code != http.StatusOK ||
+		strings.Contains(rec.Body.String(), "secondary_currency") {
+		t.Fatalf("clear: %d %s", rec.Code, rec.Body.String())
 	}
 }

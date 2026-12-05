@@ -3,12 +3,12 @@
 	// converted at today's NBS middle rate, with a chip that switches to
 	// the original amount and back.
 	import { date, money } from '#lib/format.ts';
-	import { profile } from '#lib/profile.svelte.ts';
-	import { convert, displayCurrency, rates } from '#lib/rates.svelte.ts';
+	import { convert, rates } from '#lib/rates.svelte.ts';
+	import { viewCurrency } from '#lib/view.svelte.ts';
 
 	let { amount, currency }: { amount: number; currency: string } = $props();
 
-	const target = $derived(displayCurrency(rates.list, profile.data?.currency));
+	const target = $derived(viewCurrency());
 	const converted = $derived(currency === target ? amount : convert(rates.list, amount, currency, target));
 	let original = $state(false);
 

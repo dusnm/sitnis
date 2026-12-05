@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { reportCurrency } from '#lib/view.svelte.ts';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { get } from '#lib/api.ts';
@@ -27,7 +28,7 @@
 	let error = $state('');
 
 	$effect(() => {
-		const query = { period: 'calendar_month', owner_id: owner || undefined };
+		const query = { period: 'calendar_month', owner_id: owner || undefined, currency: reportCurrency() };
 		let cancelled = false;
 		loading = true;
 		error = '';

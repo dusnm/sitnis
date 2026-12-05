@@ -28,6 +28,9 @@ var (
 	// (JPEG, PNG, WebP or HEIF/HEIC).
 	ErrInvalidPhoto = errors.New("invalid photo")
 
+	// ErrSameCurrency means the secondary currency is the user's own.
+	ErrSameCurrency = errors.New("secondary currency is the display currency")
+
 	// ErrPhotoTooLarge means the upload or its dimensions exceed the limits.
 	ErrPhotoTooLarge = errors.New("photo too large")
 )
@@ -40,6 +43,7 @@ type Store interface {
 	GetByID(ctx context.Context, id pgtype.UUID) (models.User, error)
 	SetDisplayName(ctx context.Context, id pgtype.UUID, name string) error
 	SetCurrency(ctx context.Context, id pgtype.UUID, currency string) error
+	SetSecondaryCurrency(ctx context.Context, id pgtype.UUID, currency string) error
 	SetReportScope(ctx context.Context, id pgtype.UUID, scope models.ReportScope) error
 	SetPhotoKey(ctx context.Context, id pgtype.UUID, key string) (string, error)
 	VisiblePhotoKey(ctx context.Context, userID, viewerID pgtype.UUID) (string, error)
@@ -151,6 +155,24 @@ func (s *Service) SetDisplayName(ctx context.Context, id pgtype.UUID, name strin
 // API against models.ReportCurrencies).
 func (s *Service) SetCurrency(ctx context.Context, id pgtype.UUID, currency string) error {
 	return notFound(s.d.Users.SetCurrency(ctx, id, currency))
+}
+
+// SetSecondaryCurrency sets the currency the app can switch amounts to
+// (checked by the API against models.ReportCurrencies), or clears it ("").
+// The user's own currency gives ErrSameCurrency.
+func (s *Service) SetSecondaryCurrency(ctx context.Context, id pgtype.UUID, currency string) error {
+	if currency != "" {
+		u, err := s.Get(ctx, id)
+		if err != nil {
+			return err
+		}
+
+		if u.Currency == currency {
+			return ErrSameCurrency
+		}
+	}
+
+	return notFound(s.d.Users.SetSecondaryCurrency(ctx, id, currency))
 }
 
 // SetReportScope sets whose expenses the user's monthly report covers

@@ -27,6 +27,7 @@ type Service interface {
 	Profile(ctx context.Context, id pgtype.UUID) (users.Profile, error)
 	SetDisplayName(ctx context.Context, id pgtype.UUID, name string) (models.User, error)
 	SetCurrency(ctx context.Context, id pgtype.UUID, currency string) error
+	SetSecondaryCurrency(ctx context.Context, id pgtype.UUID, currency string) error
 	SetReportScope(ctx context.Context, id pgtype.UUID, scope models.ReportScope) error
 	SetPhoto(ctx context.Context, id pgtype.UUID, upload []byte) (models.User, error)
 	DeletePhoto(ctx context.Context, id pgtype.UUID) error
@@ -75,7 +76,7 @@ func Get(svc Service) sienna.HandlerFunc {
 // Put handles PUT /api/v1/profile.
 //
 //	@Summary		Replace your profile's details
-//	@Description	Replaces your display name and, when sent, the currency amounts are shown in (RSD, EUR, USD, CHF or GBP) and whose expenses your monthly report covers. A personal household still named after you follows.
+//	@Description	Replaces your display name and, when sent, the currency amounts are shown in (RSD, EUR, USD, CHF or GBP), the secondary currency the app can switch them to ("" clears it; not the display currency, code same_currency) and whose expenses your monthly report covers. A personal household still named after you follows.
 //	@Tags			profile
 //	@Accept			json
 //	@Produce		json
@@ -103,6 +104,13 @@ func Put(svc Service) sienna.HandlerFunc {
 
 		if in.Currency != "" {
 			if err := svc.SetCurrency(r.Context(), id, in.Currency); err != nil {
+				return handlererrors.Map(err)
+			}
+		}
+
+		// After the currency: setting it to the secondary one clears that.
+		if in.SecondaryCurrency != nil {
+			if err := svc.SetSecondaryCurrency(r.Context(), id, *in.SecondaryCurrency); err != nil {
 				return handlererrors.Map(err)
 			}
 		}

@@ -14,6 +14,7 @@
 	import { loadProfile, profile, setProfile } from '#lib/profile.svelte.ts';
 	import { loadRates, resetRates } from '#lib/rates.svelte.ts';
 	import { inbox, refreshUnread } from '#lib/inbox.svelte.ts';
+	import { showSecondary, view } from '#lib/view.svelte.ts';
 
 	let { children } = $props();
 
@@ -152,6 +153,14 @@
 					<a href={t.href} class:active={active(t)}>{t.label}</a>
 				{/each}
 			</nav>
+			{#if profile.data?.secondary_currency}
+				{@const primary = profile.data.currency}
+				{@const secondary = profile.data.secondary_currency}
+				<div class="switch" role="group" aria-label="Valuta iznosa">
+					<button type="button" aria-pressed={!view.secondary} title={`Iznosi u ${primary}`} onclick={() => showSecondary(false)}>{primary}</button>
+					<button type="button" aria-pressed={view.secondary} title={`Iznosi u ${secondary}`} onclick={() => showSecondary(true)}>{secondary}</button>
+				</div>
+			{/if}
 			<a class="bell" href="/inbox" class:active={under('/inbox')} aria-label={inbox.unread ? `Obaveštenja: ${inbox.unread} nepročitano` : 'Obaveštenja'}>
 				<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15Z M10 21a2.2 2.2 0 0 0 4 0" /></svg>
 				{#if inbox.unread}<span class="badge">{inbox.unread > 9 ? '9+' : inbox.unread}</span>{/if}
@@ -280,6 +289,51 @@
 		background: var(--surface-2);
 	}
 
+	/* The currency switch: two segments, the active one filled; big enough
+	   to tap, plain buttons for the keyboard. */
+	.switch {
+		display: inline-flex;
+		margin-left: auto;
+		margin-right: -12px;
+		padding: 3px;
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		background: var(--surface);
+	}
+
+	.switch button {
+		min-width: 46px;
+		height: 32px;
+		padding: 0 10px;
+		border: 0;
+		border-radius: 999px;
+		background: none;
+		color: var(--muted);
+		font: inherit;
+		font-size: 0.8rem;
+		font-weight: 650;
+		letter-spacing: 0.02em;
+		cursor: pointer;
+	}
+
+	.switch button:hover {
+		color: var(--text);
+	}
+
+	.switch button[aria-pressed='true'] {
+		background: var(--accent);
+		color: var(--on-accent);
+	}
+
+	.switch button:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 1px;
+	}
+
+	.switch + .bell {
+		margin-left: 0;
+	}
+
 	.bell {
 		position: relative;
 		display: grid;
@@ -325,6 +379,11 @@
 
 	.user {
 		position: relative;
+	}
+
+	/* The avatar button's name stays on one line next to the switch. */
+	.name {
+		white-space: nowrap;
 	}
 
 	.menu {
@@ -379,6 +438,12 @@
 		.desktop,
 		.name {
 			display: none;
+		}
+
+		.switch button {
+			min-width: 40px;
+			padding: 0 8px;
+			font-size: 0.75rem;
 		}
 
 		.page {

@@ -2500,7 +2500,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Replaces your display name and, when sent, the currency amounts are shown in (RSD, EUR, USD, CHF or GBP) and whose expenses your monthly report covers. A personal household still named after you follows.",
+                "description": "Replaces your display name and, when sent, the currency amounts are shown in (RSD, EUR, USD, CHF or GBP), the secondary currency the app can switch them to (\"\" clears it; not the display currency, code same_currency) and whose expenses your monthly report covers. A personal household still named after you follows.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3811,6 +3811,11 @@
                     ],
                     "example": "household"
                 },
+                "secondary_currency": {
+                    "description": "SecondaryCurrency is the currency the app can switch amounts to;\nabsent for none.",
+                    "type": "string",
+                    "example": "EUR"
+                },
                 "totp_enabled": {
                     "type": "boolean"
                 }
@@ -4564,6 +4569,18 @@
                         "own"
                     ],
                     "example": "household"
+                },
+                "secondary_currency": {
+                    "description": "SecondaryCurrency is a second currency the app can switch every\namount to (one of the same five, not Currency); \"\" clears it, and\nomitted, it stays as it is.",
+                    "type": "string",
+                    "enum": [
+                        "RSD",
+                        "EUR",
+                        "USD",
+                        "CHF",
+                        "GBP"
+                    ],
+                    "example": "EUR"
                 }
             }
         }

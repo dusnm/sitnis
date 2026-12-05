@@ -28,17 +28,18 @@ func New(db repositories.DBTX) *Repository {
 	return &Repository{db: db}
 }
 
-const columns = `id, email, display_name, photo_key, currency, report_scope`
+const columns = `id, email, display_name, photo_key, currency, secondary_currency, report_scope`
 
 func scan(row pgx.Row) (models.User, error) {
 	var u models.User
-	var photo pgtype.Text
+	var photo, secondary pgtype.Text
 
-	if err := row.Scan(&u.ID, &u.Email, &u.DisplayName, &photo, &u.Currency, &u.ReportScope); err != nil {
+	if err := row.Scan(&u.ID, &u.Email, &u.DisplayName, &photo, &u.Currency, &secondary, &u.ReportScope); err != nil {
 		return models.User{}, repositories.NotFound(err)
 	}
 
 	u.PhotoKey = photo.String
+	u.SecondaryCurrency = secondary.String
 
 	return u, nil
 }
@@ -91,9 +92,20 @@ func (r *Repository) SetDisplayName(ctx context.Context, id pgtype.UUID, name st
 	})
 }
 
-// SetCurrency sets the currency the user sees amounts in.
+// SetCurrency sets the currency the user sees amounts in. A secondary
+// currency that is the same one is cleared.
 func (r *Repository) SetCurrency(ctx context.Context, id pgtype.UUID, currency string) error {
-	return exactlyOne(r.db.Exec(ctx, `UPDATE users SET currency = $2 WHERE id = $1`, id, currency))
+	return exactlyOne(r.db.Exec(ctx, `
+		UPDATE users SET currency = $2,
+			secondary_currency = NULLIF(secondary_currency, $2::char(3))
+		WHERE id = $1`, id, currency))
+}
+
+// SetSecondaryCurrency sets the currency the app can switch amounts to, or
+// clears it (""). It must not be the user's currency (the CHECK refuses
+// it; the service checks first).
+func (r *Repository) SetSecondaryCurrency(ctx context.Context, id pgtype.UUID, currency string) error {
+	return exactlyOne(r.db.Exec(ctx, `UPDATE users SET secondary_currency = NULLIF($2, '') WHERE id = $1`, id, currency))
 }
 
 // SetReportScope sets whose expenses the user's monthly report covers.

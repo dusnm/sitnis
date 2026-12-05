@@ -98,3 +98,18 @@ export function hasRate(list: RateList | null, currency: string): boolean {
 export function displayCurrency(list: RateList | null, chosen: string | undefined): string {
 	return chosen && hasRate(list, chosen) ? chosen : 'RSD';
 }
+
+/**
+ * The currency to show amounts in: the secondary one while the switch is
+ * on and it has a rate, else the display currency (itself RSD without a
+ * rate).
+ */
+export function pickCurrency(
+	list: RateList | null,
+	primary: string | undefined,
+	secondary: string | undefined,
+	onSecondary: boolean
+): string {
+	if (onSecondary && secondary && hasRate(list, secondary)) return secondary;
+	return displayCurrency(list, primary);
+}

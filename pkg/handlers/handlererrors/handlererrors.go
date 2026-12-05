@@ -80,6 +80,7 @@ var rules = []rule{
 	{auth.ErrPasswordLength, http.StatusUnprocessableEntity, "The password must be 8 to 1024 bytes long.", "password_length"},
 
 	{expenses.ErrCategoryNotOwned, http.StatusUnprocessableEntity, "The category does not exist.", "category_not_found"},
+	{users.ErrSameCurrency, http.StatusUnprocessableEntity, "The secondary currency must differ from the display currency.", "same_currency"},
 	{users.ErrInvalidPhoto, http.StatusUnprocessableEntity, "The photo must be a JPEG, PNG, WebP or HEIF (HEIC) image.", "invalid_photo"},
 	{users.ErrPhotoTooLarge, http.StatusRequestEntityTooLarge, "The photo must be at most 15 MiB and 40 megapixels.", "photo_too_large"},
 	{receipts.ErrInvalidQR, http.StatusUnprocessableEntity, "The link is not a valid fiscal receipt.", "invalid_receipt_link"},

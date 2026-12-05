@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { money } from './format';
-import { convert, displayCurrency, hasRate, type RateList } from './rates.svelte';
+import { convert, displayCurrency, hasRate, pickCurrency, type RateList } from './rates.svelte';
 
 // The same cases as pkg/rates/convert_test.go: both sides must agree.
 const list: RateList = {
@@ -69,5 +69,32 @@ describe('displayCurrency', () => {
 	it('knows dinars always have a rate', () => {
 		expect(hasRate(null, 'RSD')).toBe(true);
 		expect(hasRate(list, 'USD')).toBe(false);
+	});
+});
+
+describe('pickCurrency', () => {
+	const list: RateList = {
+		list_date: '2026-12-03',
+		nbs_no: 231,
+		source: 'NBS',
+		rates: [{ currency: 'EUR', unit: 1, middle: '117.6467', minor_units: 2 }]
+	};
+
+	it('shows the display currency with the switch off', () => {
+		expect(pickCurrency(list, 'RSD', 'EUR', false)).toBe('RSD');
+	});
+
+	it('shows the secondary currency with the switch on', () => {
+		expect(pickCurrency(list, 'RSD', 'EUR', true)).toBe('EUR');
+		expect(pickCurrency(list, 'EUR', 'RSD', true)).toBe('RSD');
+	});
+
+	it('stays on the display currency without a secondary one', () => {
+		expect(pickCurrency(list, 'EUR', undefined, true)).toBe('EUR');
+	});
+
+	it('stays on the display currency when the secondary has no rate', () => {
+		expect(pickCurrency(list, 'EUR', 'CHF', true)).toBe('EUR');
+		expect(pickCurrency(null, 'RSD', 'EUR', true)).toBe('RSD');
 	});
 });

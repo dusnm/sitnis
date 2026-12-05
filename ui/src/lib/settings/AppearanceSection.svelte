@@ -40,12 +40,12 @@
 	let currencyBusy = $state(false);
 	let currencyError = $state('');
 
-	async function setCurrency(currency: string) {
+	async function setCurrency(currency: string, field: 'currency' | 'secondary_currency' = 'currency') {
 		if (!profile.data) return;
 		currencyBusy = true;
 		currencyError = '';
 		try {
-			const { data } = await put<Profile>('/profile', { display_name: profile.data.display_name, currency });
+			const { data } = await put<Profile>('/profile', { display_name: profile.data.display_name, [field]: currency });
 			setProfile(data);
 		} catch (err) {
 			currencyError = message(err);
@@ -158,6 +158,26 @@
 		{#if noRate}
 			<p class="small notice">Kurs za {chosen} još nije dostupan; iznosi se prikazuju u dinarima.</p>
 		{/if}
+	</div>
+
+	<div class="group">
+		<h3 id="secondary-label">Druga valuta</h3>
+		<div class="row currency">
+			<select
+				aria-labelledby="secondary-label"
+				value={profile.data?.secondary_currency ?? ''}
+				disabled={!profile.data || currencyBusy}
+				onchange={(e) => setCurrency((e.currentTarget as HTMLSelectElement).value, 'secondary_currency')}
+			>
+				<option value="">Nijedna</option>
+				{#each DISPLAY_CURRENCIES.filter((c) => c !== chosen) as c (c)}
+					<option value={c}>{c} – {currencyName(c)}</option>
+				{/each}
+			</select>
+		</div>
+		<p class="small muted hint">
+			Prekidačem u zaglavlju prebacujete sve iznose u drugu valutu i nazad, npr. da vidite koliko je nešto u evrima.
+		</p>
 	</div>
 </section>
 
