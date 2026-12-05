@@ -154,7 +154,7 @@
 			<button type="button" class="btn small" onclick={() => rows.push({ name: '', quantity: '1', total: '' })}>
 				+ Stavka
 			</button>
-			<div class="num">Ukupno: <strong>{money(sum, currency)}</strong></div>
+			<div>Ukupno: <strong class="num">{money(sum, currency)}</strong></div>
 		</div>
 	</div>
 

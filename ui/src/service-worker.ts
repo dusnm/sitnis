@@ -18,7 +18,15 @@ const CACHE = `sitnis-${version}`;
 const PAGE = '/';
 // The app's paths are relative to its base path, which is the root.
 const abs = (path: string) => '/' + path.replace(/^\/+/, '');
-const ASSETS = [...immutable, ...assets].map((f) => abs(f.path)).concat(PAGE);
+// Font files: only the subsets Serbian needs (Latin, Latin Extended,
+// Cyrillic) in woff2 are kept offline. The others (Vietnamese, extended
+// Cyrillic, old woff fallbacks) are only fetched by a page that uses them.
+const unneededFont = (path: string) =>
+	/\.woff$/.test(path) || (/\.woff2$/.test(path) && /-(vietnamese|greek|cyrillic-ext)-/.test(path));
+const ASSETS = [...immutable, ...assets]
+	.map((f) => abs(f.path))
+	.filter((p) => !unneededFont(p))
+	.concat(PAGE);
 
 // The server's own paths; the app's routes are everything else.
 const SERVER = ['/api/', '/swagger/', '/.well-known/'];

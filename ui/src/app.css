@@ -1,4 +1,4 @@
-/* Sitniš: a few variables, the system font, light and dark. */
+/* Sitniš: a few variables, IBM Plex (amounts in Plex Mono, as on a receipt), light and dark. */
 /*
  * Colors are defined once with light-dark(): the color scheme follows the
  * system, or data-mode on <html> forces one. data-accent picks the theme
@@ -21,7 +21,11 @@
 	--radius-sm: 8px;
 	--shadow: light-dark(0 1px 2px rgb(0 0 0 / 5%), 0 0 0 transparent), light-dark(0 2px 8px rgb(0 0 0 / 4%), 0 0 0 transparent);
 	--space: 16px;
-	--font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', sans-serif;
+	/* IBM Plex Sans for text; IBM Plex Mono for amounts, as a fiscal receipt
+	   prints them. Both are self-hosted (@fontsource, OFL), imported in the
+	   root layout; the system font stands in while they load. */
+	--font: 'IBM Plex Sans Variable', 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+	--font-amount: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 
 	/* Teal, the default accent. */
 	--accent: light-dark(#007a72, #2ab5a8);
@@ -137,9 +141,26 @@ h2 {
 	font-size: 0.875rem;
 }
 
-.num {
+/* Amounts (and other figures read like a receipt's): monospaced, so they
+   line up in columns. Money.svelte's amounts follow the same rule. */
+.num,
+.money {
+	font-family: var(--font-amount);
 	font-variant-numeric: tabular-nums;
 	white-space: nowrap;
+}
+
+/* Monospaced digits are wide: big totals are tightened a little, and on
+   phones so are the amounts in list rows, to leave room for the names. */
+.total.num {
+	letter-spacing: -0.03em;
+}
+
+@media (max-width: 720px) {
+	.amount.num {
+		font-size: 0.9375rem;
+		letter-spacing: -0.04em;
+	}
 }
 
 .card {

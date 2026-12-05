@@ -1,6 +1,10 @@
 <script lang="ts">
 	// Catches the browser's one-time install offer for Podešavanja.
 	import '#lib/install.svelte.ts';
+	import '@fontsource-variable/ibm-plex-sans/wght.css';
+	import '@fontsource/ibm-plex-mono/400.css';
+	import '@fontsource/ibm-plex-mono/600.css';
+	import '@fontsource/ibm-plex-mono/700.css';
 	import '../app.css';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
