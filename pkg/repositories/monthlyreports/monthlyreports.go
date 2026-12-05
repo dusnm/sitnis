@@ -104,14 +104,33 @@ func scan(row pgx.Row) (models.MonthlyReport, error) {
 	return m, err
 }
 
-// List returns the user's reports, newest month first.
-func (r *Repository) List(ctx context.Context, userID pgtype.UUID) ([]models.MonthlyReport, error) {
-	rows, err := r.db.Query(ctx, `SELECT `+columns+` FROM monthly_reports WHERE user_id = $1 ORDER BY month DESC`, userID)
-	if err != nil {
-		return nil, err
+// List returns a page of the user's reports, newest month first (limit
+// 0: all), and how many they have in all.
+func (r *Repository) List(ctx context.Context, userID pgtype.UUID, limit, offset int) ([]models.MonthlyReport, int, error) {
+	var total int
+	if err := r.db.QueryRow(ctx, `SELECT count(*) FROM monthly_reports WHERE user_id = $1`, userID).Scan(&total); err != nil {
+		return nil, 0, err
 	}
 
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (models.MonthlyReport, error) { return scan(row) })
+	if total == 0 || offset >= total {
+		return []models.MonthlyReport{}, total, nil
+	}
+
+	var lim pgtype.Int8
+	if limit > 0 {
+		lim = pgtype.Int8{Int64: int64(limit), Valid: true}
+	}
+
+	rows, err := r.db.Query(ctx, `
+		SELECT `+columns+` FROM monthly_reports WHERE user_id = $1
+		ORDER BY month DESC LIMIT $2 OFFSET $3`, userID, lim, max(offset, 0))
+	if err != nil {
+		return nil, 0, err
+	}
+
+	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (models.MonthlyReport, error) { return scan(row) })
+
+	return list, total, err
 }
 
 // Get returns one of the user's reports, or repositories.ErrNotFound.

@@ -3,6 +3,7 @@
 	import { dateTime } from '#lib/format.ts';
 	import {
 		canShareFiles,
+		dismissNotification,
 		downloadReport,
 		inbox,
 		listNotifications,
@@ -42,6 +43,12 @@
 		}
 	}
 
+	const dismiss = (n: Notification) =>
+		run(`dismiss:${n.id}`, async () => {
+			await dismissNotification(n);
+			list = list.filter((x) => x.id !== n.id);
+		});
+
 	const title = (n: Notification) =>
 		n.kind === 'monthly_report' && n.report ? `Mesečni izveštaj za ${reportMonth(n.report)} je spreman` : 'Obaveštenje';
 </script>
@@ -61,17 +68,15 @@
 		</EmptyState>
 	</section>
 {:else}
-	<ul class="card list">
+	<ul class="entries">
 		{#each list as n (n.id)}
-			<li class="note" class:unread={!n.read_at}>
+			<li class="card note" class:unread={!n.read_at}>
 				<span class="icon" aria-hidden="true">
 					<svg viewBox="0 0 24 24" width="22" height="22"><path d="M7 3h7l4 4v14H7Z M14 3v4h4 M10 12h5 M10 15.5h5 M10 19h3" /></svg>
 				</span>
 				<div class="what">
 					<strong>{title(n)}</strong>
-					<span class="small muted">
-						{dateTime(n.created_at)}{#if n.report?.scope === 'own'} · samo vaši troškovi{/if}
-					</span>
+					<span class="small muted">{dateTime(n.created_at) + (n.report?.scope === 'own' ? ' · samo vaši troškovi' : '')}</span>
 				</div>
 				{#if n.report}
 					{@const r = n.report as MonthlyReport}
@@ -88,15 +93,36 @@
 						</button>
 					</div>
 				{/if}
+				<button
+					class="dismiss"
+					title="Ukloni obaveštenje"
+					aria-label={`Ukloni obaveštenje: ${title(n)}`}
+					disabled={!!busy}
+					onclick={() => dismiss(n)}
+				>
+					<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+				</button>
 			</li>
 		{/each}
 	</ul>
 	<p class="small muted">
-		Ko je obuhvaćen izveštajem birate u <a href="/settings#izvestaji">podešavanjima</a>, gde su i svi dosadašnji izveštaji.
+		Svi dosadašnji izveštaji su u <a href="/reports">Izveštaji</a>, i kada obaveštenje uklonite.
 	</p>
 {/if}
 
 <style>
+	.entries {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		gap: 10px;
+	}
+
+	.entries > li {
+		padding: 12px 16px;
+	}
+
 	.note {
 		display: flex;
 		align-items: center;
@@ -139,5 +165,31 @@
 		display: flex;
 		gap: 8px;
 		margin-left: auto;
+	}
+
+	.dismiss {
+		display: grid;
+		place-items: center;
+		flex: none;
+		width: 32px;
+		height: 32px;
+		padding: 0;
+		border: 0;
+		border-radius: 50%;
+		background: none;
+		color: var(--muted);
+		cursor: pointer;
+	}
+
+	.dismiss:hover {
+		background: var(--surface-2);
+		color: var(--text);
+	}
+
+	.dismiss svg {
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 2;
+		stroke-linecap: round;
 	}
 </style>

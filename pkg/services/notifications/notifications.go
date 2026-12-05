@@ -43,6 +43,7 @@ type Store interface {
 	Unread(ctx context.Context, userID pgtype.UUID) (int, error)
 	MarkRead(ctx context.Context, userID, id pgtype.UUID) error
 	MarkAllRead(ctx context.Context, userID pgtype.UUID) error
+	Delete(ctx context.Context, userID, id pgtype.UUID) error
 	PutSubscription(ctx context.Context, s models.PushSubscription) error
 	DeleteSessionSubscriptions(ctx context.Context, userID, sessionID pgtype.UUID) error
 	SessionSubscribed(ctx context.Context, userID, sessionID pgtype.UUID) (bool, error)
@@ -109,6 +110,17 @@ func (s *Service) MarkRead(ctx context.Context, userID, id pgtype.UUID) error {
 // MarkAllRead marks all the user's notifications read.
 func (s *Service) MarkAllRead(ctx context.Context, userID pgtype.UUID) error {
 	return s.store.MarkAllRead(ctx, userID)
+}
+
+// Dismiss removes one of the user's notifications (its report stays), or
+// returns ErrNotFound.
+func (s *Service) Dismiss(ctx context.Context, userID, id pgtype.UUID) error {
+	err := s.store.Delete(ctx, userID, id)
+	if errors.Is(err, repositories.ErrNotFound) {
+		return ErrNotFound
+	}
+
+	return err
 }
 
 // PublicKey is the VAPID public key browsers subscribe with (base64url);

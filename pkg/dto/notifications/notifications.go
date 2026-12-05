@@ -11,6 +11,12 @@ import (
 	"sitnis/pkg/models"
 )
 
+// Report list pages: 10 by default, at most 100.
+const (
+	DefaultReportLimit = 10
+	MaxReportLimit     = 100
+)
+
 // Notification is an inbox entry. Clients word it from its kind:
 // monthly_report says report (with its month) is ready.
 type Notification struct {
@@ -53,7 +59,11 @@ type Push struct {
 // gives it.
 type SubscriptionRequest struct {
 	Endpoint string `json:"endpoint" example:"https://fcm.googleapis.com/fcm/send/…"`
-	Keys     struct {
+	// ExpirationTime is when the push service ends the subscription (ms
+	// since the epoch); browsers send null. Accepted and not stored: an
+	// expired subscription is deleted when a push to it fails.
+	ExpirationTime *int64 `json:"expirationTime,omitempty" extensions:"x-nullable"`
+	Keys           struct {
 		P256DH string `json:"p256dh"`
 		Auth   string `json:"auth"`
 	} `json:"keys"`

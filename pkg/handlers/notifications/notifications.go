@@ -26,6 +26,7 @@ type Inbox interface {
 	Unread(ctx context.Context, userID pgtype.UUID) (int, error)
 	MarkRead(ctx context.Context, userID, id pgtype.UUID) error
 	MarkAllRead(ctx context.Context, userID pgtype.UUID) error
+	Dismiss(ctx context.Context, userID, id pgtype.UUID) error
 	PublicKey() (string, error)
 	Subscribe(ctx context.Context, sub models.PushSubscription) error
 	Unsubscribe(ctx context.Context, userID, sessionID pgtype.UUID) error
@@ -35,7 +36,7 @@ type Inbox interface {
 // Reports serves monthly reports; *services/monthlyreports.Service
 // implements it.
 type Reports interface {
-	List(ctx context.Context, userID pgtype.UUID) ([]models.MonthlyReport, error)
+	List(ctx context.Context, userID pgtype.UUID, limit, offset int) ([]models.MonthlyReport, int, error)
 	Open(ctx context.Context, userID, id pgtype.UUID) (models.MonthlyReport, io.ReadCloser, error)
 }
 
@@ -134,6 +135,37 @@ func MarkRead(svc Inbox) sienna.HandlerFunc {
 	}
 }
 
+// Dismiss handles DELETE /api/v1/notifications/{id}.
+//
+//	@Summary		Dismiss a notification
+//	@Description	Removes it from your inbox. A monthly report it announced stays in /api/v1/monthly-reports.
+//	@Tags			notifications
+//	@Security		BearerAuth
+//	@Param			id	path	string	true	"Notification ID"	format(uuid)
+//	@Success		204
+//	@Failure		401	{object}	apidoc.Problem	"Not signed in"
+//	@Failure		404	{object}	apidoc.Problem	"No such notification of yours"
+//	@Router			/api/v1/notifications/{id} [delete]
+func Dismiss(svc Inbox) sienna.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		u, err := user(r)
+		if err != nil {
+			return err
+		}
+
+		id, err := dto.ParseID(r.PathValue("id"))
+		if err != nil || !id.Valid {
+			return sienna.NotFound("The notification was not found.")
+		}
+
+		if err := svc.Dismiss(r.Context(), u.ID, id); err != nil {
+			return handlererrors.Map(err)
+		}
+
+		return sienna.NoContent(w)
+	}
+}
+
 // MarkAllRead handles POST /api/v1/notifications/read.
 //
 //	@Summary		Mark all your notifications read
@@ -160,12 +192,15 @@ func MarkAllRead(svc Inbox) sienna.HandlerFunc {
 // ListReports handles GET /api/v1/monthly-reports.
 //
 //	@Summary		List your monthly reports
-//	@Description	The PDF reports made for you on the 1st of each month, newest month first.
+//	@Description	The PDF reports made for you on the 1st of each month, newest month first, a page at a time.
 //	@Tags			notifications
 //	@Produce		json
 //	@Security		BearerAuth
-//	@Success		200	{object}	apidoc.Envelope{data=[]dtonotes.MonthlyReport}
-//	@Failure		401	{object}	apidoc.Problem	"Not signed in"
+//	@Param			limit	query		int	false	"Page size"			minimum(1)	maximum(100)	default(10)
+//	@Param			offset	query		int	false	"Reports to skip"	minimum(0)	default(0)
+//	@Success		200		{object}	apidoc.PaginatedEnvelope{data=[]dtonotes.MonthlyReport}
+//	@Failure		400		{object}	apidoc.Problem	"Invalid limit or offset"
+//	@Failure		401		{object}	apidoc.Problem	"Not signed in"
 //	@Router			/api/v1/monthly-reports [get]
 func ListReports(svc Reports) sienna.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) error {
@@ -174,7 +209,12 @@ func ListReports(svc Reports) sienna.HandlerFunc {
 			return err
 		}
 
-		list, err := svc.List(r.Context(), u.ID)
+		page, err := sienna.ParsePage(r, dtonotes.DefaultReportLimit, dtonotes.MaxReportLimit)
+		if err != nil {
+			return err
+		}
+
+		list, total, err := svc.List(r.Context(), u.ID, page.Limit, page.Offset)
 		if err != nil {
 			return handlererrors.Map(err)
 		}
@@ -184,7 +224,9 @@ func ListReports(svc Reports) sienna.HandlerFunc {
 			out[i] = dtonotes.FromReport(m)
 		}
 
-		return sienna.OK(w, out)
+		page.Total = total
+
+		return sienna.Paginated(w, r, out, page)
 	}
 }
 

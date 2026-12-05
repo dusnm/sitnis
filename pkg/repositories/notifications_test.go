@@ -2,6 +2,7 @@ package repositories_test
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -68,6 +69,28 @@ func TestMonthlyReportsAndInbox(t *testing.T) {
 			t.Errorf("Ivan candidates %+v", c)
 		}
 
+		// Pages, newest month first.
+		for _, m := range []time.Time{time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)} {
+			if _, _, err := reports.Create(ctx, models.MonthlyReport{
+				UserID: ana.ID, HouseholdID: ana.ID, Month: m, Scope: models.ReportHousehold, StorageKey: "k-" + m.Format("01") + ".pdf", Size: 1,
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		page, total, err := reports.List(ctx, ana.ID, 2, 0)
+		if err != nil || total != 3 || len(page) != 2 || !page[0].Month.Equal(nov) || page[1].Month.Month() != time.October {
+			t.Fatalf("first page = %+v, %d, %v", page, total, err)
+		}
+
+		if page, total, _ := reports.List(ctx, ana.ID, 2, 2); total != 3 || len(page) != 1 || page[0].Month.Month() != time.September {
+			t.Errorf("second page = %+v, %d", page, total)
+		}
+
+		if page, total, _ := reports.List(ctx, ana.ID, 2, 5); total != 3 || len(page) != 0 {
+			t.Errorf("past the end = %+v, %d", page, total)
+		}
+
 		if got, err := reports.Get(ctx, ana.ID, rep.ID); err != nil || !got.Month.Equal(nov) || got.Size != 123 {
 			t.Errorf("Get = %+v, %v", got, err)
 		}
@@ -78,13 +101,14 @@ func TestMonthlyReportsAndInbox(t *testing.T) {
 
 		// The inbox.
 		list, err := inbox.List(ctx, ana.ID, 10)
+		list = slices.DeleteFunc(list, func(x models.Notification) bool { return x.ReportID != rep.ID })
 		if err != nil || len(list) != 1 || list[0].ReportID != rep.ID || !list[0].ReportMonth.Equal(nov) || !list[0].ReadAt.IsZero() ||
 			list[0].ReportScope != models.ReportHousehold {
 			t.Fatalf("List = %+v, %v", list, err)
 		}
 
-		if c, _ := inbox.Unread(ctx, ana.ID); c != 1 {
-			t.Errorf("unread %d", c)
+		if c, _ := inbox.Unread(ctx, ana.ID); c != 3 {
+			t.Errorf("unread %d, want 3", c)
 		}
 
 		if err := inbox.MarkRead(ctx, ivan.ID, n.ID); err == nil {
@@ -95,8 +119,25 @@ func TestMonthlyReportsAndInbox(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		if c, _ := inbox.Unread(ctx, ana.ID); c != 0 {
-			t.Errorf("unread %d after reading", c)
+		if c, _ := inbox.Unread(ctx, ana.ID); c != 2 {
+			t.Errorf("unread %d after reading one, want 2", c)
+		}
+
+		// Dismissing keeps the report; Ivan can't dismiss Ana's.
+		if err := inbox.Delete(ctx, ivan.ID, n.ID); err == nil {
+			t.Error("Ivan dismissed Ana's notification")
+		}
+
+		if err := inbox.Delete(ctx, ana.ID, n.ID); err != nil {
+			t.Fatal(err)
+		}
+
+		if list, _ := inbox.List(ctx, ana.ID, 10); slices.ContainsFunc(list, func(x models.Notification) bool { return x.ID == n.ID }) {
+			t.Errorf("dismissed notification still listed: %+v", list)
+		}
+
+		if _, err := reports.Get(ctx, ana.ID, rep.ID); err != nil {
+			t.Errorf("dismissing removed the report: %v", err)
 		}
 
 		// Removing the month's report takes its notification along.
@@ -105,8 +146,8 @@ func TestMonthlyReportsAndInbox(t *testing.T) {
 			t.Fatalf("Remove = %v, %v", keys, err)
 		}
 
-		if list, _ := inbox.List(ctx, ana.ID, 10); len(list) != 0 {
-			t.Errorf("notifications left: %+v", list)
+		if keys, _ := reports.Remove(ctx, nov, ana.ID); len(keys) != 0 {
+			t.Errorf("removed again: %v", keys)
 		}
 	})
 }

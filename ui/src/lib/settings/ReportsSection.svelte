@@ -1,21 +1,11 @@
 <script lang="ts">
 	import { put } from '#lib/api.ts';
-	import {
-		disablePush,
-		downloadReport,
-		enablePush,
-		listReports,
-		PushDenied,
-		pushStatus,
-		pushSupported,
-		reportMonth
-	} from '#lib/inbox.svelte.ts';
+	import { disablePush, enablePush, PushDenied, pushStatus, pushSupported } from '#lib/inbox.svelte.ts';
 	import { message } from '#lib/messages.ts';
 	import { profile, setProfile } from '#lib/profile.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
-	import type { MonthlyReport, Profile, PushStatus, ReportScope } from '#lib/types.ts';
+	import type { Profile, PushStatus, ReportScope } from '#lib/types.ts';
 
-	let reports = $state<MonthlyReport[]>([]);
 	let push = $state<PushStatus | null>(null);
 	let busy = $state('');
 	let error = $state('');
@@ -24,9 +14,6 @@
 	const shared = $derived((session.household?.members.length ?? 0) > 1);
 
 	$effect(() => {
-		listReports()
-			.then((l) => (reports = l))
-			.catch((err) => (error = message(err)));
 		pushStatus()
 			.then((p) => (push = p))
 			.catch(() => (push = null));
@@ -56,18 +43,6 @@
 			push = await pushStatus();
 		} catch (err) {
 			pushError = err instanceof PushDenied ? err.message : message(err);
-		} finally {
-			busy = '';
-		}
-	}
-
-	async function download(r: MonthlyReport) {
-		busy = `pdf:${r.id}`;
-		error = '';
-		try {
-			await downloadReport(r);
-		} catch (err) {
-			error = message(err);
 		} finally {
 			busy = '';
 		}
@@ -137,25 +112,7 @@
 		{/if}
 	</div>
 
-	{#if reports.length}
-		<div class="stack">
-			<h3>Dosadašnji izveštaji</h3>
-			<ul class="list">
-				{#each reports as r (r.id)}
-					<li class="report">
-						<span>
-							{reportMonth(r)}
-							{#if r.scope === 'own'}<span class="small muted">· samo vaši troškovi</span>{/if}
-						</span>
-						<button class="btn small ghost" disabled={busy === `pdf:${r.id}`} onclick={() => download(r)}>
-							{#if busy === `pdf:${r.id}`}<span class="spinner"></span>{/if}
-							Preuzmi PDF
-						</button>
-					</li>
-				{/each}
-			</ul>
-		</div>
-	{/if}
+	<p class="small muted">Svi dosadašnji izveštaji su pod vašim imenom, u <a href="/reports">Izveštaji</a>.</p>
 </section>
 
 <style>
@@ -204,10 +161,4 @@
 		gap: 2px;
 	}
 
-	.report {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 12px;
-	}
 </style>

@@ -123,7 +123,25 @@
 	const under = (href: string) => page.url.pathname === href || page.url.pathname.startsWith(href + '/');
 	const active = (t: { href: string; also?: string }) => under(t.href) || (!!t.also && under(t.also));
 	let menuOpen = $state(false);
+	let userMenu = $state<HTMLElement>();
+
+	// The avatar menu closes on a click or tap anywhere outside it, on
+	// Escape, and when a page opens.
+	function outside(e: PointerEvent) {
+		if (menuOpen && userMenu && !userMenu.contains(e.target as Node)) menuOpen = false;
+	}
+
+	function escape(e: KeyboardEvent) {
+		if (menuOpen && e.key === 'Escape') menuOpen = false;
+	}
+
+	$effect(() => {
+		page.url.pathname;
+		menuOpen = false;
+	});
 </script>
+
+<svelte:window onpointerdown={outside} onkeydown={escape} />
 
 {#if session.signedIn && !isPublic}
 	<header class="top">
@@ -138,7 +156,7 @@
 				<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15Z M10 21a2.2 2.2 0 0 0 4 0" /></svg>
 				{#if inbox.unread}<span class="badge">{inbox.unread > 9 ? '9+' : inbox.unread}</span>{/if}
 			</a>
-			<div class="user">
+			<div class="user" bind:this={userMenu}>
 				<button class="btn ghost small" onclick={() => (menuOpen = !menuOpen)} aria-expanded={menuOpen} aria-haspopup="menu" aria-label="Korisnički meni">
 					<Avatar userID={session.userID} version={profile.data?.photo_version} name={session.name} />
 					<span class="name">{session.name}</span>
@@ -146,6 +164,7 @@
 				{#if menuOpen}
 					<div class="menu card" role="menu">
 						<div class="small muted">{session.household?.name}</div>
+						<a class="btn ghost small" role="menuitem" href="/reports" onclick={() => (menuOpen = false)}>Izveštaji</a>
 						<a class="btn ghost small" role="menuitem" href="/settings" onclick={() => (menuOpen = false)}>Podešavanja</a>
 						<button class="btn ghost small" role="menuitem" onclick={() => { menuOpen = false; signOut(); }}>Odjavi se</button>
 					</div>

@@ -44,7 +44,7 @@ type Store interface {
 	Candidates(ctx context.Context, month time.Time, user pgtype.UUID) ([]repo.Candidate, error)
 	Create(ctx context.Context, r models.MonthlyReport) (models.MonthlyReport, models.Notification, error)
 	Remove(ctx context.Context, month time.Time, user pgtype.UUID) ([]string, error)
-	List(ctx context.Context, userID pgtype.UUID) ([]models.MonthlyReport, error)
+	List(ctx context.Context, userID pgtype.UUID, limit, offset int) ([]models.MonthlyReport, int, error)
 	Get(ctx context.Context, userID, id pgtype.UUID) (models.MonthlyReport, error)
 }
 
@@ -366,9 +366,10 @@ func (s *Service) build(ctx context.Context, c repo.Candidate, month time.Time, 
 	return d, true, nil
 }
 
-// List returns the user's reports, newest first.
-func (s *Service) List(ctx context.Context, userID pgtype.UUID) ([]models.MonthlyReport, error) {
-	return s.d.Store.List(ctx, userID)
+// List returns a page of the user's reports, newest first, and how many
+// they have in all.
+func (s *Service) List(ctx context.Context, userID pgtype.UUID, limit, offset int) ([]models.MonthlyReport, int, error) {
+	return s.d.Store.List(ctx, userID, limit, offset)
 }
 
 // Open returns one of the user's reports and its PDF; the caller closes

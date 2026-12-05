@@ -172,3 +172,5 @@ func TestPushOff(t *testing.T) {
 		t.Errorf("Subscribe = %v", err)
 	}
 }
+
+func (s *store) Delete(context.Context, pgtype.UUID, pgtype.UUID) error { return nil }

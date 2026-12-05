@@ -519,6 +519,13 @@ definitions:
       endpoint:
         example: https://fcm.googleapis.com/fcm/send/…
         type: string
+      expirationTime:
+        description: |-
+          ExpirationTime is when the push service ends the subscription (ms
+          since the epoch); browsers send null. Accepted and not stored: an
+          expired subscription is deleted when a push to it fails.
+        type: integer
+        x-nullable: true
       keys:
         properties:
           auth:
@@ -2410,7 +2417,21 @@ paths:
   /api/v1/monthly-reports:
     get:
       description: The PDF reports made for you on the 1st of each month, newest month
-        first.
+        first, a page at a time.
+      parameters:
+      - default: 10
+        description: Page size
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      - default: 0
+        description: Reports to skip
+        in: query
+        minimum: 0
+        name: offset
+        type: integer
       produces:
       - application/json
       responses:
@@ -2418,13 +2439,17 @@ paths:
           description: OK
           schema:
             allOf:
-            - $ref: '#/definitions/Envelope'
+            - $ref: '#/definitions/PaginatedEnvelope'
             - properties:
                 data:
                   items:
                     $ref: '#/definitions/MonthlyReport'
                   type: array
               type: object
+        "400":
+          description: Invalid limit or offset
+          schema:
+            $ref: '#/definitions/Problem'
         "401":
           description: Not signed in
           schema:
@@ -2487,6 +2512,33 @@ paths:
       security:
       - BearerAuth: []
       summary: List your notifications
+      tags:
+      - notifications
+  /api/v1/notifications/{id}:
+    delete:
+      description: Removes it from your inbox. A monthly report it announced stays
+        in /api/v1/monthly-reports.
+      parameters:
+      - description: Notification ID
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "404":
+          description: No such notification of yours
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: Dismiss a notification
       tags:
       - notifications
   /api/v1/notifications/{id}/read:

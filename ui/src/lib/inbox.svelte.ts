@@ -4,7 +4,7 @@
 
 import { del, get, post, put } from './api';
 import { monthLabel } from './format';
-import type { MonthlyReport, Notification, PushStatus } from './types';
+import type { MonthlyReport, Notification, PageMeta, PushStatus } from './types';
 
 export const inbox = $state({ unread: 0 });
 
@@ -28,9 +28,16 @@ export async function markAllRead(): Promise<void> {
 	inbox.unread = 0;
 }
 
-export async function listReports(): Promise<MonthlyReport[]> {
-	const { data } = await get<MonthlyReport[]>('/monthly-reports');
-	return data;
+/** Removes a notification from the inbox; its report stays. */
+export async function dismissNotification(n: Notification): Promise<void> {
+	await del(`/notifications/${n.id}`);
+	if (!n.read_at) await refreshUnread();
+}
+
+/** A page of the user's reports, newest first, and how many there are. */
+export async function listReports(limit: number, offset = 0): Promise<{ data: MonthlyReport[]; meta: PageMeta }> {
+	const { data, meta } = await get<MonthlyReport[]>('/monthly-reports', { query: { limit, offset: offset || undefined } });
+	return { data, meta: meta ?? { total: data.length, limit, offset } };
 }
 
 /** "novembar 2026." for a report's month. */

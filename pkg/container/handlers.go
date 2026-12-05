@@ -248,6 +248,11 @@ func (c *Container) MarkNotificationReadHandler() sienna.HandlerFunc {
 	return notifications.MarkRead(c.NotificationsService())
 }
 
+// DismissNotificationHandler handles DELETE /api/v1/notifications/{id}.
+func (c *Container) DismissNotificationHandler() sienna.HandlerFunc {
+	return notifications.Dismiss(c.NotificationsService())
+}
+
 // MarkNotificationsReadHandler handles POST /api/v1/notifications/read.
 func (c *Container) MarkNotificationsReadHandler() sienna.HandlerFunc {
 	return notifications.MarkAllRead(c.NotificationsService())

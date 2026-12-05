@@ -2151,7 +2151,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "The PDF reports made for you on the 1st of each month, newest month first.",
+                "description": "The PDF reports made for you on the 1st of each month, newest month first, a page at a time.",
                 "produces": [
                     "application/json"
                 ],
@@ -2159,13 +2159,32 @@
                     "notifications"
                 ],
                 "summary": "List your monthly reports",
+                "parameters": [
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 10,
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "minimum": 0,
+                        "type": "integer",
+                        "default": 0,
+                        "description": "Reports to skip",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/Envelope"
+                                    "$ref": "#/definitions/PaginatedEnvelope"
                                 },
                                 {
                                     "type": "object",
@@ -2179,6 +2198,12 @@
                                     }
                                 }
                             ]
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid limit or offset",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
                         }
                     },
                     "401": {
@@ -2339,6 +2364,47 @@
                     },
                     "401": {
                         "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/notifications/{id}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Removes it from your inbox. A monthly report it announced stays in /api/v1/monthly-reports.",
+                "tags": [
+                    "notifications"
+                ],
+                "summary": "Dismiss a notification",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Notification ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "404": {
+                        "description": "No such notification of yours",
                         "schema": {
                             "$ref": "#/definitions/Problem"
                         }
@@ -3767,6 +3833,11 @@
                 "endpoint": {
                     "type": "string",
                     "example": "https://fcm.googleapis.com/fcm/send/…"
+                },
+                "expirationTime": {
+                    "description": "ExpirationTime is when the push service ends the subscription (ms\nsince the epoch); browsers send null. Accepted and not stored: an\nexpired subscription is deleted when a push to it fails.",
+                    "type": "integer",
+                    "x-nullable": true
                 },
                 "keys": {
                     "type": "object",

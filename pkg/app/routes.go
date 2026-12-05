@@ -121,6 +121,7 @@ func New(c *container.Container) (*sienna.Router, error) {
 		api.Get("/notifications/unread", c.UnreadNotificationsHandler(), auth.Require())
 		api.Post("/notifications/read", c.MarkNotificationsReadHandler(), auth.Require())
 		api.Post("/notifications/{id}/read", c.MarkNotificationReadHandler(), auth.Require())
+		api.Delete("/notifications/{id}", c.DismissNotificationHandler(), auth.Require())
 		api.Get("/monthly-reports", c.MonthlyReportsHandler(), auth.Require())
 		api.Get("/monthly-reports/{id}/pdf", c.MonthlyReportPDFHandler(), auth.Require())
 		api.Get("/push", c.PushHandler(), auth.Require())

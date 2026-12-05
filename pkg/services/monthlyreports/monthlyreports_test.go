@@ -79,8 +79,8 @@ func (s *store) Remove(_ context.Context, month time.Time, user pgtype.UUID) ([]
 	return keys, nil
 }
 
-func (s *store) List(context.Context, pgtype.UUID) ([]models.MonthlyReport, error) {
-	return s.reports, nil
+func (s *store) List(context.Context, pgtype.UUID, int, int) ([]models.MonthlyReport, int, error) {
+	return s.reports, len(s.reports), nil
 }
 
 func (s *store) Get(_ context.Context, user, id pgtype.UUID) (models.MonthlyReport, error) {

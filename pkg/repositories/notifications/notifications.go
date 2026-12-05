@@ -75,6 +75,21 @@ func (r *Repository) MarkAllRead(ctx context.Context, userID pgtype.UUID) error 
 	return err
 }
 
+// Delete removes one of the user's notifications, or returns
+// repositories.ErrNotFound. The report it announced stays.
+func (r *Repository) Delete(ctx context.Context, userID, id pgtype.UUID) error {
+	tag, err := r.db.Exec(ctx, `DELETE FROM notifications WHERE id = $1 AND user_id = $2`, id, userID)
+	if err != nil {
+		return err
+	}
+
+	if tag.RowsAffected() == 0 {
+		return repositories.ErrNotFound
+	}
+
+	return nil
+}
+
 // PutSubscription stores a browser's subscription for its session. A
 // browser that subscribed before (same endpoint) is moved to this user
 // and session, with its new keys.
