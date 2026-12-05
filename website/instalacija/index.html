@@ -85,7 +85,7 @@
 					repozitorijuma, iz izdanja koje instalirate (spisak je na
 					<a href="https://github.com/dusnm/sitnis/releases">GitHubu</a>):
 				</p>
-				<pre><code>sudo git clone --branch v0.0.7 https://github.com/dusnm/sitnis.git /opt/sitnis
+				<pre><code>sudo git clone --branch v0.0.8 https://github.com/dusnm/sitnis.git /opt/sitnis
 cd /opt/sitnis</code></pre>
 
 				<h3>2. Podesite tajne</h3>
@@ -102,7 +102,7 @@ sudo chmod 600 docker/prod/.env</code></pre>
 							<tr><td><code>POWERSYNC_DB_PASSWORD</code></td><td>Lozinka uloge za buduću sinhronizaciju mobilne aplikacije (PowerSync).</td><td>hex</td></tr>
 							<tr><td><code>APP_SIGNING_KEY</code></td><td>Potpisuje sesije. Ako ga promenite, svi se odjavljuju.</td><td>base64</td></tr>
 							<tr><td><code>APP_TOTP_KEY</code></td><td>Šifruje tajne za dvostepenu prijavu. <strong>Ako ga izgubite, niko više ne može da se prijavi dvostepeno</strong>, pa čuvajte kopiju odvojeno od rezervnih kopija baze.</td><td>base64</td></tr>
-							<tr><td><code>SITNIS_VERSION</code></td><td>Izdanje koje se pokreće, npr. <code>0.0.7</code>.</td><td></td></tr>
+							<tr><td><code>SITNIS_VERSION</code></td><td>Izdanje koje se pokreće, npr. <code>0.0.8</code>.</td><td></td></tr>
 						</tbody>
 					</table>
 				</div>
@@ -163,10 +163,10 @@ echo "$DB_PASSWORD"   # treba vam za APP_DATABASE_URL</code></pre>
 
 				<h3>2. Izgradite program</h3>
 				<p>Potrebni su Go 1.26 i Node.js 22:</p>
-				<pre><code>git clone --branch v0.0.7 https://github.com/dusnm/sitnis.git
+				<pre><code>git clone --branch v0.0.8 https://github.com/dusnm/sitnis.git
 cd sitnis
 (cd ui &amp;&amp; npm ci &amp;&amp; npm run build)
-CGO_ENABLED=0 go build -ldflags="-s -w -X main.version=v0.0.7" -o sitnis ./main.go</code></pre>
+CGO_ENABLED=0 go build -ldflags="-s -w -X main.version=v0.0.8" -o sitnis ./main.go</code></pre>
 
 				<h3>3. Šema baze</h3>
 				<p>
