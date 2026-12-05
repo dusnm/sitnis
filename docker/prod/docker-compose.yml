@@ -45,7 +45,7 @@ services:
       start_period: 10s
 
   sitnis:
-    # Pin a release in .env (SITNIS_VERSION=0.0.6); see docs/deployment.md.
+    # Pin a release in .env (SITNIS_VERSION=0.0.7); see docs/deployment.md.
     image: dusnm1/sitnis:${SITNIS_VERSION:-latest}
     restart: unless-stopped
     depends_on:
