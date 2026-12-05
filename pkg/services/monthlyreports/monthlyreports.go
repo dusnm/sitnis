@@ -331,10 +331,17 @@ func (s *Service) build(ctx context.Context, c repo.Candidate, month time.Time, 
 		d.Unconverted = append(d.Unconverted, pdfreport.CurrencyAmount{Currency: u.Currency, Amount: u.Original})
 	}
 
-	if r.Rates != nil && len(r.RatesUsed) > 0 {
-		d.RatesNote = fmt.Sprintf("Iznosi u valutama %s preračunati su po srednjem kursu NBS br. %d od %s",
-			strings.Join(r.RatesUsed, ", "), r.Rates.No, pdfreport.Date(r.Rates.Date))
+	var notes []string
+	if r.Requested != "" {
+		notes = append(notes, fmt.Sprintf("Izveštaj je u dinarima: za %s nije bilo kursa.", r.Requested))
 	}
+
+	if r.Rates != nil && len(r.RatesUsed) > 0 {
+		notes = append(notes, fmt.Sprintf("Iznosi su preračunati po srednjem kursu NBS br. %d od %s (%s).",
+			r.Rates.No, pdfreport.Date(r.Rates.Date), strings.Join(r.RatesUsed, ", ")))
+	}
+
+	d.RatesNote = strings.Join(notes, " ")
 
 	slices.SortStableFunc(list, func(a, b models.Expense) int { return a.IssuedAt.Compare(b.IssuedAt) })
 

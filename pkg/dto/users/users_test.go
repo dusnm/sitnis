@@ -25,3 +25,17 @@ func TestUpdateRequestValidate(t *testing.T) {
 		}
 	}
 }
+
+func TestUpdateRequestCurrency(t *testing.T) {
+	for _, c := range []string{"", "RSD", "EUR", "USD", "CHF", "GBP"} {
+		if err := (users.UpdateRequest{DisplayName: "Ana", Currency: c}).Validate(); err != nil {
+			t.Errorf("%q refused: %v", c, err)
+		}
+	}
+
+	for _, c := range []string{"JPY", "XYZ", "eur", "DEM"} {
+		if err := (users.UpdateRequest{DisplayName: "Ana", Currency: c}).Validate(); err == nil {
+			t.Errorf("%q accepted", c)
+		}
+	}
+}

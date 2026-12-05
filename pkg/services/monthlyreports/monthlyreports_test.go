@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"math/big"
 	"testing"
 	"time"
 
@@ -93,13 +94,23 @@ func (s *store) Get(_ context.Context, user, id pgtype.UUID) (models.MonthlyRepo
 	return models.MonthlyReport{}, ErrNotFound
 }
 
-type reporter struct{ queries []reports.Query }
+// reporter answers with base, in RSD unless base says otherwise.
+type reporter struct {
+	queries []reports.Query
+	base    reports.Report
+}
 
 func (r *reporter) Report(_ context.Context, _ models.Scope, q reports.Query) (reports.Report, error) {
 	r.queries = append(r.queries, q)
 	cur, prev, err := reports.Resolve(q.Spec, time.Date(2026, 12, 5, 12, 0, 0, 0, belgrade), belgrade)
 
-	return reports.Report{Period: cur, Previous: prev, Currency: "RSD", Total: 10000, Count: 1}, err
+	out := r.base
+	out.Period, out.Previous, out.Total, out.Count = cur, prev, 10000, 1
+	if out.Currency == "" {
+		out.Currency = "RSD"
+	}
+
+	return out, err
 }
 
 // expenses has one expense, by owner, for household.
@@ -317,5 +328,41 @@ func TestNextMonthly(t *testing.T) {
 
 	if got := LastMonth(time.Date(2026, 1, 1, 0, 30, 0, 0, belgrade), belgrade); !got.Equal(time.Date(2025, 12, 1, 0, 0, 0, 0, belgrade)) {
 		t.Errorf("LastMonth = %v", got)
+	}
+}
+
+func TestBuildNotes(t *testing.T) {
+	list := &models.RateList{No: 231, Date: time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC),
+		Rates: map[string]models.Rate{"EUR": {Unit: 1, Middle: big.NewRat(1176467, 10000)}}}
+
+	cases := []struct {
+		name string
+		base reports.Report
+		want string
+	}{
+		{"in euros", reports.Report{Currency: "EUR", Rates: list, RatesUsed: []string{"EUR"}},
+			"Iznosi su preračunati po srednjem kursu NBS br. 231 od 03.12.2026. (EUR)."},
+		{"no rate for CHF", reports.Report{Requested: "CHF"},
+			"Izveštaj je u dinarima: za CHF nije bilo kursa."},
+		{"dinars only", reports.Report{}, ""},
+	}
+
+	for _, c := range cases {
+		f := newFixture()
+		f.reporter.base = c.base
+		month := time.Date(2026, 11, 1, 0, 0, 0, 0, belgrade)
+
+		d, ok, err := f.svc.build(context.Background(), f.ana, month, -1)
+		if err != nil || !ok {
+			t.Fatalf("%s: %v, %v", c.name, ok, err)
+		}
+
+		if d.RatesNote != c.want {
+			t.Errorf("%s: note %q, want %q", c.name, d.RatesNote, c.want)
+		}
+
+		if want := c.base.Currency; want != "" && d.Currency != want {
+			t.Errorf("%s: currency %s, want %s", c.name, d.Currency, want)
+		}
 	}
 }

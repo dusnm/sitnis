@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"sitnis/pkg/models"
+	"sitnis/pkg/rates"
 	"sitnis/pkg/repositories/stats"
 	ratesvc "sitnis/pkg/services/rates"
 )
@@ -175,5 +176,54 @@ func TestBucketStarts(t *testing.T) {
 
 	if months := bucketStarts(p, Month); len(months) != 3 || months[2].Format(time.DateOnly) != "2026-12-01" {
 		t.Fatalf("months %v", months)
+	}
+}
+
+func TestReportInEuros(t *testing.T) {
+	r, err := newReports(fakeRates{}, 1).Report(context.Background(), models.Scope{}, Query{Spec: Spec{Kind: CalendarMonth}, Currency: "EUR"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	list, _ := fakeRates{}.Latest(context.Background())
+	dinars, err := rates.Convert(list, 50000, "RSD", "EUR")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 500.00 RSD in euros, plus 12.50 EUR as is; GBP has no rate.
+	if r.Currency != "EUR" || r.Requested != "" || r.Total != dinars+1250 || len(r.Unconverted) != 1 {
+		t.Fatalf("currency %s (requested %q), total %d, unconverted %+v", r.Currency, r.Requested, r.Total, r.Unconverted)
+	}
+
+	// The euro's own rate is what the dinars went through; RSD has none.
+	if r.Rates == nil || len(r.RatesUsed) != 1 || r.RatesUsed[0] != "EUR" {
+		t.Fatalf("rates used %v", r.RatesUsed)
+	}
+}
+
+func TestReportFallsBackToDinars(t *testing.T) {
+	cases := []struct {
+		name     string
+		rates    fakeRates
+		currency string
+	}{
+		{"no rate for CHF", fakeRates{}, "CHF"},
+		{"no list at all", fakeRates{err: ratesvc.ErrNoRates}, "EUR"},
+	}
+
+	for _, c := range cases {
+		r, err := newReports(c.rates, 1).Report(context.Background(), models.Scope{}, Query{Spec: Spec{Kind: CalendarMonth}, Currency: c.currency})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if r.Currency != "RSD" || r.Requested != c.currency {
+			t.Errorf("%s: currency %s, requested %q", c.name, r.Currency, r.Requested)
+		}
+
+		if c.rates.err == nil && r.Total != 50000+147063 {
+			t.Errorf("%s: total %d, want the dinar report's", c.name, r.Total)
+		}
 	}
 }

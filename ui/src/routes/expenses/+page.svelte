@@ -7,7 +7,7 @@
 	import ExpensesHeader from '#lib/components/ExpensesHeader.svelte';
 	import Money from '#lib/components/Money.svelte';
 	import { profile } from '#lib/profile.svelte.ts';
-	import { convert, rates } from '#lib/rates.svelte.ts';
+	import { convert, displayCurrency, rates } from '#lib/rates.svelte.ts';
 	import { count, date, initials, money, monthKey, monthLabel } from '#lib/format.ts';
 	import { memberName } from '#lib/members.ts';
 	import { message } from '#lib/messages.ts';
@@ -85,7 +85,7 @@
 	// A month's total in the user's currency; amounts without a rate are
 	// added after it in their own currency.
 	function monthTotal(totals: Map<string, number>): string {
-		const target = profile.data?.currency ?? 'RSD';
+		const target = displayCurrency(rates.list, profile.data?.currency);
 		let sum = 0;
 		let converted = false;
 		const rest: string[] = [];

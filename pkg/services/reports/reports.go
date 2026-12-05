@@ -1,7 +1,8 @@
 // Package reports summarizes a household's spending over a period, in
 // one currency: amounts in others are converted at today's NBS official
 // middle rate. Amounts that can't be converted (no rate) are reported
-// apart, never dropped silently.
+// apart, never dropped silently. When the currency asked for has no rate
+// itself, the report is in dinars (Report.Requested says so).
 package reports
 
 import (
@@ -62,6 +63,9 @@ type Report struct {
 	Period, Previous Period
 	Bucket           Bucket
 	Currency         string
+	// Requested is the currency asked for when the report is in RSD
+	// instead, because there was no rate for it; empty otherwise.
+	Requested string
 	// Rates is the list conversions used; nil when nothing needed one or
 	// no list is available.
 	Rates *models.RateList
@@ -161,7 +165,12 @@ func (c *converter) convert(amount int64, from string) (int64, bool) {
 		return 0, false
 	}
 
-	c.used[from] = true
+	// Every rate the conversion went through; RSD has none.
+	for _, cur := range []string{from, c.to} {
+		if cur != models.DefaultCurrency {
+			c.used[cur] = true
+		}
+	}
 
 	return v, true
 }
@@ -189,11 +198,19 @@ func (s *Service) Report(ctx context.Context, sc models.Scope, q Query) (Report,
 		return Report{}, err
 	}
 
+	// Without a rate for the currency asked for, nothing else could be
+	// converted to it: report in dinars instead.
+	var requested string
+	if to != models.DefaultCurrency && (conv.list == nil || !hasRate(*conv.list, to)) {
+		requested, to = to, models.DefaultCurrency
+		conv.to = to
+	}
+
 	f := stats.Filter{HouseholdID: sc.HouseholdID, Owner: q.Owner, From: cur.From, To: cur.To}
 	pf := f
 	pf.From, pf.To = prev.From, prev.To
 
-	r := Report{Period: cur, Previous: prev, Bucket: cur.Bucket(), Currency: to}
+	r := Report{Period: cur, Previous: prev, Bucket: cur.Bucket(), Currency: to, Requested: requested}
 
 	// Totals, and what couldn't be converted.
 	totals, err := s.store.Totals(ctx, f)
@@ -414,4 +431,10 @@ func bucketStarts(p Period, b Bucket) []time.Time {
 	}
 
 	return out
+}
+
+// hasRate reports whether the list has a rate for currency.
+func hasRate(list models.RateList, currency string) bool {
+	_, ok := list.Rates[currency]
+	return ok
 }

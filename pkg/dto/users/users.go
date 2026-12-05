@@ -18,9 +18,9 @@ const MaxDisplayName = 100
 // UpdateRequest replaces a user's profile details.
 type UpdateRequest struct {
 	DisplayName string `json:"display_name"`
-	// Currency is what amounts are shown in (only RSD for now); omitted,
+	// Currency is what amounts are shown in (RSD, EUR, USD, CHF or GBP); omitted,
 	// it stays as it is.
-	Currency string `json:"currency,omitempty" enums:"RSD" example:"RSD"`
+	Currency string `json:"currency,omitempty" enums:"RSD,EUR,USD,CHF,GBP" example:"RSD"`
 	// ReportScope is whose expenses the monthly report covers: the
 	// household's or only your own; omitted, it stays as it is.
 	ReportScope string `json:"report_scope,omitempty" enums:"household,own" example:"household"`

@@ -6,8 +6,11 @@ import (
 	"time"
 )
 
-// ReportCurrencies are the currencies a user may choose to see amounts in.
-var ReportCurrencies = []string{"RSD"}
+// ReportCurrencies are the currencies a user may choose to see amounts in:
+// the dinar and the four most used foreign currencies, all on every NBS
+// middle rate list. Amounts are shown in RSD while the chosen one has no
+// rate (see services/reports).
+var ReportCurrencies = []string{"RSD", "EUR", "USD", "CHF", "GBP"}
 
 // ValidReportCurrency reports whether c is one of ReportCurrencies.
 func ValidReportCurrency(c string) bool { return slices.Contains(ReportCurrencies, c) }

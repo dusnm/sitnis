@@ -21,7 +21,8 @@ CREATE TABLE users (
     -- when the user has no photo.
     photo_key     text CHECK (photo_key <> ''),
     -- The currency amounts are shown in (stats, lists); others are
-    -- converted at the NBS middle rate. Only RSD is offered for now.
+    -- converted at the NBS middle rate. RSD, EUR, USD, CHF or GBP
+    -- (models.ReportCurrencies).
     currency      char(3) NOT NULL DEFAULT 'RSD' CHECK (currency ~ '^[A-Z]{3}$'),
     -- Whose expenses the monthly report covers: the whole household's,
     -- or only the user's own.

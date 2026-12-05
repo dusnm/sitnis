@@ -170,6 +170,8 @@ export interface Stats {
 	previous: StatsRange;
 	bucket: 'day' | 'week' | 'month';
 	currency: string;
+	/** The currency asked for, when the report is in RSD because it had no rate. */
+	requested_currency?: string;
 	rates?: { list_date: string; nbs_no: number; used: { currency: string; unit: number; middle: string }[] };
 	total: number;
 	previous_total: number;

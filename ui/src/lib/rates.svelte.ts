@@ -85,3 +85,16 @@ export function convert(list: RateList | null, minor: number, from: string, to: 
 
 	return Number(roundDiv(num, den));
 }
+
+/** Whether the list has a rate for currency (RSD always has one). */
+export function hasRate(list: RateList | null, currency: string): boolean {
+	return currency === 'RSD' || !!list?.rates.some((r) => r.currency === currency);
+}
+
+/**
+ * The currency amounts are shown in: the one the user chose while there's a
+ * rate for it, RSD otherwise (as the server's reports do).
+ */
+export function displayCurrency(list: RateList | null, chosen: string | undefined): string {
+	return chosen && hasRate(list, chosen) ? chosen : 'RSD';
+}

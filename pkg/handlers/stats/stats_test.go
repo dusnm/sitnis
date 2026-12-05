@@ -75,6 +75,10 @@ func TestStats(t *testing.T) {
 		t.Fatalf("query %+v", q)
 	}
 
+	if rec := serve(rep, rates{}, me, "/api/v1/stats?currency=EUR"); rec.Code != http.StatusOK || rep.got.Currency != "EUR" {
+		t.Fatalf("currency=EUR: %d, query %+v", rec.Code, rep.got)
+	}
+
 	if serve(rep, rates{}, me, "/api/v1/stats"); rep.got.Spec.Kind != reports.CalendarMonth {
 		t.Fatalf("default period %q", rep.got.Spec.Kind)
 	}
@@ -83,7 +87,7 @@ func TestStats(t *testing.T) {
 		"/api/v1/stats?period=fortnight",
 		"/api/v1/stats?period=months&n=x",
 		"/api/v1/stats?owner_id=nope",
-		"/api/v1/stats?currency=EUR",
+		"/api/v1/stats?currency=JPY",
 		"/api/v1/stats?offset=1",
 	} {
 		if rec := serve(rep, rates{}, me, path); rec.Code != http.StatusUnprocessableEntity {

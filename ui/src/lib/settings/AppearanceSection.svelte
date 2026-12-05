@@ -5,6 +5,8 @@
 	import { message } from '#lib/messages.ts';
 	import { profile, setProfile } from '#lib/profile.svelte.ts';
 	import type { Profile } from '#lib/types.ts';
+	import { currencyName, DISPLAY_CURRENCIES } from '#lib/format.ts';
+	import { hasRate, rates } from '#lib/rates.svelte.ts';
 	const modes: { mode: ColorMode; label: string }[] = [
 		{ mode: 'dark', label: 'Tamni' },
 		{ mode: 'light', label: 'Svetli' },
@@ -31,6 +33,10 @@
 	}
 
 	// The display currency belongs to the account, not the device.
+	const chosen = $derived(profile.data?.currency ?? 'RSD');
+	// Without a rate (none fetched yet, or not on the list) amounts stay in
+	// dinars; only known once the list has loaded.
+	const noRate = $derived(rates.loadedOn !== '' && !hasRate(rates.list, chosen));
 	let currencyBusy = $state(false);
 	let currencyError = $state('');
 
@@ -136,17 +142,22 @@
 		<div class="row currency">
 			<select
 				aria-labelledby="currency-label"
-				value={profile.data?.currency ?? 'RSD'}
+				value={chosen}
 				disabled={!profile.data || currencyBusy}
 				onchange={(e) => setCurrency((e.currentTarget as HTMLSelectElement).value)}
 			>
-				<option value="RSD">RSD – srpski dinar</option>
+				{#each DISPLAY_CURRENCIES as c (c)}
+					<option value={c}>{c} – {currencyName(c)}</option>
+				{/each}
 			</select>
 			{#if currencyError}<span class="small error">{currencyError}</span>{/if}
 		</div>
 		<p class="small muted hint">
 			Važi za ceo nalog. Iznosi u drugim valutama preračunavaju se po zvaničnom srednjem kursu Narodne banke Srbije.
 		</p>
+		{#if noRate}
+			<p class="small notice">Kurs za {chosen} još nije dostupan; iznosi se prikazuju u dinarima.</p>
+		{/if}
 	</div>
 </section>
 

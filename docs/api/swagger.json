@@ -2500,7 +2500,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Replaces your display name and, when sent, the currency amounts are shown in (only RSD for now) and whose expenses your monthly report covers. A personal household still named after you follows.",
+                "description": "Replaces your display name and, when sent, the currency amounts are shown in (RSD, EUR, USD, CHF or GBP) and whose expenses your monthly report covers. A personal household still named after you follows.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3013,7 +3013,11 @@
                     },
                     {
                         "enum": [
-                            "RSD"
+                            "RSD",
+                            "EUR",
+                            "USD",
+                            "CHF",
+                            "GBP"
                         ],
                         "type": "string",
                         "description": "Report currency (default: yours)",
@@ -4172,6 +4176,11 @@
                         }
                     ]
                 },
+                "requested_currency": {
+                    "description": "RequestedCurrency is the currency asked for (yours, or the currency\nparameter) when the report is in RSD instead because there was no\nexchange rate for it.",
+                    "type": "string",
+                    "example": "EUR"
+                },
                 "top_items": {
                     "type": "array",
                     "items": {
@@ -4533,10 +4542,14 @@
             "type": "object",
             "properties": {
                 "currency": {
-                    "description": "Currency is what amounts are shown in (only RSD for now); omitted,\nit stays as it is.",
+                    "description": "Currency is what amounts are shown in (RSD, EUR, USD, CHF or GBP); omitted,\nit stays as it is.",
                     "type": "string",
                     "enum": [
-                        "RSD"
+                        "RSD",
+                        "EUR",
+                        "USD",
+                        "CHF",
+                        "GBP"
                     ],
                     "example": "RSD"
                 },

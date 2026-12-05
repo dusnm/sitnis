@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { money } from './format';
-import { convert, type RateList } from './rates.svelte';
+import { convert, displayCurrency, hasRate, type RateList } from './rates.svelte';
 
 // The same cases as pkg/rates/convert_test.go: both sides must agree.
 const list: RateList = {
@@ -44,5 +44,30 @@ describe('convert', () => {
 		expect(money(1000, 'JPY')).not.toMatch(/,00/);
 		expect(money(1250, 'EUR')).toMatch(/12,50/);
 		expect(money(1500, 'KWD')).toMatch(/1,500/);
+	});
+});
+
+describe('displayCurrency', () => {
+	const list: RateList = {
+		list_date: '2026-12-03',
+		nbs_no: 231,
+		source: 'NBS',
+		rates: [{ currency: 'EUR', unit: 1, middle: '117.6467', minor_units: 2 }]
+	};
+
+	it('is the chosen currency while it has a rate', () => {
+		expect(displayCurrency(list, 'EUR')).toBe('EUR');
+		expect(displayCurrency(list, 'RSD')).toBe('RSD');
+	});
+
+	it('falls back to dinars without one', () => {
+		expect(displayCurrency(list, 'CHF')).toBe('RSD');
+		expect(displayCurrency(null, 'EUR')).toBe('RSD');
+		expect(displayCurrency(list, undefined)).toBe('RSD');
+	});
+
+	it('knows dinars always have a rate', () => {
+		expect(hasRate(null, 'RSD')).toBe(true);
+		expect(hasRate(list, 'USD')).toBe(false);
 	});
 });

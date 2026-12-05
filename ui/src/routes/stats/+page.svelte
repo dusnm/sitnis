@@ -83,7 +83,6 @@
 	}
 
 	const foreign = $derived((stats?.by_currency ?? []).filter((c) => c.currency !== cur));
-	const rateOf = (c: string) => stats?.rates?.used.find((r) => r.currency === c);
 
 	// "1. dec – 31. dec 2026.", the year once when both ends share it.
 	const shortDay = utc({ day: 'numeric', month: 'short' });
@@ -239,14 +238,19 @@
 				</p>
 				<ul>
 					{#each foreign as c (c.currency)}
-						{@const r = rateOf(c.currency)}
-						<li>
-							{money(c.original_total, c.currency)} → {m(c.converted_total)}
-							{#if r}({r.unit} {c.currency} = {rateText(r.middle)} RSD){/if}
-						</li>
+						<li>{money(c.original_total, c.currency)} → {m(c.converted_total)}</li>
 					{/each}
 				</ul>
+				{#if stats.rates.used.length}
+					<p>Kurs: {stats.rates.used.map((r) => `${r.unit} ${r.currency} = ${rateText(r.middle)} RSD`).join(' · ')}</p>
+				{/if}
 			</section>
+		{/if}
+
+		{#if stats.requested_currency}
+			<div class="notice">
+				Kurs za {stats.requested_currency} još nije dostupan, pa su iznosi prikazani u dinarima.
+			</div>
 		{/if}
 
 		{#if stats.unconverted?.length}

@@ -37,6 +37,14 @@ const MINOR_UNITS: Record<string, number> = {
 /** How many decimal places a currency's amounts have. */
 export const minorUnits = (currency: string): number => MINOR_UNITS[currency] ?? 2;
 
+/** The currencies amounts can be shown in (the server's models.ReportCurrencies). */
+export const DISPLAY_CURRENCIES = ['RSD', 'EUR', 'USD', 'CHF', 'GBP'] as const;
+
+const currencyNames = new Intl.DisplayNames(LOCALE, { type: 'currency' });
+
+/** "evro" for EUR, in Serbian. */
+export const currencyName = (code: string) => currencyNames.of(code) ?? code;
+
 /** 345600 RSD para → "3.456,00 RSD". */
 export function money(minor: number, currency = 'RSD'): string {
 	const digits = minorUnits(currency);

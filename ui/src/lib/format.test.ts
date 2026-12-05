@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
 	calendarNames,
 	count,
+	currencyName,
+	DISPLAY_CURRENCIES,
 	date,
 	DATE_PLACEHOLDER,
 	dateText,
@@ -102,5 +104,11 @@ describe('Serbian date fields', () => {
 		expect(calendarNames.weekdaysLong[0]).toBe('ponedeljak');
 		expect(calendarNames.weekdaysLong[6]).toBe('nedelja');
 		expect(calendarNames.month(2026, 11)).toMatch(/decembar 2026/);
+	});
+});
+
+describe('currencyName', () => {
+	it('names the display currencies in Serbian', () => {
+		expect(DISPLAY_CURRENCIES.map(currencyName)).toEqual(['srpski dinar', 'evro', 'američki dolar', 'švajcarski franak', 'britanska funta']);
 	});
 });

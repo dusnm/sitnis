@@ -41,7 +41,7 @@ type Rates interface {
 //	@Param			from		query		string	false	"First day, for period=custom"	format(date)
 //	@Param			to			query		string	false	"Last day (included), for period=custom"	format(date)
 //	@Param			owner_id	query		string	false	"Only expenses this member added"	format(uuid)
-//	@Param			currency	query		string	false	"Report currency (default: yours)"	Enums(RSD)
+//	@Param			currency	query		string	false	"Report currency (default: yours)"	Enums(RSD, EUR, USD, CHF, GBP)
 //	@Success		200			{object}	apidoc.Envelope{data=dtorep.Stats}
 //	@Failure		401			{object}	apidoc.Problem	"Not signed in"
 //	@Failure		422			{object}	apidoc.Problem	"Invalid parameters (code validation_error)"

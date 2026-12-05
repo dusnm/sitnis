@@ -94,6 +94,10 @@ type Stats struct {
 	Previous Range  `json:"previous"`
 	Bucket   string `json:"bucket" enums:"day,week,month"`
 	Currency string `json:"currency" example:"RSD"`
+	// RequestedCurrency is the currency asked for (yours, or the currency
+	// parameter) when the report is in RSD instead because there was no
+	// exchange rate for it.
+	RequestedCurrency string `json:"requested_currency,omitempty" example:"EUR"`
 	// Rates is set when amounts in other currencies were converted.
 	Rates         *RatesInfo     `json:"rates,omitempty"`
 	Total         int64          `json:"total"`
@@ -118,7 +122,8 @@ func rng(p svc.Period) Range {
 func FromReport(r svc.Report) Stats {
 	out := Stats{
 		Period: rng(r.Period), Previous: rng(r.Previous), Bucket: string(r.Bucket), Currency: r.Currency,
-		Total: r.Total, PreviousTotal: r.PreviousTotal, Count: r.Count,
+		RequestedCurrency: r.Requested,
+		Total:             r.Total, PreviousTotal: r.PreviousTotal, Count: r.Count,
 		ByCategory: []Category{}, OverTime: []Point{}, TopMerchants: []Merchant{}, TopItems: []Item{}, ByCurrency: []CurrencyLine{},
 	}
 

@@ -75,7 +75,7 @@ func Get(svc Service) sienna.HandlerFunc {
 // Put handles PUT /api/v1/profile.
 //
 //	@Summary		Replace your profile's details
-//	@Description	Replaces your display name and, when sent, the currency amounts are shown in (only RSD for now) and whose expenses your monthly report covers. A personal household still named after you follows.
+//	@Description	Replaces your display name and, when sent, the currency amounts are shown in (RSD, EUR, USD, CHF or GBP) and whose expenses your monthly report covers. A personal household still named after you follows.
 //	@Tags			profile
 //	@Accept			json
 //	@Produce		json
