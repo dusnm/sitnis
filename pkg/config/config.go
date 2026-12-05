@@ -32,6 +32,10 @@ const (
 	EnvTOTPKey         = "APP_TOTP_KEY"
 	EnvPowerSyncAud    = "APP_POWERSYNC_AUDIENCE"
 	EnvPriceRefresh    = "APP_PRICE_REFRESH"
+	EnvMonthlyReports  = "APP_MONTHLY_REPORTS"
+	EnvVAPIDPublicKey  = "APP_VAPID_PUBLIC_KEY"
+	EnvVAPIDPrivateKey = "APP_VAPID_PRIVATE_KEY"
+	EnvVAPIDSubject    = "APP_VAPID_SUBJECT"
 	EnvUIDevURL        = "APP_UI_DEV_URL"
 	EnvTLSCert         = "APP_TLS_CERT"
 	EnvTLSKey          = "APP_TLS_KEY"
@@ -83,6 +87,18 @@ type Config struct {
 	// PriceRefresh runs the daily refresh of the retail price lists in
 	// serve (APP_PRICE_REFRESH, on by default).
 	PriceRefresh bool
+
+	// MonthlyReports makes everyone's monthly report on the 1st of each
+	// month in serve (APP_MONTHLY_REPORTS, on by default).
+	MonthlyReports bool
+
+	// VAPID identifies this server to browsers' push services (Web Push,
+	// RFC 8292): APP_VAPID_PUBLIC_KEY and APP_VAPID_PRIVATE_KEY are a
+	// P-256 key pair, base64url (`sitnis vapid-keys` makes one), and
+	// APP_VAPID_SUBJECT is how a push service can reach the operator, a
+	// mailto: or https: URL. Without them, notifications only go to the
+	// in-app inbox.
+	VAPID VAPID
 
 	// StorageDir (APP_STORAGE_DIR) holds stored files such as profile
 	// photos: var/storage in development, /var/lib/sitnis/storage (the
@@ -155,6 +171,19 @@ func New() (*Config, error) {
 	case "0", "false", "no", "off":
 	default:
 		errs = append(errs, fmt.Errorf("%s must be on or off, not %q", EnvPriceRefresh, v))
+	}
+
+	switch v := strings.ToLower(strings.TrimSpace(os.Getenv(EnvMonthlyReports))); v {
+	case "", "1", "true", "yes", "on":
+		cfg.MonthlyReports = true
+	case "0", "false", "no", "off":
+	default:
+		errs = append(errs, fmt.Errorf("%s must be on or off, not %q", EnvMonthlyReports, v))
+	}
+
+	cfg.VAPID, err = readVAPID()
+	if err != nil {
+		errs = append(errs, err)
 	}
 
 	if (cfg.TLSCert == "") != (cfg.TLSKey == "") {
@@ -244,6 +273,49 @@ func (cfg *Config) CheckServe() error {
 	}
 
 	return errors.Join(errs...)
+}
+
+// VAPID is the server's Web Push identity; zero when push is off.
+type VAPID struct {
+	PublicKey, PrivateKey string
+	// Subject is a mailto: or https: URL.
+	Subject string
+}
+
+// Enabled reports whether push notifications can be sent.
+func (v VAPID) Enabled() bool { return v.PublicKey != "" }
+
+// readVAPID reads the VAPID settings: all three or none.
+func readVAPID() (VAPID, error) {
+	v := VAPID{
+		PublicKey:  strings.TrimSpace(os.Getenv(EnvVAPIDPublicKey)),
+		PrivateKey: strings.TrimSpace(os.Getenv(EnvVAPIDPrivateKey)),
+		Subject:    strings.TrimSpace(os.Getenv(EnvVAPIDSubject)),
+	}
+
+	if v == (VAPID{}) {
+		return v, nil
+	}
+
+	var errs []error
+	if pub, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(v.PublicKey, "=")); err != nil || len(pub) != 65 || pub[0] != 4 {
+		errs = append(errs, fmt.Errorf("%s must be an uncompressed P-256 public key, base64url (sitnis vapid-keys)", EnvVAPIDPublicKey))
+	}
+
+	if priv, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(v.PrivateKey, "=")); err != nil || len(priv) != 32 {
+		errs = append(errs, fmt.Errorf("%s must be a P-256 private key, base64url (sitnis vapid-keys)", EnvVAPIDPrivateKey))
+	}
+
+	u, err := url.Parse(v.Subject)
+	if err != nil || !(u.Scheme == "mailto" && u.Opaque != "" || u.Scheme == "https" && u.Host != "") {
+		errs = append(errs, fmt.Errorf("%s must be a mailto: or https: URL, e.g. mailto:admin@example.com", EnvVAPIDSubject))
+	}
+
+	if len(errs) > 0 {
+		return VAPID{}, errors.Join(errs...)
+	}
+
+	return v, nil
 }
 
 // checkOrigin accepts an origin as browsers send it: scheme://host[:port],

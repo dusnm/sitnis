@@ -3,6 +3,7 @@
 
 import { goto } from '$app/navigation';
 import { clearSession, configure, get, hasSession, post, saveSession } from './api';
+import { forgetPush } from './inbox.svelte';
 import type { Household, Session } from './types';
 
 export const session = $state({
@@ -50,6 +51,9 @@ export async function signOut() {
 		// Signed out here either way.
 	}
 
+	// Signing out ended the session's push subscription on the server;
+	// the browser's goes too.
+	forgetPush();
 	clearSession();
 	session.signedIn = false;
 	session.household = null;

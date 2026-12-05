@@ -108,38 +108,9 @@ func (r *Repository) LastFinished(ctx context.Context) (time.Time, error) {
 }
 
 // Locker holds the refresh's advisory lock on a connection of its own.
-type Locker struct {
-	pool *pgxpool.Pool
-}
+type Locker = repositories.AdvisoryLock
 
 // NewLocker creates a locker.
 func NewLocker(pool *pgxpool.Pool) *Locker {
-	return &Locker{pool: pool}
-}
-
-// TryLock takes the refresh lock if no other server holds it. Call
-// release when done (it is a no-op when ok is false).
-func (l *Locker) TryLock(ctx context.Context) (release func(), ok bool, err error) {
-	conn, err := l.pool.Acquire(ctx)
-	if err != nil {
-		return func() {}, false, err
-	}
-
-	if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock($1)`, lockKey).Scan(&ok); err != nil || !ok {
-		conn.Release()
-		return func() {}, false, err
-	}
-
-	return func() {
-		// Unlock on a fresh context: the run's may be cancelled.
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-
-		if _, err := conn.Exec(ctx, `SELECT pg_advisory_unlock($1)`, lockKey); err != nil {
-			// The lock lives as long as the connection: drop it.
-			_ = conn.Conn().Close(ctx)
-		}
-
-		conn.Release()
-	}, true, nil
+	return repositories.NewAdvisoryLock(pool, lockKey)
 }

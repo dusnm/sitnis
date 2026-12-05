@@ -21,12 +21,19 @@ type UpdateRequest struct {
 	// Currency is what amounts are shown in (only RSD for now); omitted,
 	// it stays as it is.
 	Currency string `json:"currency,omitempty" enums:"RSD" example:"RSD"`
+	// ReportScope is whose expenses the monthly report covers: the
+	// household's or only your own; omitted, it stays as it is.
+	ReportScope string `json:"report_scope,omitempty" enums:"household,own" example:"household"`
 }
 
 // Validate implements sienna.Validator.
 func (r UpdateRequest) Validate() error {
 	var v sienna.ValidationError
 	CheckDisplayName(&v, "/display_name", r.DisplayName)
+
+	if r.ReportScope != "" && !models.ValidReportScope(r.ReportScope) {
+		v.Add("/report_scope", "must be one of: household, own")
+	}
 
 	if r.Currency != "" && !models.ValidReportCurrency(r.Currency) {
 		v.Add("/currency", "must be one of: "+strings.Join(models.ReportCurrencies, ", "))
@@ -108,6 +115,8 @@ type OwnProfile struct {
 	// Currency is what amounts are shown in; others are converted at the
 	// NBS middle rate.
 	Currency string `json:"currency" example:"RSD"`
+	// ReportScope is whose expenses the monthly report covers.
+	ReportScope string `json:"report_scope" enums:"household,own" example:"household"`
 	// PhotoVersion changes with each new photo; empty without one. The
 	// photo is at /api/v1/users/{id}/photo.
 	PhotoVersion string `json:"photo_version,omitempty"`
@@ -128,6 +137,7 @@ func FromOwn(u models.User, totp bool, invitesLeft int) OwnProfile {
 		Email:        u.Email,
 		DisplayName:  u.DisplayName,
 		Currency:     u.Currency,
+		ReportScope:  string(u.ReportScope),
 		PhotoVersion: models.PhotoVersion(u.PhotoKey),
 		TOTPEnabled:  totp,
 		Invites:      Quota{Limit: models.InvitesPerUser, Left: invitesLeft},

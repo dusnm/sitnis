@@ -69,6 +69,8 @@ export interface Profile {
 	display_name: string;
 	/** What amounts are shown in; others are converted at the NBS middle rate. */
 	currency: string;
+	/** Whose expenses the monthly report covers. */
+	report_scope: ReportScope;
 	photo_version?: string;
 	totp_enabled: boolean;
 	invites: { limit: number; left: number };
@@ -179,4 +181,31 @@ export interface Stats {
 	by_member?: { user_id: string; total: number }[];
 	by_currency: { currency: string; original_total: number; converted_total: number; count: number }[];
 	unconverted?: { currency: string; original_total: number; count: number }[];
+}
+
+export type ReportScope = 'household' | 'own';
+
+/** A month's PDF report; the file is at /monthly-reports/{id}/pdf. */
+export interface MonthlyReport {
+	id: string;
+	/** The month's first day, YYYY-MM-DD. */
+	month: string;
+	scope?: ReportScope;
+	size?: number;
+	created_at?: string;
+}
+
+/** An inbox entry; the app words it from its kind. */
+export interface Notification {
+	id: string;
+	kind: 'monthly_report';
+	created_at: string;
+	read_at?: string;
+	report?: MonthlyReport;
+}
+
+export interface PushStatus {
+	enabled: boolean;
+	public_key?: string;
+	subscribed: boolean;
 }

@@ -8,6 +8,8 @@ import (
 	"sitnis/pkg/repositories/expenses"
 	"sitnis/pkg/repositories/households"
 	"sitnis/pkg/repositories/invites"
+	"sitnis/pkg/repositories/monthlyreports"
+	"sitnis/pkg/repositories/notifications"
 	"sitnis/pkg/repositories/pricedownloads"
 	"sitnis/pkg/repositories/products"
 	"sitnis/pkg/repositories/rates"
@@ -32,6 +34,18 @@ type repositoryGetters struct {
 	invites    lazy[*invites.Repository]
 	rates      lazy[*rates.Repository]
 	stats      lazy[*stats.Repository]
+	reports    lazy[*monthlyreports.Repository]
+	notices    lazy[*notifications.Repository]
+}
+
+// MonthlyReportsRepository stores the monthly reports made for users.
+func (c *Container) MonthlyReportsRepository() *monthlyreports.Repository {
+	return c.repos.reports.get(func() *monthlyreports.Repository { return monthlyreports.New(c.dbtx()) })
+}
+
+// NotificationsRepository stores inboxes and push subscriptions.
+func (c *Container) NotificationsRepository() *notifications.Repository {
+	return c.repos.notices.get(func() *notifications.Repository { return notifications.New(c.dbtx()) })
 }
 
 // UsersRepository stores accounts.

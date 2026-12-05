@@ -64,8 +64,12 @@ services:
       APP_TRUSTED_PROXIES: ${APP_TRUSTED_PROXIES:-127.0.0.1,172.16.0.0/12}
       APP_REQUEST_ID_HEADER: X-Request-ID
       APP_PRICE_REFRESH: ${APP_PRICE_REFRESH:-on}
+      APP_MONTHLY_REPORTS: ${APP_MONTHLY_REPORTS:-on}
+      APP_VAPID_PUBLIC_KEY: ${APP_VAPID_PUBLIC_KEY:-}
+      APP_VAPID_PRIVATE_KEY: ${APP_VAPID_PRIVATE_KEY:-}
+      APP_VAPID_SUBJECT: ${APP_VAPID_SUBJECT:-}
     volumes:
-      # Profile photos.
+      # Profile photos and monthly reports.
       - storage:/var/lib/sitnis
 
 volumes:

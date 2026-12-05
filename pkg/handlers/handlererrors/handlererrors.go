@@ -17,6 +17,8 @@ import (
 	"sitnis/pkg/services/expenses"
 	"sitnis/pkg/services/households"
 	invitesvc "sitnis/pkg/services/invites"
+	"sitnis/pkg/services/monthlyreports"
+	"sitnis/pkg/services/notifications"
 	ratesvc "sitnis/pkg/services/rates"
 	"sitnis/pkg/services/receipts"
 	"sitnis/pkg/services/reports"
@@ -82,6 +84,11 @@ var rules = []rule{
 	{users.ErrPhotoTooLarge, http.StatusRequestEntityTooLarge, "The photo must be at most 15 MiB and 40 megapixels.", "photo_too_large"},
 	{receipts.ErrInvalidQR, http.StatusUnprocessableEntity, "The link is not a valid fiscal receipt.", "invalid_receipt_link"},
 	{receipts.ErrNotAPurchase, http.StatusUnprocessableEntity, "This receipt records no purchase (a training, pro forma or copy receipt).", "not_a_purchase"},
+
+	{notifications.ErrNotFound, http.StatusNotFound, "The notification was not found.", ""},
+	{monthlyreports.ErrNotFound, http.StatusNotFound, "The report was not found.", ""},
+	{notifications.ErrSubscription, http.StatusUnprocessableEntity, "The push subscription is not valid or not from a known push service.", "invalid_subscription"},
+	{notifications.ErrPushDisabled, http.StatusConflict, "Push notifications are not set up on this server.", "push_disabled"},
 
 	{receipts.ErrPortalUnavailable, http.StatusServiceUnavailable, "The Tax Administration portal is unavailable; try again later.", "portal_unavailable"},
 }

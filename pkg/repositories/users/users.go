@@ -28,13 +28,13 @@ func New(db repositories.DBTX) *Repository {
 	return &Repository{db: db}
 }
 
-const columns = `id, email, display_name, photo_key, currency`
+const columns = `id, email, display_name, photo_key, currency, report_scope`
 
 func scan(row pgx.Row) (models.User, error) {
 	var u models.User
 	var photo pgtype.Text
 
-	if err := row.Scan(&u.ID, &u.Email, &u.DisplayName, &photo, &u.Currency); err != nil {
+	if err := row.Scan(&u.ID, &u.Email, &u.DisplayName, &photo, &u.Currency, &u.ReportScope); err != nil {
 		return models.User{}, repositories.NotFound(err)
 	}
 
@@ -94,6 +94,11 @@ func (r *Repository) SetDisplayName(ctx context.Context, id pgtype.UUID, name st
 // SetCurrency sets the currency the user sees amounts in.
 func (r *Repository) SetCurrency(ctx context.Context, id pgtype.UUID, currency string) error {
 	return exactlyOne(r.db.Exec(ctx, `UPDATE users SET currency = $2 WHERE id = $1`, id, currency))
+}
+
+// SetReportScope sets whose expenses the user's monthly report covers.
+func (r *Repository) SetReportScope(ctx context.Context, id pgtype.UUID, scope models.ReportScope) error {
+	return exactlyOne(r.db.Exec(ctx, `UPDATE users SET report_scope = $2 WHERE id = $1`, id, scope))
 }
 
 // SetPhotoKey stores the key of the user's photo, or clears it (""), and

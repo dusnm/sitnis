@@ -42,6 +42,11 @@ func (f *fake) SetCurrency(_ context.Context, _ pgtype.UUID, c string) error {
 	return nil
 }
 
+func (f *fake) SetReportScope(_ context.Context, _ pgtype.UUID, s models.ReportScope) error {
+	f.user.ReportScope = s
+	return nil
+}
+
 func (f *fake) SetPhoto(_ context.Context, _ pgtype.UUID, b []byte) (models.User, error) {
 	if !bytes.HasPrefix(b, []byte{0xFF, 0xD8}) {
 		return models.User{}, users.ErrInvalidPhoto

@@ -13,6 +13,7 @@
 	import Avatar from '#lib/components/Avatar.svelte';
 	import { loadProfile, profile, setProfile } from '#lib/profile.svelte.ts';
 	import { loadRates, resetRates } from '#lib/rates.svelte.ts';
+	import { inbox, refreshUnread } from '#lib/inbox.svelte.ts';
 
 	let { children } = $props();
 
@@ -46,13 +47,36 @@
 				loadSettings().catch(() => {});
 				loadProfile().catch(() => {});
 				loadRates();
+				refreshUnread();
 			} else {
+				inbox.unread = 0;
 				resetCategories();
 				setProfile(null);
 				clearPhotos();
 				resetRates();
 			}
 		});
+	});
+
+	// The unread badge: again whenever the app comes back to the screen, and
+	// when the service worker shows a push. A tapped push may ask to open a
+	// page when the worker can't navigate this one itself.
+	$effect(() => {
+		if (!session.signedIn) return;
+
+		const visible = () => document.visibilityState === 'visible' && refreshUnread();
+		const message = (e: MessageEvent) => {
+			if (e.data?.type === 'notification') refreshUnread();
+			if (e.data?.type === 'open' && typeof e.data.url === 'string' && e.data.url.startsWith('/')) goto(e.data.url);
+		};
+
+		document.addEventListener('visibilitychange', visible);
+		navigator.serviceWorker?.addEventListener('message', message);
+
+		return () => {
+			document.removeEventListener('visibilitychange', visible);
+			navigator.serviceWorker?.removeEventListener('message', message);
+		};
 	});
 
 	// The cookie's settings were applied before paint (app.html); this also
@@ -110,6 +134,10 @@
 					<a href={t.href} class:active={active(t)}>{t.label}</a>
 				{/each}
 			</nav>
+			<a class="bell" href="/inbox" class:active={under('/inbox')} aria-label={inbox.unread ? `Obaveštenja: ${inbox.unread} nepročitano` : 'Obaveštenja'}>
+				<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15Z M10 21a2.2 2.2 0 0 0 4 0" /></svg>
+				{#if inbox.unread}<span class="badge">{inbox.unread > 9 ? '9+' : inbox.unread}</span>{/if}
+			</a>
 			<div class="user">
 				<button class="btn ghost small" onclick={() => (menuOpen = !menuOpen)} aria-expanded={menuOpen} aria-haspopup="menu" aria-label="Korisnički meni">
 					<Avatar userID={session.userID} version={profile.data?.photo_version} name={session.name} />
@@ -233,9 +261,51 @@
 		background: var(--surface-2);
 	}
 
+	.bell {
+		position: relative;
+		display: grid;
+		place-items: center;
+		width: 40px;
+		height: 40px;
+		margin-left: auto;
+		margin-right: -16px;
+		border-radius: 50%;
+		color: var(--muted);
+	}
+
+	.bell:hover,
+	.bell.active {
+		background: var(--surface-2);
+		color: var(--text);
+	}
+
+	.bell svg {
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.8;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+
+	.badge {
+		position: absolute;
+		top: 3px;
+		right: 2px;
+		min-width: 18px;
+		height: 18px;
+		padding: 0 5px;
+		border-radius: 9px;
+		background: var(--accent);
+		color: var(--on-accent);
+		font-size: 0.7rem;
+		font-weight: 700;
+		line-height: 18px;
+		text-align: center;
+		box-shadow: 0 0 0 2px var(--bg);
+	}
+
 	.user {
 		position: relative;
-		margin-left: auto;
 	}
 
 	.menu {

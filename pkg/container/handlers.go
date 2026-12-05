@@ -8,6 +8,7 @@ import (
 	"sitnis/pkg/handlers/expenses"
 	"sitnis/pkg/handlers/households"
 	"sitnis/pkg/handlers/invites"
+	"sitnis/pkg/handlers/notifications"
 	"sitnis/pkg/handlers/profile"
 	"sitnis/pkg/handlers/receipts"
 	"sitnis/pkg/handlers/settings"
@@ -230,4 +231,49 @@ func (c *Container) RenameCategoryHandler() sienna.HandlerFunc {
 // DeleteCategoryHandler handles DELETE /api/v1/categories/{id}.
 func (c *Container) DeleteCategoryHandler() sienna.HandlerFunc {
 	return categories.Delete(c.CategoriesService())
+}
+
+// NotificationsHandler handles GET /api/v1/notifications.
+func (c *Container) NotificationsHandler() sienna.HandlerFunc {
+	return notifications.List(c.NotificationsService())
+}
+
+// UnreadNotificationsHandler handles GET /api/v1/notifications/unread.
+func (c *Container) UnreadNotificationsHandler() sienna.HandlerFunc {
+	return notifications.Unread(c.NotificationsService())
+}
+
+// MarkNotificationReadHandler handles POST /api/v1/notifications/{id}/read.
+func (c *Container) MarkNotificationReadHandler() sienna.HandlerFunc {
+	return notifications.MarkRead(c.NotificationsService())
+}
+
+// MarkNotificationsReadHandler handles POST /api/v1/notifications/read.
+func (c *Container) MarkNotificationsReadHandler() sienna.HandlerFunc {
+	return notifications.MarkAllRead(c.NotificationsService())
+}
+
+// MonthlyReportsHandler handles GET /api/v1/monthly-reports.
+func (c *Container) MonthlyReportsHandler() sienna.HandlerFunc {
+	return notifications.ListReports(c.MonthlyReportsService())
+}
+
+// MonthlyReportPDFHandler handles GET /api/v1/monthly-reports/{id}/pdf.
+func (c *Container) MonthlyReportPDFHandler() sienna.HandlerFunc {
+	return notifications.ReportPDF(c.MonthlyReportsService())
+}
+
+// PushHandler handles GET /api/v1/push.
+func (c *Container) PushHandler() sienna.HandlerFunc {
+	return notifications.Push(c.NotificationsService())
+}
+
+// SubscribePushHandler handles PUT /api/v1/push/subscription.
+func (c *Container) SubscribePushHandler() sienna.HandlerFunc {
+	return notifications.Subscribe(c.NotificationsService())
+}
+
+// UnsubscribePushHandler handles DELETE /api/v1/push/subscription.
+func (c *Container) UnsubscribePushHandler() sienna.HandlerFunc {
+	return notifications.Unsubscribe(c.NotificationsService())
 }

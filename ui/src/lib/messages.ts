@@ -3,6 +3,8 @@
 import { ApiError } from './api';
 
 const byCode: Record<string, string> = {
+	push_disabled: 'Obaveštenja na uređaju nisu podešena na ovom serveru.',
+	invalid_subscription: 'Pregledač je dao neispravnu pretplatu na obaveštenja.',
 	invalid_credentials: 'Pogrešan email, lozinka ili kod.',
 	invalid_token: 'Sesija je istekla. Prijavite se ponovo.',
 	totp_required: 'Unesite kod iz aplikacije za autentifikaciju.',

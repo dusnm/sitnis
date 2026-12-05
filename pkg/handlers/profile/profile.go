@@ -27,6 +27,7 @@ type Service interface {
 	Profile(ctx context.Context, id pgtype.UUID) (users.Profile, error)
 	SetDisplayName(ctx context.Context, id pgtype.UUID, name string) (models.User, error)
 	SetCurrency(ctx context.Context, id pgtype.UUID, currency string) error
+	SetReportScope(ctx context.Context, id pgtype.UUID, scope models.ReportScope) error
 	SetPhoto(ctx context.Context, id pgtype.UUID, upload []byte) (models.User, error)
 	DeletePhoto(ctx context.Context, id pgtype.UUID) error
 	Photo(ctx context.Context, viewer, userID pgtype.UUID) (io.ReadCloser, storage.Info, string, error)
@@ -74,7 +75,7 @@ func Get(svc Service) sienna.HandlerFunc {
 // Put handles PUT /api/v1/profile.
 //
 //	@Summary		Replace your profile's details
-//	@Description	Replaces your display name and, when sent, the currency amounts are shown in (only RSD for now). A personal household still named after you follows.
+//	@Description	Replaces your display name and, when sent, the currency amounts are shown in (only RSD for now) and whose expenses your monthly report covers. A personal household still named after you follows.
 //	@Tags			profile
 //	@Accept			json
 //	@Produce		json
@@ -102,6 +103,12 @@ func Put(svc Service) sienna.HandlerFunc {
 
 		if in.Currency != "" {
 			if err := svc.SetCurrency(r.Context(), id, in.Currency); err != nil {
+				return handlererrors.Map(err)
+			}
+		}
+
+		if in.ReportScope != "" {
+			if err := svc.SetReportScope(r.Context(), id, models.ReportScope(in.ReportScope)); err != nil {
 				return handlererrors.Map(err)
 			}
 		}

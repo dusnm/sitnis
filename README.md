@@ -117,6 +117,39 @@ Serbia](https://data.gov.rs/) by the retail chains under the Open Data
 License of the Republic of Serbia (attribution required): data from
 data.gov.rs, retail chains' price lists.
 
+## Monthly reports and notifications
+
+On the 1st of each month at 06:00 Belgrade time, `serve` makes every
+user's report of the month before (`pkg/services/monthlyreports`). The
+report is an A4 PDF: a summary page (total, comparison with the month
+before, categories, shops, members, the largest items), then every
+expense with its items. It covers the user's household, or only their own
+expenses if they chose that in Podešavanja (`users.report_scope`).
+
+- `pkg/pdfreport` lays the PDF out with `github.com/signintech/gopdf`
+  (pure Go, MIT). It uses Noto Sans, embedded and subset into each file
+  (SIL OFL, `pkg/pdfreport/fonts/OFL.txt`).
+- The file goes to `APP_STORAGE_DIR`, and a row goes to `monthly_reports`
+  (one per user and month). Users with no expenses in the month get none.
+- Each start also makes last month's missing reports a few minutes later,
+  e.g. after downtime over the 1st. A Postgres advisory lock keeps two
+  servers from making them at once.
+- `APP_MONTHLY_REPORTS=off` turns this off.
+- `sitnis monthly-reports [-month YYYY-MM] [-user email] [-force]` makes
+  them by hand. `-force` makes them again.
+
+Each report is announced in the user's inbox: a `notifications` row,
+shown under the bell next to the avatar. Notifications store a kind and
+what they are about, and the app words them. With `APP_VAPID_*` set
+(`sitnis vapid-keys`), each one is also sent as a Web Push to the browsers
+that turned notifications on in Podešavanja (`push_subscriptions`, via
+`github.com/SherClockHolmes/webpush-go`).
+
+- A subscription lasts as long as the session it was made in.
+- Pushes go only to the browsers' own push services: FCM, Mozilla, Apple
+  and WNS.
+- A subscription the push service reports gone (404 or 410) is deleted.
+
 ## Web UI
 
 The web app lives in `ui/`: SvelteKit built as a static single-page app
@@ -323,7 +356,7 @@ SITNIS_TEST_DATABASE_URL=postgres://sitnis:sitnis@localhost:5432/sitnis go test 
 
 ```
 main.go              embeds the API docs (docs/api), runs cmd
-cmd/                 serve, seed, invite, refresh-prices, refresh-rates, routes, …
+cmd/                 serve, seed, invite, refresh-prices, refresh-rates, monthly-reports, vapid-keys, routes, …
 pkg/config           environment configuration
 pkg/container        service construction and shutdown
 pkg/app              middleware stack and routes (`// sienna:routes` marks where `sienna new` adds routes)

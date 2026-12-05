@@ -8,6 +8,8 @@ import (
 	"sitnis/pkg/models"
 	"sitnis/pkg/pricelists/fetch"
 	"sitnis/pkg/rates/nbs"
+	"sitnis/pkg/repositories"
+	reportsrepo "sitnis/pkg/repositories/monthlyreports"
 	"sitnis/pkg/repositories/pricedownloads"
 	"sitnis/pkg/services/auth"
 	categorysvc "sitnis/pkg/services/categories"
@@ -16,6 +18,8 @@ import (
 	"sitnis/pkg/services/households"
 	"sitnis/pkg/services/httpclient"
 	invitesvc "sitnis/pkg/services/invites"
+	"sitnis/pkg/services/monthlyreports"
+	"sitnis/pkg/services/notifications"
 	"sitnis/pkg/services/pricerefresh"
 	ratesvc "sitnis/pkg/services/rates"
 	"sitnis/pkg/services/receipts"
@@ -47,6 +51,63 @@ type serviceGetters struct {
 	priceFetcher     lazy[*fetch.Fetcher]
 	priceRefresher   lazy[*pricerefresh.Refresher]
 	priceScheduler   lazy[*pricerefresh.Scheduler]
+	notifications    lazy[*notifications.Service]
+	monthlyReports   lazy[*monthlyreports.Service]
+	reportScheduler  lazy[*monthlyreports.Scheduler]
+}
+
+// NotificationsService is the users' inbox, and Web Push when VAPID keys
+// are configured.
+func (c *Container) NotificationsService() *notifications.Service {
+	return c.services.notifications.get(func() *notifications.Service {
+		v := c.Config.VAPID
+		return notifications.New(c.NotificationsRepository(),
+			notifications.VAPID{PublicKey: v.PublicKey, PrivateKey: v.PrivateKey, Subject: v.Subject}, nil, c.Logger())
+	})
+}
+
+// MonthlyReportsService makes and serves the users' monthly PDF reports.
+func (c *Container) MonthlyReportsService() *monthlyreports.Service {
+	return c.services.monthlyReports.get(func() *monthlyreports.Service {
+		loc, err := time.LoadLocation("Europe/Belgrade")
+		if err != nil {
+			loc = time.FixedZone("CET", 3600)
+		}
+
+		return monthlyreports.New(monthlyreports.Deps{
+			Store:      c.MonthlyReportsRepository(),
+			Reports:    c.ReportsService(),
+			Expenses:   c.ExpensesRepository(),
+			Households: c.HouseholdsRepository(),
+			Files:      c.Files(),
+			Pusher:     c.NotificationsService(),
+			Locker:     c.reportsLocker(),
+			Location:   loc,
+			Logger:     c.Logger(),
+		})
+	})
+}
+
+// MonthlyReportsScheduler makes the monthly reports on the 1st; serve
+// starts it and it stops when the container closes.
+func (c *Container) MonthlyReportsScheduler() *monthlyreports.Scheduler {
+	return c.services.reportScheduler.get(func() *monthlyreports.Scheduler {
+		s := monthlyreports.NewScheduler(c.MonthlyReportsService(), monthlyreports.DefaultSchedule(), c.Logger())
+		c.OnClose(s)
+
+		return s
+	})
+}
+
+// reportsLocker holds the monthly reports' lock, or fails when there is
+// no database.
+func (c *Container) reportsLocker() monthlyreports.Locker {
+	pool, err := c.DB()
+	if err != nil {
+		return failingLocker{err: err}
+	}
+
+	return repositories.NewAdvisoryLock(pool, reportsrepo.LockKey)
 }
 
 // SessionPurger deletes expired sessions hourly; serve starts it and it

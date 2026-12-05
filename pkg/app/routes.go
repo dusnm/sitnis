@@ -117,6 +117,15 @@ func New(c *container.Container) (*sienna.Router, error) {
 		api.Post("/auth/totp/setup", c.StartTOTPHandler(), auth.Require())
 		api.Post("/auth/totp/confirm", c.ConfirmTOTPHandler(), auth.Require(), limited)
 		api.Post("/auth/totp/disable", c.DisableTOTPHandler(), auth.Require(), limited)
+		api.Get("/notifications", c.NotificationsHandler(), auth.Require())
+		api.Get("/notifications/unread", c.UnreadNotificationsHandler(), auth.Require())
+		api.Post("/notifications/read", c.MarkNotificationsReadHandler(), auth.Require())
+		api.Post("/notifications/{id}/read", c.MarkNotificationReadHandler(), auth.Require())
+		api.Get("/monthly-reports", c.MonthlyReportsHandler(), auth.Require())
+		api.Get("/monthly-reports/{id}/pdf", c.MonthlyReportPDFHandler(), auth.Require())
+		api.Get("/push", c.PushHandler(), auth.Require())
+		api.Put("/push/subscription", c.SubscribePushHandler(), auth.Require())
+		api.Delete("/push/subscription", c.UnsubscribePushHandler(), auth.Require())
 		// sienna:api-routes
 	})
 

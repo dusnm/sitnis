@@ -3,12 +3,14 @@
 	import AppearanceSection from '#lib/settings/AppearanceSection.svelte';
 	import InvitesSection from '#lib/settings/InvitesSection.svelte';
 	import ProfileSection from '#lib/settings/ProfileSection.svelte';
+	import ReportsSection from '#lib/settings/ReportsSection.svelte';
 	import SecuritySection from '#lib/settings/SecuritySection.svelte';
 	import SessionsSection from '#lib/settings/SessionsSection.svelte';
 
 	const sections = [
 		{ id: 'profil', label: 'Profil' },
 		{ id: 'izgled', label: 'Izgled' },
+		{ id: 'izvestaji', label: 'Izveštaji' },
 		{ id: 'bezbednost', label: 'Bezbednost' },
 		{ id: 'pozivnice', label: 'Pozivnice' },
 		{ id: 'sesije', label: 'Sesije' },
@@ -30,6 +32,7 @@
 	<div class="stack content">
 		<ProfileSection />
 		<AppearanceSection />
+		<ReportsSection />
 		<SecuritySection />
 		<InvitesSection />
 		<SessionsSection />

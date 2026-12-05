@@ -79,6 +79,16 @@ func Serve(res container.Resources, version string, _ []string) int {
 		c.PriceScheduler().Start()
 	}
 
+	// Make everyone's monthly report on the 1st (and what's missing of
+	// last month's, soon after start).
+	if c.Config.MonthlyReports {
+		c.MonthlyReportsScheduler().Start()
+	}
+
+	if !c.Config.VAPID.Enabled() {
+		logger.Info("APP_VAPID_* not set; notifications stay in the app's inbox (no push)")
+	}
+
 	logger.Info("starting sitnis", slog.String("version", version))
 	if err := srv.Run(ctx); err != nil {
 		logger.Error("server stopped", slog.Any("error", err))

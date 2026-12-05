@@ -19,12 +19,14 @@ const (
 	invite        Command = "invite"
 	refreshPrices Command = "refresh-prices"
 	refreshRates  Command = "refresh-rates"
+	monthly       Command = "monthly-reports"
+	vapidKeys     Command = "vapid-keys"
 	routes        Command = "routes"
 	versionCmd    Command = "version"
 	help          Command = "help"
 )
 
-var commands = []Command{serve, seed, invite, refreshPrices, refreshRates, routes, versionCmd, help}
+var commands = []Command{serve, seed, invite, refreshPrices, refreshRates, monthly, vapidKeys, routes, versionCmd, help}
 
 func (c Command) description() string {
 	switch c {
@@ -38,6 +40,10 @@ func (c Command) description() string {
 		return "download the price lists that changed from data.gov.rs and import them now"
 	case refreshRates:
 		return "fetch the NBS official middle exchange rates (-date YYYY-MM-DD; default today)"
+	case monthly:
+		return "make the monthly reports now (-month YYYY-MM, default last month; -user email; -force remakes)"
+	case vapidKeys:
+		return "print a new VAPID key pair for Web Push (APP_VAPID_*)"
 	case routes:
 		return "print the registered routes (--json for machine-readable output)"
 	case versionCmd:
@@ -83,6 +89,10 @@ func Run(args []string, version string, res container.Resources) int {
 		return RefreshPrices(res, args[1:])
 	case refreshRates:
 		return RefreshRates(res, args[1:])
+	case monthly:
+		return MonthlyReports(res, args[1:])
+	case vapidKeys:
+		return VAPIDKeys(res, args[1:])
 	case routes:
 		return Routes(res, args[1:])
 	case versionCmd:

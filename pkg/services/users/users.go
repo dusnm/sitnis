@@ -40,6 +40,7 @@ type Store interface {
 	GetByID(ctx context.Context, id pgtype.UUID) (models.User, error)
 	SetDisplayName(ctx context.Context, id pgtype.UUID, name string) error
 	SetCurrency(ctx context.Context, id pgtype.UUID, currency string) error
+	SetReportScope(ctx context.Context, id pgtype.UUID, scope models.ReportScope) error
 	SetPhotoKey(ctx context.Context, id pgtype.UUID, key string) (string, error)
 	VisiblePhotoKey(ctx context.Context, userID, viewerID pgtype.UUID) (string, error)
 }
@@ -150,6 +151,12 @@ func (s *Service) SetDisplayName(ctx context.Context, id pgtype.UUID, name strin
 // API against models.ReportCurrencies).
 func (s *Service) SetCurrency(ctx context.Context, id pgtype.UUID, currency string) error {
 	return notFound(s.d.Users.SetCurrency(ctx, id, currency))
+}
+
+// SetReportScope sets whose expenses the user's monthly report covers
+// (checked by the API).
+func (s *Service) SetReportScope(ctx context.Context, id pgtype.UUID, scope models.ReportScope) error {
+	return notFound(s.d.Users.SetReportScope(ctx, id, scope))
 }
 
 // SetPhoto makes an uploaded picture the user's profile photo: it is

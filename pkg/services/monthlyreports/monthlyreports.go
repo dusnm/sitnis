@@ -1,0 +1,391 @@
+// Package monthlyreports makes each user's monthly report: on the 1st, a
+// PDF of the month before (see package pdfreport), kept in file storage,
+// announced in their inbox and pushed to their browsers. A report covers
+// the user's household or only their own expenses, as they chose
+// (users.report_scope). Users with no expenses in it get none.
+package monthlyreports
+
+import (
+	"bytes"
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"sitnis/pkg/models"
+	"sitnis/pkg/pdfreport"
+	"sitnis/pkg/rates"
+	"sitnis/pkg/repositories"
+	repo "sitnis/pkg/repositories/monthlyreports"
+	"sitnis/pkg/services/notifications"
+	"sitnis/pkg/services/reports"
+	"sitnis/pkg/storage"
+)
+
+var (
+	// ErrNotFound means no such report of the user's.
+	ErrNotFound = errors.New("monthly report not found")
+	// ErrMonth means the month hasn't ended yet.
+	ErrMonth = errors.New("only a month that has ended can be reported")
+	// ErrLocked means another server is making reports.
+	ErrLocked = errors.New("monthly reports are being made elsewhere")
+)
+
+// Store keeps the reports; *repositories/monthlyreports.Repository
+// implements it.
+type Store interface {
+	Candidates(ctx context.Context, month time.Time, user pgtype.UUID) ([]repo.Candidate, error)
+	Create(ctx context.Context, r models.MonthlyReport) (models.MonthlyReport, models.Notification, error)
+	Remove(ctx context.Context, month time.Time, user pgtype.UUID) ([]string, error)
+	List(ctx context.Context, userID pgtype.UUID) ([]models.MonthlyReport, error)
+	Get(ctx context.Context, userID, id pgtype.UUID) (models.MonthlyReport, error)
+}
+
+// Reporter summarizes spending; *services/reports.Service implements it.
+type Reporter interface {
+	Report(ctx context.Context, sc models.Scope, q reports.Query) (reports.Report, error)
+}
+
+// Expenses lists expenses with their items;
+// *repositories/expenses.Repository implements it.
+type Expenses interface {
+	List(ctx context.Context, householdID pgtype.UUID, f models.ExpenseFilter) ([]models.Expense, int, error)
+}
+
+// Households gives a household's name and members;
+// *repositories/households.Repository implements it.
+type Households interface {
+	Get(ctx context.Context, id pgtype.UUID) (models.Household, error)
+}
+
+// Pusher pushes to a user's browsers; *services/notifications.Service
+// implements it.
+type Pusher interface {
+	Push(ctx context.Context, userID pgtype.UUID, msg notifications.Message) (int, error)
+}
+
+// Locker keeps two servers from making reports at once.
+type Locker interface {
+	TryLock(ctx context.Context) (release func(), ok bool, err error)
+}
+
+// Deps are the service's collaborators.
+type Deps struct {
+	Store      Store
+	Reports    Reporter
+	Expenses   Expenses
+	Households Households
+	Files      storage.Storage
+	Pusher     Pusher
+	Locker     Locker
+	// Location is the households' time zone (Belgrade): months start at
+	// its midnight.
+	Location *time.Location
+	Logger   *slog.Logger
+}
+
+// Service makes and serves monthly reports.
+type Service struct {
+	d   Deps
+	now func() time.Time
+}
+
+// New creates the service.
+func New(d Deps) *Service {
+	d.Logger = d.Logger.With("component", "monthly-reports")
+	return &Service{d: d, now: time.Now}
+}
+
+// Options choose what Generate makes.
+type Options struct {
+	// Month is any time in the month to report; zero for last month.
+	Month time.Time
+	// User makes only this user's report; invalid for everyone's.
+	User pgtype.UUID
+	// Force replaces reports already made for the month.
+	Force bool
+}
+
+// Summary counts what Generate did.
+type Summary struct {
+	Month time.Time
+	// Made reports; Empty users had no expenses in theirs; Failed ones
+	// are logged and tried again on the next run.
+	Made, Empty, Failed int
+}
+
+// LastMonth is the first day of the month before now's, in loc.
+func LastMonth(now time.Time, loc *time.Location) time.Time {
+	n := now.In(loc)
+	return time.Date(n.Year(), n.Month(), 1, 0, 0, 0, 0, loc).AddDate(0, -1, 0)
+}
+
+// Generate makes the reports for a month that has ended, for every user
+// who has none yet (or, with Force, again).
+func (s *Service) Generate(ctx context.Context, opt Options) (Summary, error) {
+	now := s.now()
+	month := LastMonth(now, s.d.Location)
+	if !opt.Month.IsZero() {
+		m := opt.Month.In(s.d.Location)
+		month = time.Date(m.Year(), m.Month(), 1, 0, 0, 0, 0, s.d.Location)
+	}
+
+	sum := Summary{Month: month}
+	offset := monthsBetween(now.In(s.d.Location), month)
+	if offset >= 0 {
+		return sum, ErrMonth
+	}
+
+	release, ok, err := s.d.Locker.TryLock(ctx)
+	if err != nil {
+		return sum, err
+	}
+	if !ok {
+		return sum, ErrLocked
+	}
+	defer release()
+
+	if opt.Force {
+		keys, err := s.d.Store.Remove(ctx, month, opt.User)
+		if err != nil {
+			return sum, err
+		}
+
+		for _, k := range keys {
+			if err := s.d.Files.Delete(ctx, k); err != nil {
+				s.d.Logger.Warn("deleting a replaced report", slog.String("key", k), slog.Any("error", err))
+			}
+		}
+	}
+
+	candidates, err := s.d.Store.Candidates(ctx, month, opt.User)
+	if err != nil {
+		return sum, err
+	}
+
+	for _, c := range candidates {
+		if ctx.Err() != nil {
+			return sum, ctx.Err()
+		}
+
+		made, err := s.make(ctx, c, month, offset)
+		switch {
+		case err != nil:
+			sum.Failed++
+			s.d.Logger.Error("making a monthly report", slog.String("user", c.UserID.String()), slog.Any("error", err))
+		case made:
+			sum.Made++
+		default:
+			sum.Empty++
+		}
+	}
+
+	s.d.Logger.Info("monthly reports", slog.String("month", month.Format("2006-01")),
+		slog.Int("made", sum.Made), slog.Int("empty", sum.Empty), slog.Int("failed", sum.Failed))
+
+	return sum, nil
+}
+
+// monthsBetween is how many months month is after now's month (negative
+// before it).
+func monthsBetween(now, month time.Time) int {
+	return (month.Year()-now.Year())*12 + int(month.Month()) - int(now.Month())
+}
+
+// make renders, stores and announces one user's report; false when they
+// had no expenses in it.
+func (s *Service) make(ctx context.Context, c repo.Candidate, month time.Time, offset int) (bool, error) {
+	data, ok, err := s.build(ctx, c, month, offset)
+	if err != nil || !ok {
+		return false, err
+	}
+
+	var buf bytes.Buffer
+	if err := pdfreport.Render(&buf, data); err != nil {
+		return false, fmt.Errorf("rendering: %w", err)
+	}
+
+	key := fmt.Sprintf("reports/%s/%s-%d.pdf", c.UserID.String(), month.Format("2006-01"), s.now().Unix())
+	if err := s.d.Files.Put(ctx, key, bytes.NewReader(buf.Bytes()),
+		storage.Info{ContentType: "application/pdf", Size: int64(buf.Len())}); err != nil {
+		return false, fmt.Errorf("storing: %w", err)
+	}
+
+	_, _, err = s.d.Store.Create(ctx, models.MonthlyReport{
+		UserID: c.UserID, HouseholdID: c.HouseholdID, Month: month, Scope: c.Scope,
+		StorageKey: key, Size: int64(buf.Len()),
+	})
+	if err != nil {
+		_ = s.d.Files.Delete(context.WithoutCancel(ctx), key)
+		return false, fmt.Errorf("recording: %w", err)
+	}
+
+	msg := notifications.Message{
+		Title: "Mesečni izveštaj je spreman",
+		Body:  "Troškovi za " + pdfreport.MonthName(month) + " su u sandučetu.",
+		URL:   "/inbox",
+		Tag:   "report-" + month.Format("2006-01"),
+	}
+	if _, err := s.d.Pusher.Push(ctx, c.UserID, msg); err != nil {
+		s.d.Logger.Warn("pushing a report notification", slog.Any("error", err))
+	}
+
+	return true, nil
+}
+
+// uncategorized names spending without a category.
+const uncategorized = "Nekategorizovano"
+
+// build gathers a user's report; false when it would be empty.
+func (s *Service) build(ctx context.Context, c repo.Candidate, month time.Time, offset int) (pdfreport.Data, bool, error) {
+	h, err := s.d.Households.Get(ctx, c.HouseholdID)
+	if err != nil {
+		return pdfreport.Data{}, false, fmt.Errorf("household: %w", err)
+	}
+
+	own := c.Scope == models.ReportOwn
+	q := reports.Query{Spec: reports.Spec{Kind: reports.CalendarMonth, Offset: offset}}
+	if own {
+		q.Owner = c.UserID
+	}
+
+	// The expenses first: most months, some users have none.
+	period, _, err := reports.Resolve(q.Spec, s.now(), s.d.Location)
+	if err != nil {
+		return pdfreport.Data{}, false, err
+	}
+
+	list, _, err := s.d.Expenses.List(ctx, c.HouseholdID, models.ExpenseFilter{From: period.From, To: period.To, OwnerID: q.Owner})
+	if err != nil {
+		return pdfreport.Data{}, false, fmt.Errorf("expenses: %w", err)
+	}
+
+	if len(list) == 0 {
+		return pdfreport.Data{}, false, nil
+	}
+
+	sc := models.Scope{UserID: c.UserID, HouseholdID: c.HouseholdID}
+	r, err := s.d.Reports.Report(ctx, sc, q)
+	if err != nil {
+		return pdfreport.Data{}, false, fmt.Errorf("summary: %w", err)
+	}
+
+	names := map[pgtype.UUID]string{}
+	for _, m := range h.Members {
+		names[m.UserID] = m.DisplayName
+	}
+
+	d := pdfreport.Data{
+		Month:         month,
+		Title:         h.Name,
+		Own:           own,
+		Currency:      r.Currency,
+		Generated:     s.now().In(s.d.Location),
+		Total:         r.Total,
+		PreviousTotal: r.PreviousTotal,
+		Count:         r.Count,
+	}
+
+	if own {
+		d.Title = "Lični troškovi · " + c.DisplayName
+	}
+
+	for _, cat := range r.Categories {
+		if cat.Total == 0 {
+			continue
+		}
+
+		name := cat.Name
+		if !cat.ID.Valid || name == "" {
+			name = uncategorized
+		}
+
+		d.Categories = append(d.Categories, pdfreport.CategoryLine{Name: name, Total: cat.Total, Previous: cat.Previous})
+	}
+
+	for _, m := range r.Merchants {
+		d.Merchants = append(d.Merchants, pdfreport.MerchantLine{Name: m.Name, Total: m.Total, Count: m.Count})
+	}
+
+	shared := !own && len(h.Members) > 1
+	if shared {
+		for _, m := range r.Members {
+			d.Members = append(d.Members, pdfreport.MemberLine{Name: cmp.Or(names[m.UserID], "Bivši član"), Total: m.Total})
+		}
+	}
+
+	for _, it := range r.Items {
+		d.TopItems = append(d.TopItems, pdfreport.TopItem{
+			Name: it.Name, Merchant: it.Merchant, IssuedAt: it.IssuedAt.In(s.d.Location), Total: it.Total,
+		})
+	}
+
+	for _, u := range r.Unconverted {
+		d.Unconverted = append(d.Unconverted, pdfreport.CurrencyAmount{Currency: u.Currency, Amount: u.Original})
+	}
+
+	if r.Rates != nil && len(r.RatesUsed) > 0 {
+		d.RatesNote = fmt.Sprintf("Iznosi u valutama %s preračunati su po srednjem kursu NBS br. %d od %s",
+			strings.Join(r.RatesUsed, ", "), r.Rates.No, pdfreport.Date(r.Rates.Date))
+	}
+
+	slices.SortStableFunc(list, func(a, b models.Expense) int { return a.IssuedAt.Compare(b.IssuedAt) })
+
+	for _, e := range list {
+		x := pdfreport.Expense{
+			IssuedAt: e.IssuedAt.In(s.d.Location), Merchant: e.Merchant, Location: e.Location,
+			Total: int64(e.Total), Currency: e.Currency,
+		}
+
+		if shared {
+			x.Member = cmp.Or(names[e.OwnerID], "Bivši član")
+		}
+
+		if e.Currency != r.Currency && r.Rates != nil {
+			if v, err := rates.Convert(*r.Rates, int64(e.Total), e.Currency, r.Currency); err == nil {
+				x.Converted, x.HasConverted = v, true
+			}
+		}
+
+		for _, it := range e.Items {
+			x.Items = append(x.Items, pdfreport.Item{
+				Name: it.Name, Category: it.CategoryName, Quantity: it.Quantity, Total: int64(it.Total),
+			})
+		}
+
+		d.Expenses = append(d.Expenses, x)
+	}
+
+	return d, true, nil
+}
+
+// List returns the user's reports, newest first.
+func (s *Service) List(ctx context.Context, userID pgtype.UUID) ([]models.MonthlyReport, error) {
+	return s.d.Store.List(ctx, userID)
+}
+
+// Open returns one of the user's reports and its PDF; the caller closes
+// the reader. ErrNotFound when there is no such report.
+func (s *Service) Open(ctx context.Context, userID, id pgtype.UUID) (models.MonthlyReport, io.ReadCloser, error) {
+	m, err := s.d.Store.Get(ctx, userID, id)
+	if errors.Is(err, repositories.ErrNotFound) {
+		return m, nil, ErrNotFound
+	}
+	if err != nil {
+		return m, nil, err
+	}
+
+	body, _, err := s.d.Files.Get(ctx, m.StorageKey)
+	if errors.Is(err, storage.ErrNotFound) {
+		return m, nil, ErrNotFound
+	}
+
+	return m, body, err
+}

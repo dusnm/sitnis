@@ -1,0 +1,321 @@
+package monthlyreports
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"sitnis/pkg/models"
+	repo "sitnis/pkg/repositories/monthlyreports"
+	"sitnis/pkg/services/notifications"
+	"sitnis/pkg/services/reports"
+	"sitnis/pkg/storage"
+)
+
+var belgrade, _ = time.LoadLocation("Europe/Belgrade")
+
+// store keeps reports in memory, one per user and month.
+type store struct {
+	users   []repo.Candidate
+	reports []models.MonthlyReport
+}
+
+func (s *store) Candidates(_ context.Context, month time.Time, user pgtype.UUID) ([]repo.Candidate, error) {
+	var out []repo.Candidate
+	for _, c := range s.users {
+		if user.Valid && c.UserID != user {
+			continue
+		}
+
+		if s.has(c.UserID, month) {
+			continue
+		}
+
+		out = append(out, c)
+	}
+
+	return out, nil
+}
+
+func (s *store) has(user pgtype.UUID, month time.Time) bool {
+	for _, r := range s.reports {
+		if r.UserID == user && r.Month.Equal(month) {
+			return true
+		}
+	}
+
+	return false
+}
+
+func (s *store) Create(_ context.Context, r models.MonthlyReport) (models.MonthlyReport, models.Notification, error) {
+	if s.has(r.UserID, r.Month) {
+		return r, models.Notification{}, errors.New("duplicate")
+	}
+
+	r.ID = models.NewID()
+	s.reports = append(s.reports, r)
+
+	return r, models.Notification{}, nil
+}
+
+func (s *store) Remove(_ context.Context, month time.Time, user pgtype.UUID) ([]string, error) {
+	var keys []string
+	kept := s.reports[:0]
+	for _, r := range s.reports {
+		if r.Month.Equal(month) && (!user.Valid || r.UserID == user) {
+			keys = append(keys, r.StorageKey)
+			continue
+		}
+		kept = append(kept, r)
+	}
+	s.reports = kept
+
+	return keys, nil
+}
+
+func (s *store) List(context.Context, pgtype.UUID) ([]models.MonthlyReport, error) {
+	return s.reports, nil
+}
+
+func (s *store) Get(_ context.Context, user, id pgtype.UUID) (models.MonthlyReport, error) {
+	for _, r := range s.reports {
+		if r.ID == id && r.UserID == user {
+			return r, nil
+		}
+	}
+
+	return models.MonthlyReport{}, ErrNotFound
+}
+
+type reporter struct{ queries []reports.Query }
+
+func (r *reporter) Report(_ context.Context, _ models.Scope, q reports.Query) (reports.Report, error) {
+	r.queries = append(r.queries, q)
+	cur, prev, err := reports.Resolve(q.Spec, time.Date(2026, 12, 5, 12, 0, 0, 0, belgrade), belgrade)
+
+	return reports.Report{Period: cur, Previous: prev, Currency: "RSD", Total: 10000, Count: 1}, err
+}
+
+// expenses has one expense, by owner, for household.
+type expenses struct {
+	owner     pgtype.UUID
+	household pgtype.UUID
+	filters   *[]models.ExpenseFilter
+}
+
+func (e expenses) List(_ context.Context, household pgtype.UUID, f models.ExpenseFilter) ([]models.Expense, int, error) {
+	*e.filters = append(*e.filters, f)
+	if household != e.household || (f.OwnerID.Valid && f.OwnerID != e.owner) {
+		return nil, 0, nil
+	}
+
+	return []models.Expense{{
+		OwnerID: e.owner, IssuedAt: f.From.Add(time.Hour), Merchant: "Maxi", Total: 10000, Currency: "RSD",
+		Items: []models.Item{{Name: "Hleb", Quantity: 1000, Total: 10000, CategoryName: "Hrana i piće"}},
+	}}, 1, nil
+}
+
+type households struct{ h models.Household }
+
+func (h households) Get(context.Context, pgtype.UUID) (models.Household, error) { return h.h, nil }
+
+type files struct{ m map[string][]byte }
+
+func (f *files) Put(_ context.Context, key string, r io.Reader, _ storage.Info) error {
+	b, _ := io.ReadAll(r)
+	f.m[key] = b
+
+	return nil
+}
+
+func (f *files) Get(_ context.Context, key string) (io.ReadCloser, storage.Info, error) {
+	b, ok := f.m[key]
+	if !ok {
+		return nil, storage.Info{}, storage.ErrNotFound
+	}
+
+	return io.NopCloser(bytes.NewReader(b)), storage.Info{Size: int64(len(b))}, nil
+}
+
+func (f *files) Delete(_ context.Context, key string) error {
+	delete(f.m, key)
+	return nil
+}
+
+type pusher struct{ to []pgtype.UUID }
+
+func (p *pusher) Push(_ context.Context, user pgtype.UUID, _ notifications.Message) (int, error) {
+	p.to = append(p.to, user)
+	return 1, nil
+}
+
+type locker struct{ held bool }
+
+func (l *locker) TryLock(context.Context) (func(), bool, error) {
+	if l.held {
+		return func() {}, false, nil
+	}
+
+	return func() {}, true, nil
+}
+
+type fixture struct {
+	svc            *Service
+	store          *store
+	reporter       *reporter
+	filters        []models.ExpenseFilter
+	files          *files
+	pusher         *pusher
+	lock           *locker
+	ana, ivan, tea repo.Candidate
+}
+
+// newFixture: Ana and Ivan share a household where only Ana added an
+// expense; Tea is alone and added none. Ivan wants his own expenses only.
+func newFixture() *fixture {
+	shared, alone := models.NewID(), models.NewID()
+	f := &fixture{
+		ana:  repo.Candidate{UserID: models.NewID(), HouseholdID: shared, DisplayName: "Ana", Scope: models.ReportHousehold},
+		ivan: repo.Candidate{UserID: models.NewID(), HouseholdID: shared, DisplayName: "Ivan", Scope: models.ReportOwn},
+		tea:  repo.Candidate{UserID: models.NewID(), HouseholdID: alone, DisplayName: "Tea", Scope: models.ReportHousehold},
+	}
+
+	f.store = &store{users: []repo.Candidate{f.ana, f.ivan, f.tea}}
+	f.reporter = &reporter{}
+	f.files = &files{m: map[string][]byte{}}
+	f.pusher = &pusher{}
+	f.lock = &locker{}
+	f.svc = New(Deps{
+		Store: f.store, Reports: f.reporter,
+		Expenses:   expenses{owner: f.ana.UserID, household: shared, filters: &f.filters},
+		Households: households{models.Household{ID: shared, Name: "Kuća", Members: []models.Member{{UserID: f.ana.UserID, DisplayName: "Ana"}, {UserID: f.ivan.UserID, DisplayName: "Ivan"}}}},
+		Files:      f.files, Pusher: f.pusher, Locker: f.lock, Location: belgrade, Logger: slog.New(slog.DiscardHandler),
+	})
+	f.svc.now = func() time.Time { return time.Date(2026, 12, 5, 12, 0, 0, 0, belgrade) }
+
+	return f
+}
+
+func TestGenerate(t *testing.T) {
+	f := newFixture()
+	ctx := context.Background()
+
+	sum, err := f.svc.Generate(ctx, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if want := time.Date(2026, 11, 1, 0, 0, 0, 0, belgrade); !sum.Month.Equal(want) {
+		t.Errorf("month %v, want %v", sum.Month, want)
+	}
+
+	// Ana gets the household's; Ivan (own only) and Tea had nothing.
+	if sum.Made != 1 || sum.Empty != 2 || sum.Failed != 0 {
+		t.Fatalf("summary %+v, want 1 made, 2 empty", sum)
+	}
+
+	if len(f.store.reports) != 1 || f.store.reports[0].UserID != f.ana.UserID {
+		t.Fatalf("reports %+v, want Ana's", f.store.reports)
+	}
+
+	if len(f.pusher.to) != 1 || f.pusher.to[0] != f.ana.UserID {
+		t.Errorf("pushed to %v, want Ana", f.pusher.to)
+	}
+
+	for _, q := range f.reporter.queries {
+		if q.Spec.Kind != reports.CalendarMonth || q.Spec.Offset != -1 {
+			t.Errorf("spec %+v, want last calendar month", q.Spec)
+		}
+	}
+
+	if len(f.reporter.queries) != 1 {
+		t.Errorf("%d summaries, want only Ana's (the others had no expenses)", len(f.reporter.queries))
+	}
+
+	if o := f.filters[1].OwnerID; o != f.ivan.UserID {
+		t.Errorf("Ivan's report covers %v, want only his own", o)
+	}
+
+	if from := f.filters[0].From; !from.Equal(time.Date(2026, 11, 1, 0, 0, 0, 0, belgrade)) || f.filters[0].OwnerID.Valid {
+		t.Errorf("Ana's filter %+v, want all of November's household expenses", f.filters[0])
+	}
+
+	m, body, err := f.svc.Open(ctx, f.ana.UserID, f.store.reports[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(body)
+	if !bytes.HasPrefix(b, []byte("%PDF-")) || m.Size != int64(len(b)) {
+		t.Errorf("stored %d bytes, size %d", len(b), m.Size)
+	}
+
+	if _, _, err := f.svc.Open(ctx, f.ivan.UserID, f.store.reports[0].ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Ivan opened Ana's report: %v", err)
+	}
+
+	// Again: nothing new, nothing pushed twice.
+	if sum, err = f.svc.Generate(ctx, Options{}); err != nil || sum.Made != 0 {
+		t.Errorf("second run %+v, %v; want nothing made", sum, err)
+	}
+
+	if len(f.pusher.to) != 1 {
+		t.Errorf("pushed %d times", len(f.pusher.to))
+	}
+
+	// Forced: Ana's is made again, the old file deleted.
+	old := f.store.reports[0].StorageKey
+	f.svc.now = func() time.Time { return time.Date(2026, 12, 5, 13, 0, 0, 0, belgrade) }
+	if sum, err = f.svc.Generate(ctx, Options{User: f.ana.UserID, Force: true}); err != nil || sum.Made != 1 {
+		t.Errorf("forced run %+v, %v; want 1 made", sum, err)
+	}
+
+	if _, ok := f.files.m[old]; ok || len(f.files.m) != 1 || len(f.store.reports) != 1 {
+		t.Errorf("after forcing: %d files, %d reports, old file kept %v", len(f.files.m), len(f.store.reports), ok)
+	}
+}
+
+func TestGenerateRefuses(t *testing.T) {
+	f := newFixture()
+	ctx := context.Background()
+
+	for _, m := range []time.Time{
+		time.Date(2026, 12, 20, 0, 0, 0, 0, belgrade),
+		time.Date(2027, 1, 15, 0, 0, 0, 0, belgrade),
+	} {
+		if _, err := f.svc.Generate(ctx, Options{Month: m}); !errors.Is(err, ErrMonth) {
+			t.Errorf("%v: %v, want ErrMonth", m, err)
+		}
+	}
+
+	f.lock.held = true
+	if _, err := f.svc.Generate(ctx, Options{}); !errors.Is(err, ErrLocked) {
+		t.Errorf("locked: %v", err)
+	}
+}
+
+func TestNextMonthly(t *testing.T) {
+	cfg := DefaultSchedule()
+	cases := []struct{ now, want time.Time }{
+		{time.Date(2026, 12, 5, 12, 0, 0, 0, belgrade), time.Date(2027, 1, 1, 6, 0, 0, 0, belgrade)},
+		{time.Date(2026, 12, 1, 5, 59, 0, 0, belgrade), time.Date(2026, 12, 1, 6, 0, 0, 0, belgrade)},
+		{time.Date(2026, 12, 1, 6, 0, 0, 0, belgrade), time.Date(2027, 1, 1, 6, 0, 0, 0, belgrade)},
+		// 1 April 06:00 is in summer time, 31 March in winter.
+		{time.Date(2026, 3, 20, 12, 0, 0, 0, belgrade), time.Date(2026, 4, 1, 6, 0, 0, 0, belgrade)},
+	}
+
+	for _, c := range cases {
+		if got := cfg.NextMonthly(c.now); !got.Equal(c.want) {
+			t.Errorf("NextMonthly(%v) = %v, want %v", c.now, got, c.want)
+		}
+	}
+
+	if got := LastMonth(time.Date(2026, 1, 1, 0, 30, 0, 0, belgrade), belgrade); !got.Equal(time.Date(2025, 12, 1, 0, 0, 0, 0, belgrade)) {
+		t.Errorf("LastMonth = %v", got)
+	}
+}

@@ -82,3 +82,58 @@ async function page(req: Request): Promise<Response> {
 		throw err;
 	}
 }
+
+// Push notifications (the inbox's, e.g. the monthly report): the server
+// sends a title, a line and the page to open. It shows them, and tells
+// open pages so their unread badge updates.
+interface Push {
+	title: string;
+	body: string;
+	url: string;
+	tag?: string;
+}
+
+sw.addEventListener('push', (event) => {
+	let msg: Push = { title: 'Sitniš', body: 'Imate novo obaveštenje.', url: '/inbox' };
+	try {
+		msg = { ...msg, ...(event.data?.json() as Partial<Push>) };
+	} catch {
+		// Not JSON: the generic text.
+	}
+
+	event.waitUntil(
+		(async () => {
+			await sw.registration.showNotification(msg.title, {
+				body: msg.body,
+				tag: msg.tag,
+				icon: '/icons/icon-192.png',
+				data: { url: msg.url }
+			});
+
+			for (const client of await sw.clients.matchAll({ type: 'window' })) {
+				client.postMessage({ type: 'notification' });
+			}
+		})()
+	);
+});
+
+sw.addEventListener('notificationclick', (event) => {
+	event.notification.close();
+	const path = String(event.notification.data?.url ?? '/inbox');
+	// Only the app's own pages.
+	const target = new URL(path.startsWith('/') && !path.startsWith('//') ? path : '/inbox', sw.location.origin);
+
+	event.waitUntil(
+		(async () => {
+			const windows = await sw.clients.matchAll({ type: 'window', includeUncontrolled: true });
+			const open = windows.find((c) => new URL(c.url).origin === target.origin);
+			if (open) {
+				await open.focus();
+				await open.navigate(target.href).catch(() => open.postMessage({ type: 'open', url: target.pathname }));
+				return;
+			}
+
+			await sw.clients.openWindow(target.href);
+		})()
+	);
+});

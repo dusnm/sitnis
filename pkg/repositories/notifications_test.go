@@ -1,0 +1,167 @@
+package repositories_test
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"sitnis/pkg/models"
+	"sitnis/pkg/repositories/monthlyreports"
+	"sitnis/pkg/repositories/notifications"
+	"sitnis/pkg/repositories/sessions"
+	"sitnis/pkg/repositories/users"
+)
+
+func TestMonthlyReportsAndInbox(t *testing.T) {
+	withTx(t, func(ctx context.Context, tx pgx.Tx) {
+		reports := monthlyreports.New(tx)
+		inbox := notifications.New(tx)
+		ana := newUser(t, ctx, tx, "report-ana")
+		ivan := newUser(t, ctx, tx, "report-ivan")
+		nov := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+
+		if err := users.New(tx).SetReportScope(ctx, ivan.ID, models.ReportOwn); err != nil {
+			t.Fatal(err)
+		}
+
+		if u, _ := users.New(tx).GetByID(ctx, ana.ID); u.ReportScope != models.ReportHousehold {
+			t.Errorf("default scope %q", u.ReportScope)
+		}
+
+		mine := func(list []monthlyreports.Candidate) map[pgtype.UUID]monthlyreports.Candidate {
+			out := map[pgtype.UUID]monthlyreports.Candidate{}
+			for _, c := range list {
+				if c.UserID == ana.ID || c.UserID == ivan.ID {
+					out[c.UserID] = c
+				}
+			}
+
+			return out
+		}
+
+		all, err := reports.Candidates(ctx, nov, pgtype.UUID{})
+		if c := mine(all); err != nil || len(c) != 2 || c[ivan.ID].Scope != models.ReportOwn || c[ana.ID].HouseholdID != ana.ID {
+			t.Fatalf("Candidates = %+v, %v", c, err)
+		}
+
+		rep, n, err := reports.Create(ctx, models.MonthlyReport{
+			UserID: ana.ID, HouseholdID: ana.ID, Month: nov, Scope: models.ReportHousehold, StorageKey: "reports/a/2026-11.pdf", Size: 123,
+		})
+		if err != nil || !rep.ID.Valid || n.ReportID != rep.ID || n.Kind != models.NotifyMonthlyReport {
+			t.Fatalf("Create = %+v, %+v, %v", rep, n, err)
+		}
+
+		if _, _, err := reports.Create(ctx, models.MonthlyReport{
+			UserID: ana.ID, HouseholdID: ana.ID, Month: nov, Scope: models.ReportHousehold, StorageKey: "x.pdf", Size: 1,
+		}); err == nil {
+			t.Fatal("a second report for the month was stored")
+		}
+
+		if c, _ := reports.Candidates(ctx, nov, ana.ID); len(c) != 0 {
+			t.Errorf("Ana is still a candidate: %+v", c)
+		}
+
+		if c, _ := reports.Candidates(ctx, nov, ivan.ID); len(c) != 1 {
+			t.Errorf("Ivan candidates %+v", c)
+		}
+
+		if got, err := reports.Get(ctx, ana.ID, rep.ID); err != nil || !got.Month.Equal(nov) || got.Size != 123 {
+			t.Errorf("Get = %+v, %v", got, err)
+		}
+
+		if _, err := reports.Get(ctx, ivan.ID, rep.ID); err == nil {
+			t.Error("Ivan got Ana's report")
+		}
+
+		// The inbox.
+		list, err := inbox.List(ctx, ana.ID, 10)
+		if err != nil || len(list) != 1 || list[0].ReportID != rep.ID || !list[0].ReportMonth.Equal(nov) || !list[0].ReadAt.IsZero() ||
+			list[0].ReportScope != models.ReportHousehold {
+			t.Fatalf("List = %+v, %v", list, err)
+		}
+
+		if c, _ := inbox.Unread(ctx, ana.ID); c != 1 {
+			t.Errorf("unread %d", c)
+		}
+
+		if err := inbox.MarkRead(ctx, ivan.ID, n.ID); err == nil {
+			t.Error("Ivan marked Ana's notification read")
+		}
+
+		if err := inbox.MarkRead(ctx, ana.ID, n.ID); err != nil {
+			t.Fatal(err)
+		}
+
+		if c, _ := inbox.Unread(ctx, ana.ID); c != 0 {
+			t.Errorf("unread %d after reading", c)
+		}
+
+		// Removing the month's report takes its notification along.
+		keys, err := reports.Remove(ctx, nov, ana.ID)
+		if err != nil || len(keys) != 1 || keys[0] != "reports/a/2026-11.pdf" {
+			t.Fatalf("Remove = %v, %v", keys, err)
+		}
+
+		if list, _ := inbox.List(ctx, ana.ID, 10); len(list) != 0 {
+			t.Errorf("notifications left: %+v", list)
+		}
+	})
+}
+
+func TestPushSubscriptions(t *testing.T) {
+	withTx(t, func(ctx context.Context, tx pgx.Tx) {
+		repo := notifications.New(tx)
+		ana := newUser(t, ctx, tx, "push-ana")
+		ivan := newUser(t, ctx, tx, "push-ivan")
+
+		session := func(u models.User) pgtype.UUID {
+			a, b := models.NewID(), models.NewID()
+			s := models.Session{
+				ID: models.NewID(), UserID: u.ID, TokenHash: append(a.Bytes[:], b.Bytes[:]...), DeviceID: models.NewID(),
+				ExpiresAt: time.Now().Add(time.Hour), Verified: true,
+			}
+			if err := sessions.New(tx).Insert(ctx, s); err != nil {
+				t.Fatal(err)
+			}
+
+			return s.ID
+		}
+
+		phone, laptop := session(ana), session(ivan)
+		sub := models.PushSubscription{UserID: ana.ID, SessionID: phone, Endpoint: "https://fcm.googleapis.com/fcm/send/1", P256DH: "k", Auth: "a"}
+		if err := repo.PutSubscription(ctx, sub); err != nil {
+			t.Fatal(err)
+		}
+
+		if ok, _ := repo.SessionSubscribed(ctx, ana.ID, phone); !ok {
+			t.Error("not subscribed")
+		}
+
+		// The same browser signed in as Ivan: the subscription moves.
+		sub.UserID, sub.SessionID, sub.Auth = ivan.ID, laptop, "b"
+		if err := repo.PutSubscription(ctx, sub); err != nil {
+			t.Fatal(err)
+		}
+
+		if subs, _ := repo.Subscriptions(ctx, ana.ID); len(subs) != 0 {
+			t.Errorf("Ana still has %+v", subs)
+		}
+
+		subs, err := repo.Subscriptions(ctx, ivan.ID)
+		if err != nil || len(subs) != 1 || subs[0].Auth != "b" {
+			t.Fatalf("Ivan's = %+v, %v", subs, err)
+		}
+
+		// Signing out of the session ends it.
+		if err := sessions.New(tx).Delete(ctx, ivan.ID, laptop); err != nil {
+			t.Fatal(err)
+		}
+
+		if subs, _ := repo.Subscriptions(ctx, ivan.ID); len(subs) != 0 {
+			t.Errorf("left after signing out: %+v", subs)
+		}
+	})
+}

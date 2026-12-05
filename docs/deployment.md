@@ -83,6 +83,15 @@ Optional settings:
   download; default `on`.
 - `APP_TRUSTED_PROXIES`: by default, trusts NGINX reaching the app through
   Docker's network.
+- `APP_MONTHLY_REPORTS`: `off` stops the monthly PDF reports; default `on`.
+- `APP_VAPID_PUBLIC_KEY`, `APP_VAPID_PRIVATE_KEY` and `APP_VAPID_SUBJECT`:
+  push notifications on phones and desktops, e.g. "the monthly report is
+  ready". Without them, notifications only show in the app's inbox. Make
+  the key pair with `docker run --rm dusnm1/sitnis /bin/sitnis vapid-keys`
+  and paste its two lines into `docker/prod/.env`. The subject is how a
+  push service can reach you, as `mailto:you@example.com` or an `https://`
+  URL. Keep the same keys afterwards: new ones turn off notifications on
+  every device until each turns them on again.
 
 ## 3. Start
 
@@ -99,6 +108,10 @@ docker compose -f docker/prod/docker-compose.yml ps    # both should become heal
 - It downloads the retail price lists and the business register in the
   background. These are used for automatic categories; the first download
   takes a few minutes, and later ones run nightly.
+- On the 1st of each month at 06:00 it makes everyone's report of the
+  month before: a PDF in the app's inbox, under the bell. A few minutes
+  after each start it also makes any of last month's reports that are
+  missing. `sitnis monthly-reports -month YYYY-MM` makes them by hand.
 
 Follow the logs with `docker compose -f docker/prod/docker-compose.yml logs -f sitnis`.
 
@@ -152,20 +165,29 @@ docker compose -f docker/prod/docker-compose.yml up -d
 
 Back up first (see below). `docker/provision` only runs on an empty
 database, so it never changes an existing one. A release that changes the
-schema says so in its release notes, with the SQL to run.
+schema says so in its release notes, with the SQL to run. That SQL is in
+`docs/upgrade/`, one file per release; run it before starting the new image:
+
+```sh
+docker compose -f docker/prod/docker-compose.yml exec -T db \
+  psql -U sitnis -d sitnis -v ON_ERROR_STOP=1 < docs/upgrade/0.0.5.sql
+```
+
+Upgrading from 0.0.4 needs `docs/upgrade/0.0.5.sql` (monthly reports,
+notifications and push).
 
 ## Backups
 
 Back up two things: the database and the `storage` volume, which holds the
-profile photos. Keep `docker/prod/.env`, or at least `APP_TOTP_KEY`,
-somewhere else.
+profile photos and the monthly reports. Keep `docker/prod/.env`, or at
+least `APP_TOTP_KEY`, somewhere else.
 
 ```sh
 cd /opt/sitnis
 # Database, in Postgres's custom format.
 docker compose -f docker/prod/docker-compose.yml exec -T db \
   pg_dump -U sitnis -Fc sitnis > sitnis-$(date +%F).dump
-# Profile photos.
+# Profile photos and monthly reports.
 docker run --rm -v sitnis_storage:/data:ro -v "$PWD":/backup debian:trixie-slim \
   tar czf /backup/storage-$(date +%F).tar.gz -C /data .
 ```

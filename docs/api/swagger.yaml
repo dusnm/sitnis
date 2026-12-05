@@ -362,6 +362,49 @@ definitions:
         example: "106888660"
         type: string
     type: object
+  MonthlyReport:
+    properties:
+      created_at:
+        format: date-time
+        type: string
+      id:
+        format: uuid
+        type: string
+      month:
+        description: Month is the month's first day.
+        example: "2026-11-01"
+        format: date
+        type: string
+      scope:
+        description: Scope is whose expenses it covers, as set when it was made.
+        enum:
+        - household
+        - own
+        type: string
+      size:
+        example: 48213
+        type: integer
+    type: object
+  Notification:
+    properties:
+      created_at:
+        format: date-time
+        type: string
+      id:
+        format: uuid
+        type: string
+      kind:
+        enum:
+        - monthly_report
+        example: monthly_report
+        type: string
+      read_at:
+        description: ReadAt is absent while it is unread.
+        format: date-time
+        type: string
+      report:
+        $ref: '#/definitions/MonthlyReport'
+    type: object
   PageMeta:
     properties:
       limit:
@@ -449,8 +492,40 @@ definitions:
           PhotoVersion changes with each new photo; empty without one. The
           photo is at /api/v1/users/{id}/photo.
         type: string
+      report_scope:
+        description: ReportScope is whose expenses the monthly report covers.
+        enum:
+        - household
+        - own
+        example: household
+        type: string
       totp_enabled:
         type: boolean
+    type: object
+  PushStatus:
+    properties:
+      enabled:
+        type: boolean
+      public_key:
+        description: |-
+          PublicKey is the VAPID key to subscribe with (applicationServerKey),
+          base64url; absent when push is off.
+        type: string
+      subscribed:
+        type: boolean
+    type: object
+  PushSubscriptionRequest:
+    properties:
+      endpoint:
+        example: https://fcm.googleapis.com/fcm/send/…
+        type: string
+      keys:
+        properties:
+          auth:
+            type: string
+          p256dh:
+            type: string
+        type: object
     type: object
   PutHouseholdRequest:
     properties:
@@ -873,6 +948,12 @@ definitions:
         - SHA256
         type: string
     type: object
+  UnreadCount:
+    properties:
+      count:
+        example: 1
+        type: integer
+    type: object
   UpdateExpenseRequest:
     properties:
       currency:
@@ -939,6 +1020,15 @@ definitions:
         example: RSD
         type: string
       display_name:
+        type: string
+      report_scope:
+        description: |-
+          ReportScope is whose expenses the monthly report covers: the
+          household's or only your own; omitted, it stays as it is.
+        enum:
+        - household
+        - own
+        example: household
         type: string
     type: object
 info:
@@ -2317,6 +2407,150 @@ paths:
       summary: Current principal
       tags:
       - auth
+  /api/v1/monthly-reports:
+    get:
+      description: The PDF reports made for you on the 1st of each month, newest month
+        first.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/Envelope'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/MonthlyReport'
+                  type: array
+              type: object
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: List your monthly reports
+      tags:
+      - notifications
+  /api/v1/monthly-reports/{id}/pdf:
+    get:
+      description: The report as a PDF (an attachment named sitnis-YYYY-MM.pdf).
+      parameters:
+      - description: Report ID
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/pdf
+      responses:
+        "200":
+          description: OK
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "404":
+          description: No such report of yours
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: Download a monthly report
+      tags:
+      - notifications
+  /api/v1/notifications:
+    get:
+      description: Your inbox, newest first (at most 50). A monthly_report entry says
+        the report for its month is ready.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/Envelope'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/Notification'
+                  type: array
+              type: object
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: List your notifications
+      tags:
+      - notifications
+  /api/v1/notifications/{id}/read:
+    post:
+      parameters:
+      - description: Notification ID
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "404":
+          description: No such notification of yours
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: Mark a notification read
+      tags:
+      - notifications
+  /api/v1/notifications/read:
+    post:
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: Mark all your notifications read
+      tags:
+      - notifications
+  /api/v1/notifications/unread:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/UnreadCount'
+              type: object
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: Count your unread notifications
+      tags:
+      - notifications
   /api/v1/profile:
     get:
       description: 'Your account: email, display name, photo version, whether two-factor
@@ -2346,8 +2580,8 @@ paths:
       consumes:
       - application/json
       description: Replaces your display name and, when sent, the currency amounts
-        are shown in (only RSD for now). A personal household still named after you
-        follows.
+        are shown in (only RSD for now) and whose expenses your monthly report covers.
+        A personal household still named after you follows.
       parameters:
       - description: Profile
         in: body
@@ -2442,6 +2676,77 @@ paths:
       summary: Set your profile photo
       tags:
       - profile
+  /api/v1/push:
+    get:
+      description: Whether the server sends push notifications, the VAPID key to subscribe
+        with, and whether this session's browser is subscribed.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/PushStatus'
+              type: object
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: Push notification status
+      tags:
+      - notifications
+  /api/v1/push/subscription:
+    delete:
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: Turn off push notifications in this browser
+      tags:
+      - notifications
+    put:
+      consumes:
+      - application/json
+      description: 'Send the browser''s PushSubscription (its toJSON()). It lasts
+        as long as this session: signing out of this device turns it off.'
+      parameters:
+      - description: The subscription
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/PushSubscriptionRequest'
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "409":
+          description: Push is not set up on this server (code push_disabled)
+          schema:
+            $ref: '#/definitions/Problem'
+        "422":
+          description: Not a valid subscription of a known push service (code invalid_subscription)
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: Turn on push notifications in this browser
+      tags:
+      - notifications
   /api/v1/receipts:
     post:
       consumes:
