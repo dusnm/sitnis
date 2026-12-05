@@ -16,6 +16,47 @@
 		{ id: 'sesije', label: 'Sesije' },
 		{ id: 'aplikacija', label: 'Aplikacija' }
 	];
+
+	// The section being read: the last one whose top has passed the sticky
+	// header, or the last of all at the bottom of the page. Its link is
+	// highlighted, and on phones scrolled into view in the row of chips.
+	let current = $state(sections[0].id);
+	let nav = $state<HTMLElement>();
+
+	$effect(() => {
+		let frame = 0;
+		const update = () => {
+			frame = 0;
+			// Below the sticky header (and on phones the row of chips).
+			const offset = window.innerWidth <= 720 ? 124 : 96;
+			let id = sections[0].id;
+			for (const s of sections) {
+				const el = document.getElementById(s.id);
+				if (el && el.getBoundingClientRect().top <= offset) id = s.id;
+			}
+			if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) id = sections[sections.length - 1].id;
+			current = id;
+		};
+		const onScroll = () => (frame ||= requestAnimationFrame(update));
+
+		update();
+		window.addEventListener('scroll', onScroll, { passive: true });
+		window.addEventListener('resize', onScroll);
+
+		return () => {
+			window.removeEventListener('scroll', onScroll);
+			window.removeEventListener('resize', onScroll);
+			cancelAnimationFrame(frame);
+		};
+	});
+
+	// On phones the links are a scrolling row: keep the current one in it.
+	$effect(() => {
+		const link = nav?.querySelector<HTMLElement>(`a[href="#${current}"]`);
+		if (nav && link && nav.scrollWidth > nav.clientWidth) {
+			nav.scrollTo({ left: link.offsetLeft - (nav.clientWidth - link.offsetWidth) / 2, behavior: 'smooth' });
+		}
+	});
 </script>
 
 <svelte:head><title>Podešavanja · Sitniš</title></svelte:head>
@@ -23,9 +64,9 @@
 <h1>Podešavanja</h1>
 
 <div class="layout">
-	<nav class="sections" aria-label="Odeljci podešavanja">
+	<nav class="sections" aria-label="Odeljci podešavanja" bind:this={nav}>
 		{#each sections as s (s.id)}
-			<a href={`#${s.id}`}>{s.label}</a>
+			<a href={`#${s.id}`} class:current={current === s.id} aria-current={current === s.id ? 'location' : undefined}>{s.label}</a>
 		{/each}
 	</nav>
 
@@ -68,6 +109,12 @@
 		text-decoration: none;
 	}
 
+	/* The section being read, in the accent bar's colors (app.css --bar-*). */
+	.sections a.current {
+		background: var(--bar-bg);
+		color: var(--bar-active);
+	}
+
 	.content {
 		min-width: 0;
 	}
@@ -82,8 +129,9 @@
 			gap: 12px;
 		}
 
+		/* Under the sticky header (61 px, and the status bar when installed). */
 		.sections {
-			top: 0;
+			top: calc(61px + env(safe-area-inset-top));
 			z-index: 5;
 			display: flex;
 			gap: 6px;
@@ -103,8 +151,13 @@
 			font-size: 0.875rem;
 		}
 
+		.sections a.current {
+			border-color: transparent;
+			background: var(--bar-bg);
+		}
+
 		.content :global(section) {
-			scroll-margin-top: 60px;
+			scroll-margin-top: 116px;
 		}
 	}
 </style>

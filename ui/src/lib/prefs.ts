@@ -70,3 +70,26 @@ export const COOKIE_MAX_AGE = 400 * 24 * 60 * 60;
 export function cookieString(p: Prefs, secure: boolean): string {
 	return `${COOKIE}=${formatCookie(p)}; Path=/; Max-Age=${COOKIE_MAX_AGE}; SameSite=Lax${secure ? '; Secure' : ''}`;
 }
+
+/** "#rrggbb" mixed with another: share of a (0–1), as CSS color-mix in sRGB. */
+export function mixHex(a: string, b: string, share: number): string {
+	const ch = (hex: string, i: number) => parseInt(hex.slice(1 + 2 * i, 3 + 2 * i), 16);
+	return (
+		'#' +
+		[0, 1, 2]
+			.map((i) => Math.round(ch(a, i) * share + ch(b, i) * (1 - share)))
+			.map((v) => v.toString(16).padStart(2, '0'))
+			.join('')
+	);
+}
+
+/** The dark page background (app.css --bg). */
+export const DARK_BG = '#111412';
+
+/**
+ * The header's color, for the browser's toolbar: the accent in light mode,
+ * 14% of it over the page in dark mode (as +layout.svelte's .top).
+ */
+export function barColor(accent: Accent, dark: boolean): string {
+	return dark ? mixHex(accent.dark, DARK_BG, 0.14) : accent.light;
+}

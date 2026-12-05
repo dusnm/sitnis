@@ -33,6 +33,20 @@
 	--accent-soft: light-dark(#dff3f1, #16302e);
 }
 
+/*
+ * The accent bar (the header, and the selected section in Podešavanja):
+ * the solid accent in light mode, a deep tint of it in dark mode, where a
+ * bright bar is too loud. prefs.ts barColor gives the browser's toolbar
+ * the same color.
+ */
+:root {
+	--bar-bg: light-dark(var(--accent), color-mix(in srgb, var(--accent) 14%, var(--bg)));
+	--bar-text: light-dark(var(--on-accent), var(--text));
+	--bar-muted: light-dark(color-mix(in srgb, var(--on-accent) 78%, transparent), var(--muted));
+	--bar-hover: light-dark(color-mix(in srgb, var(--on-accent) 18%, transparent), color-mix(in srgb, var(--accent) 22%, transparent));
+	--bar-active: light-dark(var(--on-accent), var(--accent-strong));
+}
+
 :root[data-mode='light'] {
 	color-scheme: light;
 }

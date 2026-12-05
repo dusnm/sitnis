@@ -224,13 +224,14 @@
 {/snippet}
 
 <style>
+	/* The bar takes the accent (app.css --bar-*). */
 	.top {
 		position: sticky;
 		top: 0;
 		z-index: 10;
-		background: color-mix(in srgb, var(--bg) 88%, transparent);
-		backdrop-filter: blur(8px);
-		border-bottom: 1px solid var(--border);
+		background: var(--bar-bg);
+		color: var(--bar-text);
+		border-bottom: 1px solid light-dark(transparent, color-mix(in srgb, var(--accent) 30%, var(--border)));
 		/* Installed on iOS, the page runs under the status bar. */
 		padding-top: env(safe-area-inset-top);
 	}
@@ -249,7 +250,7 @@
 		align-items: center;
 		gap: 8px;
 		font-weight: 700;
-		color: var(--text);
+		color: var(--bar-text);
 		font-size: 1.1rem;
 	}
 
@@ -273,18 +274,28 @@
 	.desktop a {
 		padding: 6px 12px;
 		border-radius: var(--radius-sm);
-		color: var(--muted);
+		color: var(--bar-muted);
 		font-weight: 550;
 	}
 
 	.desktop a:hover {
-		background: var(--surface-2);
+		background: var(--bar-hover);
+		color: var(--bar-text);
 		text-decoration: none;
 	}
 
 	.desktop a.active {
-		color: var(--text);
-		background: var(--surface-2);
+		color: var(--bar-active);
+		background: var(--bar-hover);
+	}
+
+	/* The avatar button and the bell take the bar's colors. */
+	.user > .btn {
+		color: var(--bar-text);
+	}
+
+	.user > .btn:hover {
+		background: var(--bar-hover);
 	}
 
 	/* The currency switch: two segments, the active one filled; big enough
@@ -294,9 +305,9 @@
 		margin-left: auto;
 		margin-right: -12px;
 		padding: 3px;
-		border: 1px solid var(--border);
+		border: 1px solid light-dark(transparent, var(--border));
 		border-radius: 999px;
-		background: var(--surface);
+		background: light-dark(color-mix(in srgb, var(--on-accent) 16%, transparent), color-mix(in srgb, var(--accent) 8%, var(--surface)));
 	}
 
 	.switch button {
@@ -306,7 +317,7 @@
 		border: 0;
 		border-radius: 999px;
 		background: none;
-		color: var(--muted);
+		color: var(--bar-muted);
 		font: inherit;
 		font-size: 0.8rem;
 		font-weight: 650;
@@ -315,16 +326,16 @@
 	}
 
 	.switch button:hover {
-		color: var(--text);
+		color: var(--bar-text);
 	}
 
 	.switch button[aria-pressed='true'] {
-		background: var(--accent);
-		color: var(--on-accent);
+		background: light-dark(var(--on-accent), var(--accent));
+		color: light-dark(var(--accent), var(--on-accent));
 	}
 
 	.switch button:focus-visible {
-		outline: 2px solid var(--accent);
+		outline: 2px solid var(--bar-active);
 		outline-offset: 1px;
 	}
 
@@ -341,13 +352,13 @@
 		margin-left: auto;
 		margin-right: -16px;
 		border-radius: 50%;
-		color: var(--muted);
+		color: var(--bar-muted);
 	}
 
 	.bell:hover,
 	.bell.active {
-		background: var(--surface-2);
-		color: var(--text);
+		background: var(--bar-hover);
+		color: var(--bar-text);
 	}
 
 	.bell svg {
@@ -366,13 +377,13 @@
 		height: 18px;
 		padding: 0 5px;
 		border-radius: 9px;
-		background: var(--accent);
-		color: var(--on-accent);
+		background: light-dark(var(--on-accent), var(--accent));
+		color: light-dark(var(--accent), var(--on-accent));
 		font-size: 0.7rem;
 		font-weight: 700;
 		line-height: 18px;
 		text-align: center;
-		box-shadow: 0 0 0 2px var(--bg);
+		box-shadow: 0 0 0 2px var(--bar-bg);
 	}
 
 	.user {
@@ -384,7 +395,9 @@
 		white-space: nowrap;
 	}
 
+	/* A card of its own: the page's colors, not the bar's. */
 	.menu {
+		color: var(--text);
 		position: absolute;
 		right: 0;
 		top: calc(100% + 6px);

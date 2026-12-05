@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACCENTS, cookieString, DEFAULTS, FONT_SIZES, formatCookie, parseCookie, sanitize } from './prefs';
+import { ACCENTS, barColor, cookieString, DEFAULTS, FONT_SIZES, formatCookie, mixHex, parseCookie, sanitize } from './prefs';
 
 describe('prefs cookie', () => {
 	it('round-trips', () => {
@@ -28,5 +28,19 @@ describe('prefs cookie', () => {
 		expect(FONT_SIZES[0]).toBe(12);
 		expect(ACCENTS.map((a) => a.name)).toEqual(['orange', 'olive', 'green', 'teal', 'cyan', 'blue', 'purple', 'pink', 'red']);
 		expect(DEFAULTS).toEqual({ font_size: 16, color_mode: 'system', accent: 'teal' });
+	});
+});
+
+describe('barColor', () => {
+	const red = ACCENTS.find((a) => a.name === 'red')!;
+
+	it('is the accent in light mode', () => {
+		expect(barColor(red, false)).toBe('#c2414a');
+	});
+
+	it('is a deep tint of it in dark mode', () => {
+		// 14% of #ee7a7c over #111412.
+		expect(barColor(red, true)).toBe(mixHex('#ee7a7c', '#111412', 0.14));
+		expect(mixHex('#ffffff', '#000000', 0.5)).toBe('#808080');
 	});
 });
