@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { apiQuery, change, choiceSearch, readChoice } from './stats';
+import { apiQuery, change, choiceSearch, readChoice, segments } from './stats';
 
 describe('stats choice', () => {
 	it('round-trips through the URL', () => {
@@ -27,5 +27,25 @@ describe('stats choice', () => {
 		expect(change(112, 100)).toBe(12);
 		expect(change(50, 100)).toBe(-50);
 		expect(change(10, 0)).toBeNull();
+	});
+});
+
+describe('segments', () => {
+	it('splits positive totals largest first, the chosen ones last', () => {
+		const lines = [
+			{ id: '', total: 500 },
+			{ id: 'a', total: 100 },
+			{ id: 'b', total: 400 },
+			{ id: 'c', total: -50 },
+			{ id: 'd', total: 0 }
+		];
+		const out = segments(lines, (l) => !l.id);
+		expect(out.map((s) => s.line.id)).toEqual(['b', 'a', '']);
+		expect(out.map((s) => s.percent)).toEqual([40, 10, 50]);
+		expect(out.reduce((s, x) => s + x.share, 0)).toBeCloseTo(1);
+	});
+
+	it('is empty with nothing spent', () => {
+		expect(segments([{ total: 0 }, { total: -5 }])).toEqual([]);
 	});
 });

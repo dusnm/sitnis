@@ -1,21 +1,26 @@
 <script lang="ts">
 	import Skeleton from '#lib/components/Skeleton.svelte';
-	import { colorOf } from '#lib/categories.svelte.ts';
+	import { groupColorOf } from '#lib/categories.svelte.ts';
 	import BigMoney from '#lib/components/BigMoney.svelte';
 	import { reportCurrency } from '#lib/view.svelte.ts';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { get } from '#lib/api.ts';
+	import Avatar from '#lib/components/Avatar.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
-	import Money from '#lib/components/Money.svelte';
-	import { date, money, monthLabel } from '#lib/format.ts';
+	import ExpenseRow from '#lib/components/ExpenseRow.svelte';
+	import { count, fromLocalInput, money, monthLabel } from '#lib/format.ts';
+	import { memberName } from '#lib/members.ts';
 	import { message } from '#lib/messages.ts';
 	import { profile } from '#lib/profile.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
-	import { change } from '#lib/stats.ts';
+	import { change, segments } from '#lib/stats.ts';
 	import { vocative } from '#lib/vocative.ts';
 	import { greeting } from '#lib/greeting.ts';
-	import type { Stats } from '#lib/types.ts';
+	import type { Expense, ItemDetails, Stats } from '#lib/types.ts';
+
+	const LATEST = 5;
+	const LEGEND = 4;
 
 	const members = $derived(session.household?.members ?? []);
 	const shared = $derived(members.length > 1);
@@ -43,6 +48,47 @@
 		return () => (cancelled = true);
 	});
 
+	// The latest expenses (whoever's the switch says); none at all in the
+	// household means a first visit.
+	let latest = $state<Expense[] | null>(null);
+	let latestTotal = $state(-1);
+	$effect(() => {
+		const query = { owner_id: owner || undefined, limit: LATEST };
+		let cancelled = false;
+		get<Expense[]>('/expenses', { query })
+			.then(({ data, meta }) => {
+				if (cancelled) return;
+				latest = data;
+				latestTotal = meta?.total ?? data.length;
+			})
+			.catch((err) => !cancelled && (error = message(err)));
+
+		return () => (cancelled = true);
+	});
+	const firstRun = $derived(latestTotal === 0 && !owner);
+
+	// This month's items nobody has categorized yet.
+	let unsorted = $state(0);
+	$effect(() => {
+		if (!stats) return;
+		const { from, to } = stats.period;
+		const next = new Date(`${to}T00:00:00Z`);
+		next.setUTCDate(next.getUTCDate() + 1);
+		const query = {
+			uncategorized: true,
+			owner_id: owner || undefined,
+			from: fromLocalInput(from),
+			to: fromLocalInput(next.toISOString().slice(0, 10)),
+			limit: 1
+		};
+		let cancelled = false;
+		get<ItemDetails[]>('/items', { query })
+			.then(({ meta }) => !cancelled && (unsorted = meta?.total ?? 0))
+			.catch(() => !cancelled && (unsorted = 0));
+
+		return () => (cancelled = true);
+	});
+
 	function setScope(h: boolean) {
 		goto(h ? '?scope=household' : page.url.pathname, { replace: true, reset: false });
 	}
@@ -63,8 +109,18 @@
 	const previousText = $derived(
 		stats ? dayRange.formatRange(new Date(`${stats.previous.from}T00:00:00Z`), new Date(`${stats.previous.to}T00:00:00Z`)) : ''
 	);
-	const categories = $derived((stats?.by_category ?? []).filter((c) => c.total > 0).slice(0, 3));
-	const maxCategory = $derived(Math.max(1, ...categories.map((c) => c.total)));
+
+	// The month by group, uncategorized spending last; the legend shows the
+	// biggest few.
+	const groups = $derived(segments(stats?.by_group ?? [], (g) => !g.group_id));
+	const named = $derived(groups.filter((s) => s.line.group_id));
+	const legend = $derived([...named.slice(0, LEGEND), ...groups.filter((s) => !s.line.group_id)]);
+	const more = $derived(named.length - Math.min(named.length, LEGEND));
+
+	// Who spent what, in the household's view of a shared household.
+	const PALETTE = ['var(--accent)', 'var(--cat-transport)', 'var(--cat-clothes)', 'var(--cat-drinks)', 'var(--cat-school)'];
+	const split = $derived(shared && household ? segments(stats?.by_member ?? []) : []);
+	const memberColor = (id: string) => PALETTE[Math.max(0, members.findIndex((m) => m.user_id === id)) % PALETTE.length];
 
 	function withOwner(sp: URLSearchParams): string {
 		if (owner) sp.set('owner', owner);
@@ -72,8 +128,10 @@
 	}
 
 	const statsLink = $derived(`/stats${owner ? `?owner=${owner}` : ''}`);
-	const categoryLink = (id: string | undefined) =>
-		`/items?${withOwner(new URLSearchParams({ category: id ?? 'none', from: stats!.period.from, to: stats!.period.to }))}`;
+	const expensesLink = $derived(`/expenses${owner ? `?owner=${owner}` : ''}`);
+	const itemsLink = (category: string) =>
+		`/items?${withOwner(new URLSearchParams({ category, from: stats!.period.from, to: stats!.period.to }))}`;
+	const groupLink = (id: string | undefined) => itemsLink(id ? `group:${id}` : 'none');
 </script>
 
 <svelte:head><title>Početna · Sitniš</title></svelte:head>
@@ -83,79 +141,139 @@
 	<p class="muted month">{monthLabel(new Date().toISOString())}</p>
 </div>
 
-
 {#if error}<div class="alert" role="alert">{error}</div>{/if}
 
-<div class="stack" class:dim={loading && stats}>
-	<section class="card summary">
-		<div class="spread">
-			<span class="small muted">Potrošeno ovog meseca</span>
-			{#if shared}
-				<div class="switch" role="group" aria-label="Čiji troškovi">
-					<button type="button" class:on={!household} aria-pressed={!household} onclick={() => setScope(false)}>Lično</button>
-					<button type="button" class:on={household} aria-pressed={household} onclick={() => setScope(true)}>Domaćinstvo</button>
-				</div>
-			{/if}
+{#if firstRun}
+	<!-- Nothing in the household yet: the ways to start. -->
+	<section class="card welcome stack">
+		<h2>Dobro došli u Sitniš</h2>
+		<p class="muted">
+			Skenirajte QR kod sa fiskalnog računa i Sitniš će sam upisati prodavca, stavke i njihove kategorije. Ovde ćete
+			videti koliko ste potrošili, na šta, i poslednje račune.
+		</p>
+		<div class="starts">
+			<a class="btn primary" href="/scan">Skeniraj račun</a>
+			<a class="btn" href="/expenses/new">Dodaj ručno</a>
 		</div>
-		{#if stats}
-			<div class="total num"><BigMoney amount={stats.total} currency={cur} /></div>
-			<div class="small muted">
-				{#if diff !== null}
-					<span class:up={diff > 0} class:down={diff < 0}>{diff > 0 ? '↑' : diff < 0 ? '↓' : ''} {Math.abs(diff)} %</span>
-					{diff > 0 ? 'više nego' : diff < 0 ? 'manje nego' : 'isto kao'} {previousText} ({money(stats.previous_total, cur)})
-				{:else}
-					Nema troškova za {previousText}.
-				{/if}
-				· <a href={statsLink}>Detaljno →</a>
-			</div>
-		{:else if loading}
-			<Skeleton variant="lines" />
-		{/if}
+		<p class="small muted">Imate kod za poziv? <a href="/household#join">Pridružite se domaćinstvu</a> i delite troškove sa ukućanima.</p>
 	</section>
+{:else}
+	<div class="stack" class:dim={loading && stats}>
+		<section class="card summary">
+			<div class="spread">
+				<span class="small muted">Potrošeno ovog meseca</span>
+				{#if shared}
+					<div class="switch" role="group" aria-label="Čiji troškovi">
+						<button type="button" class:on={!household} aria-pressed={!household} onclick={() => setScope(false)}>Lično</button>
+						<button type="button" class:on={household} aria-pressed={household} onclick={() => setScope(true)}>Domaćinstvo</button>
+					</div>
+				{/if}
+			</div>
+			{#if stats}
+				<div class="total num"><BigMoney amount={stats.total} currency={cur} /></div>
+				<div class="small muted">
+					{#if diff !== null}
+						<span class:up={diff > 0} class:down={diff < 0}>{diff > 0 ? '↑' : diff < 0 ? '↓' : ''} {Math.abs(diff)} %</span>
+						{diff > 0 ? 'više nego' : diff < 0 ? 'manje nego' : 'isto kao'} {previousText} ({money(stats.previous_total, cur)})
+					{:else}
+						Nema troškova za {previousText}.
+					{/if}
+					· <a href={statsLink}>Detaljno →</a>
+				</div>
 
-	{#if stats && stats.count === 0}
-		<div class="card"><EmptyState title="Ovog meseca još nema troškova">Skenirajte račun ili dodajte trošak ručno.</EmptyState></div>
-	{:else if stats}
-		{#if categories.length}
+				{#if split.length > 1}
+					<div class="split">
+						<div class="bar" aria-hidden="true">
+							{#each split as s (s.line.user_id)}
+								<span style:flex-grow={s.share} style:background={memberColor(s.line.user_id)}></span>
+							{/each}
+						</div>
+						<ul class="people">
+							{#each split as s (s.line.user_id)}
+								{@const m = members.find((x) => x.user_id === s.line.user_id)}
+								<li>
+									<span class="ring" style:--c={memberColor(s.line.user_id)}>
+										<Avatar userID={s.line.user_id} version={m?.photo_version} name={memberName(session.household, s.line.user_id)} size={22} />
+									</span>
+									<span class="small">
+										{m?.you ? 'Vi' : memberName(session.household, s.line.user_id)}
+										<span class="muted">{money(s.line.total, cur)} · {s.percent} %</span>
+									</span>
+								</li>
+							{/each}
+						</ul>
+					</div>
+				{/if}
+			{:else if loading}
+				<Skeleton variant="lines" />
+			{/if}
+		</section>
+
+		{#if stats && unsorted > 0}
+			<section class="card sort">
+				<div class="sort-text">
+					<strong>{count(unsorted, 'stavka', 'stavke', 'stavki')} ovog meseca {unsorted === 1 ? 'nema' : 'nemaju'} kategoriju</strong>
+					<span class="small muted">Svaki vaš izbor pomaže Sitnišu da sledeće račune razvrsta sam.</span>
+				</div>
+				<a class="btn small primary" href={itemsLink('none')}>Razvrstaj →</a>
+			</section>
+		{/if}
+
+		{#if stats && stats.count === 0}
+			<div class="card"><EmptyState title="Ovog meseca još nema troškova">Skenirajte račun ili dodajte trošak ručno.</EmptyState></div>
+		{:else if stats && groups.length}
 			<section class="card stack">
-				<h2>Najveće kategorije</h2>
-				<ul class="list rows">
-					{#each categories as c (c.category_id ?? '')}
+				<div class="spread">
+					<h2>Na šta ide novac</h2>
+					<a class="small" href={statsLink}>Statistika →</a>
+				</div>
+				<!-- The legend below says the same for screen readers and keyboards. -->
+				<div class="bar groups" aria-hidden="true">
+					{#each groups as s (s.line.group_id ?? '')}
+						<a
+							tabindex="-1"
+							href={groupLink(s.line.group_id)}
+							style:flex-grow={s.share}
+							style:background={s.line.group_id ? groupColorOf(s.line.group_id) : 'var(--cat-none)'}
+							title={`${s.line.name || 'Bez kategorije'}: ${money(s.line.total, cur)} (${s.percent} %)`}
+						></a>
+					{/each}
+				</div>
+				<ul class="legend">
+					{#each legend as s (s.line.group_id ?? '')}
 						<li>
-							<a href={categoryLink(c.category_id)} class="row-link">
-								<span class="name">{c.name || 'Bez kategorije'}</span>
-								<span class="num">{money(c.total, cur)}</span>
-								<span class="track" aria-hidden="true"><span class="fill" style:width="{(c.total / maxCategory) * 100}%" style:background={colorOf(c.category_id)}></span></span>
+							<a href={groupLink(s.line.group_id)}>
+								<span class="dot" aria-hidden="true" style:background={s.line.group_id ? groupColorOf(s.line.group_id) : 'var(--cat-none)'}></span>
+								<span class="name" class:muted={!s.line.group_id}>{s.line.name || 'Bez kategorije'}</span>
+								<span class="num">{money(s.line.total, cur)}</span>
+								<span class="small muted pct">{s.percent} %</span>
 							</a>
 						</li>
 					{/each}
 				</ul>
+				{#if more > 0}
+					<a class="small" href={statsLink}>+ {count(more, 'ostala grupa', 'ostale grupe', 'ostalih grupa')}</a>
+				{/if}
 			</section>
 		{/if}
 
-		<section class="card stack">
-			<h2>Najskuplje stavke</h2>
-			{#if stats.top_items?.length}
-				<ol class="list rows">
-					{#each stats.top_items as it, i (it.id)}
-						<li>
-							<a href={`/expenses/${it.expense_id}`} class="item">
-								<span class="rank muted">{i + 1}.</span>
-								<span class="what">
-									<span class="name">{it.name}</span>
-									<span class="small muted">{it.merchant || 'Bez prodavca'} · {date(it.issued_at)}</span>
-								</span>
-								<span class="num"><Money amount={it.original_total} currency={it.currency} /></span>
-							</a>
-						</li>
+		{#if latest?.length}
+			<section>
+				<div class="spread section-head">
+					<h2>Poslednji troškovi</h2>
+					<a class="small" href={expensesLink}>Svi troškovi →</a>
+				</div>
+				<ul class="list card flush">
+					{#each latest as e (e.id)}
+						<li><ExpenseRow expense={e} {shared} /></li>
 					{/each}
-				</ol>
-			{:else}
-				<p class="muted">Ovog meseca još nema stavki.</p>
-			{/if}
-		</section>
-	{/if}
-</div>
+				</ul>
+			</section>
+		{:else if latest === null}
+			<Skeleton count={3} />
+		{/if}
+	</div>
+{/if}
 
 <style>
 	.head {
@@ -196,60 +314,151 @@
 		font-weight: 600;
 	}
 
-	.rows {
-		margin: 0;
-	}
-
-	.row-link {
-		display: grid;
-		grid-template-columns: 1fr auto;
-		gap: 4px 12px;
-		padding: 10px 0;
-		color: var(--text);
-	}
-
-	.track {
-		grid-column: 1 / -1;
-		display: block;
-		height: 6px;
-		border-radius: 3px;
-		background: var(--surface-2);
+	/* Bars split into segments: who spent, on what. */
+	.bar {
+		display: flex;
+		gap: 2px;
+		height: 10px;
+		border-radius: 5px;
 		overflow: hidden;
+		background: var(--surface-2);
 	}
 
-	.fill {
+	.bar > * {
 		display: block;
-		height: 100%;
-		border-radius: 3px;
-		background: var(--accent);
+		min-width: 3px;
 	}
 
-	.item {
+	.bar.groups {
+		height: 14px;
+		border-radius: 7px;
+	}
+
+	.bar.groups > a:hover {
+		filter: brightness(1.12);
+	}
+
+	.split {
+		margin-top: 14px;
+	}
+
+	.people {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px 18px;
+		margin: 10px 0 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	.people li {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+
+	.ring {
 		display: grid;
-		grid-template-columns: 2ch 1fr auto;
+		border-radius: 50%;
+		box-shadow: 0 0 0 2px var(--c);
+	}
+
+	.people .small {
+		display: grid;
+	}
+
+	.legend {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	.legend a {
+		display: grid;
+		grid-template-columns: 10px 1fr auto 3.5ch;
+		align-items: center;
 		gap: 10px;
-		align-items: baseline;
-		padding: 10px 0;
+		padding: 8px 0;
 		color: var(--text);
 	}
 
-	.what {
-		display: grid;
-		min-width: 0;
+	.legend li + li {
+		border-top: 1px solid var(--border);
+	}
+
+	.legend a:hover {
+		text-decoration: none;
+	}
+
+	.legend a:hover .name {
+		color: var(--accent);
+	}
+
+	.dot {
+		width: 10px;
+		height: 10px;
+		border-radius: 50%;
 	}
 
 	.name {
 		font-weight: 500;
+		min-width: 0;
 		overflow-wrap: anywhere;
 	}
 
-	.row-link:hover,
-	.item:hover {
-		text-decoration: none;
+	.pct {
+		text-align: right;
 	}
 
-	.row-link:hover .name,
-	.item:hover .name {
-		color: var(--accent);
+	/* What's waiting to be categorized: a slim card with one action. */
+	.sort {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		border-left: 4px solid var(--accent);
+	}
+
+	.sort-text {
+		flex: 1;
+		min-width: 0;
+		display: grid;
+		gap: 2px;
+	}
+
+	.section-head {
+		margin-bottom: 8px;
+	}
+
+	.flush {
+		padding: 0;
+		overflow: hidden;
+	}
+
+	.welcome h2 {
+		font-size: 1.3rem;
+	}
+
+	.welcome p {
+		margin: 0;
+	}
+
+	.starts {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 10px;
+	}
+
+	@media (max-width: 720px) {
+		.sort {
+			flex-wrap: wrap;
+		}
+
+		.sort .btn {
+			flex: 1 1 100%;
+		}
+
+		.starts .btn {
+			flex: 1 1 100%;
+		}
 	}
 </style>

@@ -75,3 +75,26 @@ export function change(current: number, previous: number): number | null {
 	if (previous === 0) return null;
 	return Math.round(((current - previous) / Math.abs(previous)) * 100);
 }
+
+/** A line's share of a whole, for bars split into segments. */
+export interface Segment<T> {
+	line: T;
+	/** Between 0 and 1. */
+	share: number;
+	/** In whole percent, for labels. */
+	percent: number;
+}
+
+/**
+ * The lines with a positive total as shares of their sum, largest first;
+ * lines that last() picks (e.g. uncategorized spending) go at the end.
+ */
+export function segments<T extends { total: number }>(lines: T[], last: (line: T) => boolean = () => false): Segment<T>[] {
+	const positive = lines.filter((l) => l.total > 0);
+	const sum = positive.reduce((s, l) => s + l.total, 0);
+	if (sum === 0) return [];
+
+	return positive
+		.toSorted((a, b) => Number(last(a)) - Number(last(b)) || b.total - a.total)
+		.map((line) => ({ line, share: line.total / sum, percent: Math.round((line.total / sum) * 100) }));
+}

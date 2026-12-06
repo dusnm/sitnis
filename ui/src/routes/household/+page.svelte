@@ -195,7 +195,7 @@
 			</div>
 		</section>
 
-		<section class="card stack">
+		<section class="card stack" id="join">
 			<h2>Pridružite se domaćinstvu</h2>
 			<form class="row" onsubmit={join}>
 				<input
