@@ -249,8 +249,10 @@
 					{:else}
 						<h2 class="grow">
 							<span class="swatch" aria-hidden="true"></span>
-							{g.name}
-							<span class="small muted count">{count(list.length, 'kategorija', 'kategorije', 'kategorija')}</span>
+							<span class="title">
+								{g.name}
+								<span class="small muted count">{count(list.length, 'kategorija', 'kategorije', 'kategorija')}</span>
+							</span>
 						</h2>
 						<span class="actions">
 							<button class="btn small ghost" onclick={() => startEdit(g.id, g.name)}>Preimenuj</button>
@@ -331,8 +333,18 @@
 
 	.forms {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+		grid-template-columns: 3fr 2fr;
 		gap: var(--space);
+	}
+
+	@media (max-width: 900px) {
+		.forms {
+			grid-template-columns: 1fr;
+		}
+	}
+
+	.forms .wrap .grow {
+		flex: 2 1 180px;
 	}
 
 	.wrap {
@@ -340,7 +352,8 @@
 	}
 
 	.forms .pick {
-		flex: 0 1 200px;
+		flex: 1 1 150px;
+		width: auto;
 		min-width: 0;
 	}
 
@@ -371,14 +384,22 @@
 
 	.head h2 {
 		display: flex;
-		align-items: baseline;
-		flex-wrap: wrap;
-		gap: 4px 10px;
+		align-items: center;
+		gap: 10px;
 		font-size: 1.05rem;
 	}
 
+	/* The name, with the count beside it or, when long, under it. */
+	.title {
+		min-width: 0;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0 10px;
+	}
+
 	.swatch {
-		align-self: center;
+		flex: none;
 		width: 12px;
 		height: 12px;
 		border-radius: 4px;
@@ -478,6 +499,12 @@
 		display: flex;
 		gap: 4px;
 		flex-shrink: 0;
+	}
+
+	/* Room for both buttons, so the pickers line up whether or not a row
+	   has Obriši. */
+	.tools .actions {
+		min-width: 150px;
 	}
 
 	.grow {
