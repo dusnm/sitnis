@@ -25,7 +25,7 @@ database schema and the NGINX config come from this repository, at the
 release you deploy:
 
 ```sh
-git clone --branch v0.0.11 https://github.com/dusnm/sitnis.git /opt/sitnis
+git clone --branch v0.0.12 https://github.com/dusnm/sitnis.git /opt/sitnis
 cd /opt/sitnis
 ```
 
@@ -48,7 +48,7 @@ the two keys base64:
 | `POWERSYNC_DB_PASSWORD` | A password for the replication role PowerSync (mobile sync) will use. The role is created now, even before PowerSync is deployed. | hex |
 | `APP_SIGNING_KEY` | Signs session tokens. Changing it signs everyone out. | base64 |
 | `APP_TOTP_KEY` | Encrypts two-factor secrets. **Losing it disables everyone's two-factor sign-in**: keep a copy somewhere other than the database backups. | base64 |
-| `SITNIS_VERSION` | The release to run, e.g. `0.0.11`. Leaving it unset means `latest`. | |
+| `SITNIS_VERSION` | The release to run, e.g. `0.0.12`. Leaving it unset means `latest`. | |
 
 ```sh
 head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n'; echo   # hex
@@ -176,7 +176,8 @@ docker compose -f docker/prod/docker-compose.yml exec -T db \
 Upgrading from 0.0.4 needs `docs/upgrade/0.0.5.sql` (monthly reports,
 notifications and push). Upgrading to 0.0.8 or later from an older
 version needs `docs/upgrade/0.0.8.sql` (the secondary currency), and to
-0.0.12 or later `docs/upgrade/0.0.12.sql` (category groups). Run the
+0.0.12 or later `docs/upgrade/0.0.12.sql` (category groups, and
+learning categories from your choices). Run the
 files in order, skipping those for versions you already have.
 
 ## Backups
