@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { categories } from '#lib/categories.svelte.ts';
+	import { categories, colorOf } from '#lib/categories.svelte.ts';
 	import type { CategorySource } from '#lib/types.ts';
 
 	let {
@@ -20,6 +20,7 @@
 </script>
 
 <div class="cat">
+	<span class="dot" aria-hidden="true" style:background={colorOf(value)}></span>
 	<select
 		aria-label={label}
 		value={value ?? ''}
@@ -46,9 +47,16 @@
 		min-width: 0;
 	}
 
+	.dot {
+		flex: none;
+		width: 10px;
+		height: 10px;
+		border-radius: 50%;
+	}
+
 	select {
 		min-height: 34px;
-		padding: 4px 8px;
+		padding: 4px 30px 4px 8px;
 		font-size: 0.9rem;
 		max-width: 260px;
 	}

@@ -1,7 +1,9 @@
 <script lang="ts">
+	import Skeleton from '#lib/components/Skeleton.svelte';
 	import { del, post, put } from '#lib/api.ts';
 	import ExpensesHeader from '#lib/components/ExpensesHeader.svelte';
 	import { categories, loadCategories } from '#lib/categories.svelte.ts';
+	import { categoryColor } from '#lib/colors.ts';
 	import { count } from '#lib/format.ts';
 	import { message } from '#lib/messages.ts';
 	import type { Category } from '#lib/types.ts';
@@ -111,7 +113,7 @@
 	</section>
 
 	{#if loading && !categories.loaded}
-		<p class="muted"><span class="spinner"></span> Učitavanje…</p>
+		<Skeleton count={6} />
 	{:else}
 		{#snippet row(c: Category)}
 			<li class="category">
@@ -124,8 +126,11 @@
 					</form>
 				{:else}
 					<a class="what" href={`/items?category=${c.id}`} title={`Stavke u kategoriji „${c.name}“`}>
-						<strong>{c.name}</strong>
-						{#if items(c)}<span class="small muted">{items(c)}</span>{/if}
+						<span class="dot" aria-hidden="true" style:background={categoryColor(c)}></span>
+						<span class="label">
+							<strong>{c.name}</strong>
+							{#if items(c)}<span class="small muted">{items(c)}</span>{/if}
+						</span>
 					</a>
 					<span class="actions">
 						<button class="btn small ghost" onclick={() => startEdit(c)}>Preimenuj</button>
@@ -163,10 +168,6 @@
 		margin: 0;
 	}
 
-	.list {
-		margin: 0;
-	}
-
 	.category {
 		display: flex;
 		align-items: center;
@@ -178,12 +179,25 @@
 		flex: 1;
 		min-width: 0;
 		display: flex;
+		align-items: center;
+		gap: 10px;
+		align-self: stretch;
+		color: var(--text);
+	}
+
+	.label {
+		min-width: 0;
+		display: flex;
 		flex-wrap: wrap;
 		align-items: baseline;
 		gap: 2px 10px;
-		align-self: stretch;
-		align-content: center;
-		color: var(--text);
+	}
+
+	.dot {
+		flex: none;
+		width: 10px;
+		height: 10px;
+		border-radius: 50%;
 	}
 
 	.what:hover strong {

@@ -6,7 +6,10 @@
 	import { convert, rates } from '#lib/rates.svelte.ts';
 	import { viewCurrency } from '#lib/view.svelte.ts';
 
-	let { amount, currency }: { amount: number; currency: string } = $props();
+	import BigMoney from './BigMoney.svelte';
+
+	// big: a total, with the currency smaller (BigMoney).
+	let { amount, currency, big = false }: { amount: number; currency: string; big?: boolean } = $props();
 
 	const target = $derived(viewCurrency());
 	const converted = $derived(currency === target ? amount : convert(rates.list, amount, currency, target));
@@ -20,10 +23,14 @@
 </script>
 
 {#if currency === target || converted === null}
-	<span class="money">{money(amount, currency)}</span>
+	<span class="money">{#if big}<BigMoney {amount} {currency} />{:else}{money(amount, currency)}{/if}</span>
 {:else}
 	<span class="money converted">
-		{original ? money(amount, currency) : money(converted, target)}
+		{#if big}
+			<BigMoney amount={original ? amount : converted} currency={original ? currency : target} />
+		{:else}
+			{original ? money(amount, currency) : money(converted, target)}
+		{/if}
 		<button
 			type="button"
 			class="chip"

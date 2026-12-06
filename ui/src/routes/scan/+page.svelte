@@ -227,11 +227,7 @@
 <svelte:window onpaste={onClipboard} />
 
 <h1>Skeniraj račun</h1>
-<p class="muted">
-	Skenirajte QR kodove sa fiskalnih računa, jedan za drugim: kamera ostaje uključena, iznos i datum se upisuju odmah, a stavke
-	stižu sa portala Poreske uprave. Može i NBS IPS QR kod sa uplatnice ili računa za plaćanje: podaci se popunjavaju u formular koji
-	proverite i sačuvate.
-</p>
+<p class="muted lead">QR kod sa fiskalnog računa ili NBS IPS uplatnice.</p>
 
 <div class="tabs" role="tablist">
 	<button role="tab" aria-selected={mode === 'camera'} class:on={mode === 'camera'} onclick={() => select('camera')}>Kamera</button>
@@ -258,10 +254,16 @@
 				<video bind:this={video} muted playsinline></video>
 				{#if cameraOn}
 					<div class="frame" aria-hidden="true"></div>
+				{:else if cameraSupported}
+					<!-- The whole box turns the camera on. -->
+					<button type="button" class="idle start" disabled={busy} onclick={startCamera}>
+						<svg viewBox="0 0 24 24" width="44" height="44" aria-hidden="true"
+							><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2.2l1.5-2h5.6l1.5 2h2.2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5Z M12 16a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z" /></svg
+						>
+						<span>Uključi kameru</span>
+					</button>
 				{:else}
-					<div class="idle muted">
-						{cameraSupported ? 'Kamera je isključena' : 'Ovaj pregledač ne podržava kameru'}
-					</div>
+					<div class="idle muted">Ovaj pregledač ne podržava kameru</div>
 				{/if}
 			</div>
 			{#if cameraOn}
@@ -275,8 +277,6 @@
 					{/if}
 					<button class="btn small" onclick={stopCamera}>Isključi kameru</button>
 				</div>
-			{:else}
-				<button class="btn primary center-btn" disabled={!cameraSupported || busy} onclick={startCamera}>Uključi kameru</button>
 			{/if}
 		</div>
 	{:else if mode === 'photo'}
@@ -303,6 +303,15 @@
 		</form>
 	{/if}
 </div>
+
+<details class="how small muted">
+	<summary>Kako radi?</summary>
+	<p>
+		Skenirajte QR kodove sa fiskalnih računa, jedan za drugim: kamera ostaje uključena, iznos i datum se upisuju odmah, a stavke
+		stižu sa portala Poreske uprave. Može i NBS IPS QR kod sa uplatnice ili računa za plaćanje: podaci se popunjavaju u formular
+		koji proverite i sačuvate.
+	</p>
+</details>
 
 {#if batch.length}
 	<section class="card stack batch" aria-live="polite">
@@ -362,6 +371,23 @@
 		box-shadow: var(--shadow);
 	}
 
+	.lead {
+		margin-top: -8px;
+	}
+
+	.how {
+		margin-top: 12px;
+	}
+
+	.how summary {
+		cursor: pointer;
+		width: fit-content;
+	}
+
+	.how p {
+		margin: 6px 0 0;
+	}
+
 	.viewfinder {
 		position: relative;
 		width: 100%;
@@ -371,6 +397,18 @@
 		overflow: hidden;
 		border-radius: var(--radius);
 		background: #111;
+		/* The guide's size follows the box (cq units). */
+		container-type: size;
+	}
+
+	/* On phones the viewfinder takes the screen down to the tab bar, and is
+	   at least as tall as it is wide. */
+	@media (max-width: 720px) {
+		.viewfinder {
+			max-width: none;
+			aspect-ratio: auto;
+			height: max(calc(100dvh - 390px - env(safe-area-inset-bottom)), 300px);
+		}
 	}
 
 	video {
@@ -392,10 +430,41 @@
 		color: #bbb;
 	}
 
+	.start {
+		place-content: center;
+		gap: 10px;
+		border: 0;
+		background: none;
+		font: inherit;
+		font-weight: 600;
+		font-size: 1.05rem;
+		color: #eee;
+		cursor: pointer;
+	}
+
+	.start svg {
+		justify-self: center;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.6;
+		stroke-linejoin: round;
+	}
+
+	.start:hover,
+	.start:focus-visible {
+		background: rgb(255 255 255 / 6%);
+	}
+
 	/* The guide: the square the scanner reads first (qr.ts cropRect). */
 	.frame {
 		position: absolute;
-		inset: 15% 25%;
+		inset: 0;
+		margin: auto;
+		/* 70% of the box's shorter side: never more than the square the
+		   scanner reads (70% of the video's shorter side, which covers the
+		   box). */
+		width: min(70cqw, 70cqh);
+		height: min(70cqw, 70cqh);
 		border: 3px solid rgba(255, 255, 255, 0.9);
 		border-radius: 12px;
 		box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.35);
@@ -478,12 +547,6 @@
 
 	.drop:focus-within {
 		outline: 2px solid var(--accent);
-	}
-
-	.center-btn {
-		display: flex;
-		width: fit-content;
-		margin-inline: auto;
 	}
 
 	.center {

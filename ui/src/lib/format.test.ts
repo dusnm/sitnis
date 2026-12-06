@@ -3,6 +3,7 @@ import {
 	calendarNames,
 	count,
 	currencyName,
+	moneyParts,
 	DISPLAY_CURRENCIES,
 	date,
 	DATE_PLACEHOLDER,
@@ -110,5 +111,24 @@ describe('Serbian date fields', () => {
 describe('currencyName', () => {
 	it('names the display currencies in Serbian', () => {
 		expect(DISPLAY_CURRENCIES.map(currencyName)).toEqual(['srpski dinar', 'evro', 'američki dolar', 'švajcarski franak', 'britanska funta']);
+	});
+});
+
+describe('moneyParts', () => {
+	it('splits money() into the number and the currency', () => {
+		for (const [minor, cur] of [
+			[345600, 'RSD'],
+			[28443, 'EUR'],
+			[-5000, 'RSD'],
+			[120000, 'JPY']
+		] as const) {
+			const p = moneyParts(minor, cur);
+			const joined = p.before ? `${p.currency} ${p.number}` : `${p.number} ${p.currency}`;
+			expect(joined.replace(/\s/g, ' ')).toBe(money(minor, cur).replace(/\s/g, ' '));
+		}
+	});
+
+	it('keeps the number whole', () => {
+		expect(moneyParts(345600, 'RSD')).toMatchObject({ number: '3.456,00', currency: 'RSD', before: false });
 	});
 });

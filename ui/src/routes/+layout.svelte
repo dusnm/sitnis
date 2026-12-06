@@ -108,8 +108,8 @@
 		{
 			href: '/scan',
 			label: 'Skeniraj',
-			// A viewfinder with a scan line.
-			icon: 'M4 8V6a2 2 0 0 1 2-2h2 M16 4h2a2 2 0 0 1 2 2v2 M20 16v2a2 2 0 0 1-2 2h-2 M8 20H6a2 2 0 0 1-2-2v-2 M7.5 12h9'
+			// A viewfinder around a barcode (one bar drawn twice, so it's wider).
+			icon: 'M4 8V6a2 2 0 0 1 2-2h2 M16 4h2a2 2 0 0 1 2 2v2 M20 16v2a2 2 0 0 1-2 2h-2 M8 20H6a2 2 0 0 1-2-2v-2 M7.5 9v6 M10.5 9v6 M11.3 9v6 M14.3 9v6 M17 9v6'
 		},
 		{
 			href: '/stats',
@@ -118,6 +118,14 @@
 			icon: 'M4 20h16 M7 16v-4 M12 16V6 M17 16v-7'
 		}
 	];
+
+	// The phone's bottom bar: the tabs with Skeniraj in the middle as a
+	// raised round button, and the inbox (the header's bell on desktop) last.
+	const bell = 'M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15Z M10 21a2.2 2.2 0 0 0 4 0';
+	const phoneTabs = $derived([
+		...tabs.map((t) => ({ ...t, main: t.href === '/scan', inbox: false })),
+		{ href: '/inbox', label: 'Obaveštenja', icon: bell, main: false, inbox: true }
+	]);
 
 	const under = (href: string) => page.url.pathname === href || page.url.pathname.startsWith(href + '/');
 	const active = (t: { href: string; also?: string[] }) => under(t.href) || !!t.also?.some(under);
@@ -151,6 +159,7 @@
 					<a href={t.href} class:active={active(t)}>{t.label}</a>
 				{/each}
 			</nav>
+			<div class="tools">
 			{#if profile.data?.secondary_currency}
 				{@const primary = profile.data.currency}
 				{@const secondary = profile.data.secondary_currency}
@@ -159,7 +168,10 @@
 					<button type="button" aria-pressed={view.secondary} title={`Iznosi u ${secondary}`} onclick={() => showSecondary(true)}>{secondary}</button>
 				</div>
 			{/if}
-			<a class="bell" href="/inbox" class:active={under('/inbox')} aria-label={inbox.unread ? `Obaveštenja: ${inbox.unread} nepročitano` : 'Obaveštenja'}>
+			<a class="round add" href="/expenses/new" class:active={under('/expenses/new')} aria-label="Dodaj ručno" title="Dodaj ručno">
+				<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 5v14 M5 12h14" /></svg>
+			</a>
+			<a class="round bell" href="/inbox" class:active={under('/inbox')} aria-label={inbox.unread ? `Obaveštenja: ${inbox.unread} nepročitano` : 'Obaveštenja'}>
 				<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15Z M10 21a2.2 2.2 0 0 0 4 0" /></svg>
 				{#if inbox.unread}<span class="badge">{inbox.unread > 9 ? '9+' : inbox.unread}</span>{/if}
 			</a>
@@ -177,6 +189,7 @@
 					</div>
 				{/if}
 			</div>
+			</div>
 		</div>
 	</header>
 
@@ -186,10 +199,16 @@
 	</main>
 
 	<nav class="tabs" aria-label="Glavni meni">
-		{#each tabs as t (t.href)}
-			<a href={t.href} class:active={active(t)}>
+		{#each phoneTabs as t (t.href)}
+			<a
+				href={t.href}
+				class:active={active(t)}
+				class:main={t.main}
+				aria-label={t.inbox && inbox.unread ? `Obaveštenja: ${inbox.unread} nepročitano` : undefined}
+			>
 				<span class="icon" aria-hidden="true">
 					<svg viewBox="0 0 24 24" width="24" height="24"><path d={t.icon} /></svg>
+					{#if t.inbox && inbox.unread}<span class="badge">{inbox.unread > 9 ? '9+' : inbox.unread}</span>{/if}
 				</span>
 				<span>{t.label}</span>
 			</a>
@@ -300,10 +319,17 @@
 
 	/* The currency switch: two segments, the active one filled; big enough
 	   to tap, plain buttons for the keyboard. */
+	/* The right-hand side: currency switch, add, bell and the avatar. */
+	.tools {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		margin-left: auto;
+	}
+
 	.switch {
 		display: inline-flex;
-		margin-left: auto;
-		margin-right: -12px;
+		margin-right: 4px;
 		padding: 3px;
 		border: 1px solid light-dark(transparent, var(--border));
 		border-radius: 999px;
@@ -339,29 +365,24 @@
 		outline-offset: 1px;
 	}
 
-	.switch + .bell {
-		margin-left: 0;
-	}
 
-	.bell {
+	.round {
 		position: relative;
 		display: grid;
 		place-items: center;
 		width: 40px;
 		height: 40px;
-		margin-left: auto;
-		margin-right: -16px;
 		border-radius: 50%;
 		color: var(--bar-muted);
 	}
 
-	.bell:hover,
-	.bell.active {
+	.round:hover,
+	.round.active {
 		background: var(--bar-hover);
 		color: var(--bar-text);
 	}
 
-	.bell svg {
+	.round svg {
 		fill: none;
 		stroke: currentColor;
 		stroke-width: 1.8;
@@ -402,10 +423,23 @@
 		right: 0;
 		top: calc(100% + 6px);
 		min-width: 200px;
-		padding: 12px;
+		padding: 6px;
 		display: grid;
-		gap: 8px;
-		justify-items: start;
+		gap: 2px;
+	}
+
+	/* Full-width rows, highlighted under the pointer or keyboard focus. */
+	.menu .btn {
+		justify-content: flex-start;
+		width: 100%;
+		padding: 0 12px;
+	}
+
+	.menu .btn:hover,
+	.menu .btn:focus-visible {
+		background: var(--surface-2);
+		color: var(--text);
+		outline: none;
 	}
 
 	.page {
@@ -446,8 +480,10 @@
 	}
 
 	@media (max-width: 720px) {
+		/* On phones the bell is the bottom bar's last tab; + takes its place. */
 		.desktop,
-		.name {
+		.name,
+		.bell {
 			display: none;
 		}
 
@@ -463,9 +499,10 @@
 
 		.tabs {
 			display: grid;
-			/* Four equal columns; labels shrink on narrow phones so the longest
-			   (Statistika) still fits in one. */
-			grid-template-columns: repeat(4, minmax(0, 1fr));
+			/* Five equal columns; labels shrink on narrow phones so the longest
+			   (Obaveštenja) still fits in one. */
+			grid-template-columns: repeat(5, minmax(0, 1fr));
+			align-items: end;
 			position: fixed;
 			bottom: 0;
 			left: 0;
@@ -519,6 +556,46 @@
 
 		.tabs a:hover {
 			text-decoration: none;
+		}
+
+		.tabs .icon {
+			position: relative;
+		}
+
+		/* Unread notifications on the inbox tab's bell. */
+		.tabs .badge {
+			top: -2px;
+			right: 8px;
+			background: var(--accent);
+			color: var(--on-accent);
+			box-shadow: 0 0 0 2px var(--surface);
+		}
+
+		/* Skeniraj: a round accent button raised out of the bar, its label
+		   in the accent. */
+		.tabs a.main {
+			color: var(--accent);
+			font-weight: 650;
+		}
+
+		.tabs a.main .icon,
+		.tabs a.main.active .icon {
+			width: 58px;
+			height: 58px;
+			margin-top: -28px;
+			border-radius: 50%;
+			background: var(--accent);
+			color: var(--on-accent);
+		}
+
+		.tabs a.main svg {
+			width: 28px;
+			height: 28px;
+			stroke-width: 2;
+		}
+
+		.tabs a.main:active .icon {
+			transform: scale(0.96);
 		}
 	}
 </style>

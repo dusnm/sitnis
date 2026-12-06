@@ -126,9 +126,11 @@
 		font-size: 1rem;
 	}
 
+	/* Side and bottom margins only: the card's stack spaces it from above. */
 	fieldset {
 		border: 0;
-		margin: 0;
+		margin-inline: 0;
+		margin-bottom: 0;
 		padding: 0;
 	}
 

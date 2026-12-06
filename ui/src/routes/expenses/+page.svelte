@@ -1,4 +1,7 @@
 <script lang="ts">
+	import Skeleton from '#lib/components/Skeleton.svelte';
+	import { colorOf } from '#lib/categories.svelte.ts';
+	import BigMoney from '#lib/components/BigMoney.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { get } from '#lib/api.ts';
@@ -82,9 +85,33 @@
 		return out;
 	});
 
-	// A month's total in the user's currency; amounts without a rate are
-	// added after it in their own currency.
-	function monthTotal(totals: Map<string, number>): string {
+	// The receipt's main category: the one with the largest share of its
+	// item totals; undefined when no item has one (or it is still loading).
+	function mainCategory(e: Expense): string | undefined {
+		const sums = new Map<string, number>();
+		for (const it of e.items) {
+			if (it.category_id) sums.set(it.category_id, (sums.get(it.category_id) ?? 0) + Math.abs(it.total));
+		}
+
+		let best: string | undefined;
+		let max = 0;
+		for (const [id, sum] of sums) {
+			if (sum > max) [best, max] = [id, sum];
+		}
+
+		return best;
+	}
+
+	// The shop's first letter ("Lidl Srbija KD" → "L"), or of the description
+	// for one entered by hand.
+	const shopInitial = (e: Expense) => (e.merchant.trim().match(/\p{L}|\p{N}/u)?.[0] ?? '·').toLocaleUpperCase('sr-Latn');
+
+	// A month's total in the user's currency (main, null when nothing could
+	// be converted); amounts without a rate follow in their own currency.
+	function monthTotal(totals: Map<string, number>): {
+		main: { amount: number; currency: string; converted: boolean } | null;
+		rest: string[];
+	} {
 		const target = viewCurrency();
 		let sum = 0;
 		let converted = false;
@@ -98,8 +125,7 @@
 			}
 		}
 
-		const main = rest.length < totals.size ? money(sum, target) + (converted ? ' *' : '') : '';
-		return [main, ...rest].filter(Boolean).join(' · ');
+		return { main: rest.length < totals.size ? { amount: sum, currency: target, converted } : null, rest };
 	}
 
 	const members = $derived(session.household?.members ?? []);
@@ -124,7 +150,7 @@
 {#if error}<div class="alert" role="alert">{error}</div>{/if}
 
 {#if loading && !expenses.length}
-	<p class="muted"><span class="spinner"></span> Učitavanje…</p>
+	<Skeleton count={6} />
 {:else if !expenses.length && !error}
 	<div class="card">
 		{#if owner}
@@ -142,28 +168,36 @@
 				<div class="spread month">
 					<h2>{m.label}</h2>
 					{#if !m.partial}
+						{@const t = monthTotal(m.totals)}
 						<span
 							class="num muted"
 							title={m.totals.size > 1 || !m.totals.has(viewCurrency())
 								? '* Iznosi u stranim valutama preračunati su po srednjem kursu NBS.'
 								: undefined}
 						>
-							{monthTotal(m.totals)}
+							{#if t.main}<BigMoney amount={t.main.amount} currency={t.main.currency} suffix={t.main.converted ? ' *' : ''} />{/if}{#if t.rest.length}{t.main ? ' · ' : ''}{t.rest.join(' · ')}{/if}
 						</span>
 					{/if}
 				</div>
 				<ul class="list card flush">
 					{#each m.expenses as e (e.id)}
+						{@const main = mainCategory(e)}
 						<li>
 							<a class="expense" href={`/expenses/${e.id}`}>
-								{#if shared}
-									<Avatar
-										userID={e.owner_id}
-										version={session.household?.members.find((m) => m.user_id === e.owner_id)?.photo_version}
-										name={memberName(session.household, e.owner_id)}
-										title={memberName(session.household, e.owner_id)}
-									/>
-								{/if}
+								<span class="shop" class:none={!main} aria-hidden="true" style:background={main ? colorOf(main) : undefined}>
+									{shopInitial(e)}
+									{#if shared}
+										<span class="who">
+											<Avatar
+												userID={e.owner_id}
+												version={session.household?.members.find((m) => m.user_id === e.owner_id)?.photo_version}
+												name={memberName(session.household, e.owner_id)}
+												title={memberName(session.household, e.owner_id)}
+												size={18}
+											/>
+										</span>
+									{/if}
+								</span>
 								<span class="what">
 									<span class="merchant">{e.merchant || 'Račun se učitava…'}</span>
 									<span class="small muted">
@@ -195,15 +229,16 @@
 		margin-bottom: 8px;
 	}
 
+	/* The member filter takes the rest of the row beside the switch. */
 	.owner {
-		max-width: 200px;
+		flex: 1;
+		max-width: 320px;
 		min-width: 0;
 	}
 
-	/* Beside the switch and Dodaj ručno on a phone. */
 	@media (max-width: 720px) {
 		.owner {
-			max-width: 120px;
+			max-width: none;
 			min-height: 32px;
 			padding-top: 0;
 			padding-bottom: 0;
@@ -238,6 +273,35 @@
 		color: var(--text);
 	}
 
+	/* The shop's initial, in the colour of the receipt's main category; in
+	   a shared household, who added it sits on its corner. */
+	.shop {
+		position: relative;
+		flex: none;
+		display: grid;
+		place-items: center;
+		width: 36px;
+		height: 36px;
+		border-radius: 50%;
+		color: light-dark(#fff, #111412);
+		font-weight: 700;
+		font-size: 0.95rem;
+	}
+
+	.shop.none {
+		background: var(--surface-2);
+		color: var(--muted);
+	}
+
+	.who {
+		position: absolute;
+		right: -4px;
+		bottom: -4px;
+		display: grid;
+		border-radius: 50%;
+		box-shadow: 0 0 0 2px var(--surface);
+	}
+
 	.expense:hover {
 		background: var(--surface-2);
 		text-decoration: none;
@@ -262,5 +326,15 @@
 
 	.refund {
 		color: var(--accent);
+	}
+
+	/* On phones a converted amount's chip goes under it, leaving room for
+	   the shop's name. */
+	@media (max-width: 720px) {
+		.amount :global(.converted) {
+			flex-direction: column;
+			align-items: flex-end;
+			gap: 2px;
+		}
 	}
 </style>

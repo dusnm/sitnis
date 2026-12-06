@@ -45,11 +45,10 @@ const currencyNames = new Intl.DisplayNames(LOCALE, { type: 'currency' });
 /** "evro" for EUR, in Serbian. */
 export const currencyName = (code: string) => currencyNames.of(code) ?? code;
 
-/** 345600 RSD para → "3.456,00 RSD". */
-export function money(minor: number, currency = 'RSD'): string {
-	const digits = minorUnits(currency);
+function moneyFormat(currency: string): Intl.NumberFormat {
 	let f = moneyFormats.get(currency);
 	if (!f) {
+		const digits = minorUnits(currency);
 		f = new Intl.NumberFormat(LOCALE, {
 			style: 'currency',
 			currency,
@@ -59,7 +58,30 @@ export function money(minor: number, currency = 'RSD'): string {
 		moneyFormats.set(currency, f);
 	}
 
-	return f.format(minor / 10 ** digits);
+	return f;
+}
+
+/** 345600 RSD para → "3.456,00 RSD". */
+export function money(minor: number, currency = 'RSD'): string {
+	return moneyFormat(currency).format(minor / 10 ** minorUnits(currency));
+}
+
+/**
+ * The same as money(), in two parts, for a big total with a smaller
+ * currency: { number: "3.456,00", currency: "RSD", before: false }; before
+ * is set where the locale writes the currency first.
+ */
+export function moneyParts(minor: number, currency = 'RSD'): { number: string; currency: string; before: boolean } {
+	const parts = moneyFormat(currency).formatToParts(minor / 10 ** minorUnits(currency));
+	const at = parts.findIndex((p) => p.type === 'currency');
+	const number = parts
+		.filter((p) => p.type !== 'currency')
+		.map((p) => p.value)
+		.join('')
+		.trim();
+	const firstDigit = parts.findIndex((p) => p.type === 'integer');
+
+	return { number, currency: at >= 0 ? parts[at].value : currency, before: at >= 0 && at < firstDigit };
 }
 
 /** Parses "1.234,56" or "1234.56" into minor units; null when invalid. */

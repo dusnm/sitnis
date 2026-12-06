@@ -95,10 +95,6 @@
 	}
 
 	/* Sessions. */
-	.sessions {
-		margin: 0;
-	}
-
 	.session {
 		display: flex;
 		align-items: center;

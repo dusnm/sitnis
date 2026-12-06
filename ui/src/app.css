@@ -34,6 +34,26 @@
 }
 
 /*
+ * Category colours (lib/colors.ts maps categories to them): muted, so they
+ * sit beside any accent; a light and a dark shade each.
+ */
+:root {
+	--cat-food: light-dark(#4b8f3e, #7cc46c);
+	--cat-drinks: light-dark(#a87b12, #deb24f);
+	--cat-household: light-dark(#2b82a0, #5fbcdb);
+	--cat-pets: light-dark(#7d7f22, #b8bb55);
+	--cat-clothes: light-dark(#b4528a, #e58cbe);
+	--cat-home: light-dark(#8c6243, #c79c7c);
+	--cat-health: light-dark(#2c8a7d, #5fc6b5);
+	--cat-school: light-dark(#7355b6, #a98fe6);
+	--cat-transport: light-dark(#4560b7, #839ae9);
+	--cat-cafe: light-dark(#c2642a, #ec9c62);
+	--cat-bills: light-dark(#56708a, #92abc3);
+	--cat-other: light-dark(#7b7e84, #a9adb3);
+	--cat-none: light-dark(#c4c9c5, #4a514c);
+}
+
+/*
  * The accent bar (the header, and the selected section in Podešavanja):
  * the solid accent in light mode, a deep tint of it in dark mode, where a
  * bright bar is too loud. prefs.ts barColor gives the browser's toolbar
@@ -258,6 +278,11 @@ h2 {
 	border-color: transparent;
 }
 
+/* After .btn.ghost, which would otherwise clear the hover. */
+.btn.ghost:hover:not(:disabled) {
+	background: var(--surface-2);
+}
+
 .btn.small {
 	min-height: 32px;
 	padding: 0 10px;
@@ -292,6 +317,95 @@ textarea {
 textarea {
 	min-height: 88px;
 	resize: vertical;
+}
+
+/*
+ * Dropdowns, drawn by us rather than the system: the control everywhere,
+ * with a chevron made of two gradients (so it takes the theme's colour),
+ * and the open list too where the browser allows it (customizable select,
+ * Chromium 135+); elsewhere the system's list opens, on iPhones the wheel.
+ */
+select {
+	appearance: none;
+	padding-right: 34px;
+	background-image:
+		linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+		linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+	background-position:
+		calc(100% - 18px) 50%,
+		calc(100% - 13px) 50%;
+	background-size: 5px 5px;
+	background-repeat: no-repeat;
+	cursor: pointer;
+	/* One line; a long choice is cut short in the control, whole in the list. */
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+select:hover:not(:disabled) {
+	border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+
+select:disabled {
+	opacity: 0.6;
+	cursor: default;
+}
+
+@supports (appearance: base-select) {
+	select,
+	::picker(select) {
+		appearance: base-select;
+	}
+
+	/* Our chevron (the background); the browser's own would be a second
+	   one. Its label doesn't shrink, so a long choice is clipped at the
+	   padding, short of the chevron. */
+	select::picker-icon {
+		display: none;
+	}
+
+	/* The label centred vertically, as the system's control does. */
+	select {
+		display: flex;
+		align-items: center;
+		overflow: clip;
+		overflow-clip-margin: content-box;
+	}
+
+	::picker(select) {
+		margin-top: 4px;
+		padding: 4px;
+		border: 1px solid var(--border);
+		border-radius: var(--radius-sm);
+		background: var(--surface);
+		color: var(--text);
+		max-height: min(360px, 60dvh);
+	}
+
+	option {
+		white-space: normal;
+		padding: 8px 12px;
+		border-radius: 6px;
+		font-size: 0.95rem;
+	}
+
+	option:hover,
+	option:focus-visible {
+		background: var(--surface-2);
+		outline: none;
+	}
+
+	option:checked {
+		font-weight: 600;
+		color: var(--accent);
+	}
+
+	option::checkmark {
+		order: 1;
+		margin-left: auto;
+		color: var(--accent);
+	}
 }
 
 input:focus,
@@ -339,6 +453,12 @@ textarea:focus,
 	list-style: none;
 	margin: 0;
 	padding: 0;
+}
+
+/* In a stack, a list keeps the stack's distance from what's above it (the
+   rule above would otherwise remove it). */
+.stack > * + .list {
+	margin-top: var(--space);
 }
 
 .list > li {

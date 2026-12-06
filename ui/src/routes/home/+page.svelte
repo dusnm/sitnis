@@ -1,4 +1,7 @@
 <script lang="ts">
+	import Skeleton from '#lib/components/Skeleton.svelte';
+	import { colorOf } from '#lib/categories.svelte.ts';
+	import BigMoney from '#lib/components/BigMoney.svelte';
 	import { reportCurrency } from '#lib/view.svelte.ts';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -80,10 +83,6 @@
 	<p class="muted month">{monthLabel(new Date().toISOString())}</p>
 </div>
 
-<div class="row actions">
-	<a class="btn primary" href="/scan">Skeniraj račun</a>
-	<a class="btn" href="/expenses/new">Dodaj ručno</a>
-</div>
 
 {#if error}<div class="alert" role="alert">{error}</div>{/if}
 
@@ -99,7 +98,7 @@
 			{/if}
 		</div>
 		{#if stats}
-			<div class="total num">{money(stats.total, cur)}</div>
+			<div class="total num"><BigMoney amount={stats.total} currency={cur} /></div>
 			<div class="small muted">
 				{#if diff !== null}
 					<span class:up={diff > 0} class:down={diff < 0}>{diff > 0 ? '↑' : diff < 0 ? '↓' : ''} {Math.abs(diff)} %</span>
@@ -110,7 +109,7 @@
 				· <a href={statsLink}>Detaljno →</a>
 			</div>
 		{:else if loading}
-			<p class="muted"><span class="spinner"></span> Učitavanje…</p>
+			<Skeleton variant="lines" />
 		{/if}
 	</section>
 
@@ -126,7 +125,7 @@
 							<a href={categoryLink(c.category_id)} class="row-link">
 								<span class="name">{c.name || 'Bez kategorije'}</span>
 								<span class="num">{money(c.total, cur)}</span>
-								<span class="track" aria-hidden="true"><span class="fill" style:width="{(c.total / maxCategory) * 100}%"></span></span>
+								<span class="track" aria-hidden="true"><span class="fill" style:width="{(c.total / maxCategory) * 100}%" style:background={colorOf(c.category_id)}></span></span>
 							</a>
 						</li>
 					{/each}
@@ -159,6 +158,10 @@
 </div>
 
 <style>
+	.head {
+		margin-bottom: var(--space);
+	}
+
 	.head h1 {
 		margin: 0;
 	}
@@ -166,10 +169,6 @@
 	.month {
 		margin: 2px 0 0;
 		text-transform: capitalize;
-	}
-
-	.actions {
-		margin: 16px 0 20px;
 	}
 
 	h2 {

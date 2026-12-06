@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Skeleton from '#lib/components/Skeleton.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { get, put } from '#lib/api.ts';
@@ -237,7 +238,7 @@
 {#if error}<div class="alert" role="alert">{error}</div>{/if}
 
 {#if loading && !items.length}
-	<p class="muted"><span class="spinner"></span> Učitavanje…</p>
+	<Skeleton count={6} />
 {:else if !items.length && !error}
 	<div class="card">
 		<EmptyState title={active ? 'Nema stavki za ove filtere' : 'Još nema stavki'}>
@@ -302,7 +303,7 @@
 	}
 
 	.count {
-		margin: 0 0 8px;
+		margin: 0 0 var(--space);
 	}
 
 	.flush {

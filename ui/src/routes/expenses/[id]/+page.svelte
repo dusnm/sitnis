@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Skeleton from '#lib/components/Skeleton.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { onDestroy } from 'svelte';
@@ -91,7 +92,7 @@
 				</div>
 				{#if shared}<div class="muted small">Dodao/la: {memberName(session.household, expense.owner_id)}</div>{/if}
 			</div>
-			<div class="total num"><Money amount={expense.total} currency={expense.currency} /></div>
+			<div class="total num"><Money amount={expense.total} currency={expense.currency} big /></div>
 		</div>
 
 		{#if expense.invoice_number}
@@ -135,7 +136,7 @@
 		<button class="btn danger" onclick={remove}>Obriši</button>
 	</div>
 {:else if !error}
-	<p class="muted"><span class="spinner"></span> Učitavanje…</p>
+	<Skeleton variant="card" />
 {/if}
 
 <style>

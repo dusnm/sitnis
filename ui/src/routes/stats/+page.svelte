@@ -1,4 +1,7 @@
 <script lang="ts">
+	import Skeleton from '#lib/components/Skeleton.svelte';
+	import { colorOf } from '#lib/categories.svelte.ts';
+	import BigMoney from '#lib/components/BigMoney.svelte';
 	import { reportCurrency } from '#lib/view.svelte.ts';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -151,12 +154,12 @@
 {#if error}<div class="alert" role="alert">{error}</div>{/if}
 
 {#if !stats}
-	{#if loading}<p class="muted"><span class="spinner"></span> Učitavanje…</p>{:else if choice.preset === 'custom'}<p class="muted">Izaberite period.</p>{/if}
+	{#if loading}<Skeleton variant="card" />{:else if choice.preset === 'custom'}<p class="muted">Izaberite period.</p>{/if}
 {:else}
 	<div class="stack" class:dim={loading}>
 		<section class="card summary">
 			<div class="small muted">Ukupno potrošeno</div>
-			<div class="total num">{m(stats.total)}</div>
+			<div class="total num"><BigMoney amount={stats.total} currency={cur} /></div>
 			<div class="small muted">
 				{count(stats.count, 'račun', 'računa', 'računa')}
 				{#if diff !== null}
@@ -184,7 +187,7 @@
 							<a href={itemsLink({ category: c.category_id ?? 'none' })} class="row-link">
 								<span class="name">{c.name || 'Bez kategorije'}</span>
 								<span class="num">{m(c.total)}</span>
-								<span class="track" aria-hidden="true"><span class="fill" style:width="{(Math.max(0, c.total) / maxCategory) * 100}%"></span></span>
+								<span class="track" aria-hidden="true"><span class="fill" style:width="{(Math.max(0, c.total) / maxCategory) * 100}%" style:background={colorOf(c.category_id)}></span></span>
 								<span class="small muted meta">
 									{pct(c.total)} %
 									{#if ch !== null}· <span class:up={ch > 0} class:down={ch < 0}>{ch > 0 ? '+' : ''}{ch} %</span>{:else if c.previous_total === 0 && c.total > 0}· novo{/if}

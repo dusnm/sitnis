@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Skeleton from '#lib/components/Skeleton.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import EmptyState from '#lib/components/EmptyState.svelte';
@@ -72,7 +73,7 @@
 {#if error}<div class="alert" role="alert">{error}</div>{/if}
 
 {#if loading && !meta}
-	<p class="muted"><span class="spinner"></span> Učitavanje…</p>
+	<Skeleton count={3} />
 {:else if total === 0}
 	<section class="card">
 		<EmptyState title="Još nema izveštaja">

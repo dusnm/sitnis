@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Skeleton from '#lib/components/Skeleton.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import { dateTime } from '#lib/format.ts';
 	import {
@@ -60,7 +61,7 @@
 {#if error}<div class="alert" role="alert">{error}</div>{/if}
 
 {#if loading}
-	<p class="muted"><span class="spinner"></span> Učitavanje…</p>
+	<Skeleton count={3} />
 {:else if list.length === 0}
 	<section class="card">
 		<EmptyState title="Nema obaveštenja">

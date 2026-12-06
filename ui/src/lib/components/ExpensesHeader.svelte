@@ -1,8 +1,9 @@
 <script lang="ts">
 	// The head of the Troškovi tab, in one row: the switch between the
 	// receipts (Računi, /expenses), their items (Stavke, /items) and the
-	// household's categories (Kategorije, /categories), the view's filter,
-	// and adding by hand. Scanning has its own tab.
+	// household's categories (Kategorije, /categories), and the view's filter
+	// in the rest of the row. Scanning has its own tab, adding by hand the
+	// header's +.
 	import type { Snippet } from 'svelte';
 
 	type View = 'expenses' | 'items' | 'categories';
@@ -22,29 +23,28 @@
 			<a href={v.href} class:on={view === v.id} aria-current={view === v.id ? 'page' : undefined}>{v.label}</a>
 		{/each}
 	</nav>
-	<div class="end">
-		{@render extra?.()}
-		<a class="btn primary" href="/expenses/new" aria-label="Dodaj ručno"><span class="long">Dodaj ručno</span><span class="short">+ Dodaj</span></a>
-	</div>
+	{#if extra}<div class="end">{@render extra()}</div>{/if}
 </div>
 
 <style>
 	.head {
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
 		gap: 12px;
 		margin-bottom: 16px;
 	}
 
+	/* The view's filter takes the rest of the row. */
 	.end {
+		flex: 1;
 		display: flex;
+		justify-content: flex-end;
 		align-items: center;
 		gap: 8px;
 		min-width: 0;
 	}
 
-	/* As tall as the buttons beside it. */
+	/* As tall as the controls beside it. */
 	.big > a {
 		display: inline-flex;
 		align-items: center;
@@ -54,42 +54,15 @@
 		font-weight: 600;
 	}
 
-	/* Never squeezed onto two lines; the filter beside it gives way. */
-	.end .btn {
-		flex-shrink: 0;
-		white-space: nowrap;
-	}
-
-	.short {
-		display: none;
-	}
-
 	@media (max-width: 720px) {
-		.head,
-		.end {
-			gap: 6px;
+		.head {
+			gap: 8px;
 		}
 
 		.big > a {
 			min-height: 28px;
 			padding: 0 8px;
 			font-size: 0.875rem;
-		}
-
-		.long {
-			display: none;
-		}
-
-		.short {
-			display: inline;
-		}
-
-		/* Like .btn.small, beside the Filteri button. */
-		.end .btn {
-			min-height: 32px;
-			padding: 0 10px;
-			font-size: 0.875rem;
-			white-space: nowrap;
 		}
 	}
 </style>
