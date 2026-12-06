@@ -359,6 +359,7 @@
 
 	/* A group: a box tinted in its colour. */
 	.group {
+		min-width: 0;
 		--tint: color-mix(in srgb, var(--g) 7%, var(--surface));
 		background: var(--tint);
 		border: 1px solid color-mix(in srgb, var(--g) 30%, var(--border));
@@ -458,6 +459,7 @@
 
 	.label {
 		min-width: 0;
+		overflow-wrap: anywhere;
 		display: flex;
 		flex-wrap: wrap;
 		align-items: baseline;
@@ -512,16 +514,21 @@
 		min-width: 0;
 	}
 
-	/* On phones the picker and buttons go under the name. */
+	/* On phones the picker and buttons go under the name, indented by
+	   padding rather than a margin so the row stays within the box. The
+	   picker takes what the buttons leave: from a zero basis, since
+	   Safari sizes a select to its longest choice and won't shrink it. */
 	@media (max-width: 720px) {
 		.tools {
 			flex: 1 1 100%;
-			margin: 0 0 8px 20px;
+			min-width: 0;
+			margin: 0 0 8px;
+			padding-left: 20px;
 		}
 
 		.pick.small {
-			flex: 1;
-			width: auto;
+			flex: 1 1 0;
+			width: 0;
 			min-width: 0;
 		}
 	}
