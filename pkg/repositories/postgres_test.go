@@ -92,6 +92,11 @@ func newUser(t *testing.T, ctx context.Context, tx pgx.Tx, name string) models.U
 		t.Fatal(err)
 	}
 
+	// Every household has Ostalo, the group categories go in by default.
+	if _, err := tx.Exec(ctx, `INSERT INTO category_groups (household_id, name, code) VALUES ($1, 'Ostalo', 13)`, u.ID); err != nil {
+		t.Fatal(err)
+	}
+
 	return u
 }
 
@@ -522,7 +527,7 @@ func TestExpenseCRUD(t *testing.T) {
 		day := func(d int) time.Time { return time.Date(2026, 11, d, 12, 0, 0, 0, time.UTC) }
 
 		var food, strangers pgtype.UUID = models.NewID(), models.NewID()
-		if _, err := tx.Exec(ctx, `INSERT INTO categories (id, household_id, name) VALUES ($1, $2, 'Hrana'), ($3, $4, 'Hrana')`, food, u.ID, strangers, stranger.ID); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO categories (id, household_id, name, group_id) VALUES ($1, $2, 'Hrana', (SELECT id FROM category_groups WHERE household_id = $2 AND code = 13)), ($3, $4, 'Hrana', (SELECT id FROM category_groups WHERE household_id = $4 AND code = 13))`, food, u.ID, strangers, stranger.ID); err != nil {
 			t.Fatal(err)
 		}
 
@@ -703,7 +708,7 @@ func TestItemCategoryOwner(t *testing.T) {
 		u, stranger := newUser(t, ctx, tx, "fk"), newUser(t, ctx, tx, "fk-other")
 
 		strangers := models.NewID()
-		if _, err := tx.Exec(ctx, `INSERT INTO categories (id, household_id, name) VALUES ($1, $2, 'Hrana')`, strangers, stranger.ID); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO categories (id, household_id, name, group_id) VALUES ($1, $2, 'Hrana', (SELECT id FROM category_groups WHERE household_id = $2 AND code = 13))`, strangers, stranger.ID); err != nil {
 			t.Fatal(err)
 		}
 
@@ -820,7 +825,7 @@ func TestListCategories(t *testing.T) {
 			}
 		}
 
-		if _, err := tx.Exec(ctx, `INSERT INTO categories (household_id, name) VALUES ($1, 'Auto')`, u.ID); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO categories (household_id, name, group_id) VALUES ($1, 'Auto', (SELECT id FROM category_groups WHERE household_id = $1 AND code = 13))`, u.ID); err != nil {
 			t.Fatal(err)
 		}
 
@@ -853,20 +858,20 @@ func TestManageCategories(t *testing.T) {
 			}
 		}
 
-		pets, err := repo.Create(ctx, u.ID, "Ljubimci")
+		pets, err := repo.Create(ctx, u.ID, "Ljubimci", pgtype.UUID{})
 		if err != nil || pets.Code != 0 || pets.HouseholdID != u.ID {
 			t.Fatalf("Create = %+v, %v", pets, err)
 		}
 
 		// Names are unique ignoring case, against the defaults too.
 		for _, name := range []string{"ljubimci", "OSTALO"} {
-			if _, err := repo.Create(ctx, u.ID, name); !errors.Is(err, categories.ErrNameTaken) {
+			if _, err := repo.Create(ctx, u.ID, name, pgtype.UUID{}); !errors.Is(err, categories.ErrNameTaken) {
 				t.Fatalf("Create(%q) = %v, want ErrNameTaken", name, err)
 			}
 		}
 
 		// Another household may use the same name.
-		if _, err := repo.Create(ctx, other.ID, "Ljubimci"); err != nil {
+		if _, err := repo.Create(ctx, other.ID, "Ljubimci", pgtype.UUID{}); err != nil {
 			t.Fatal(err)
 		}
 
@@ -969,7 +974,7 @@ func TestCategoryCodes(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		if _, err := tx.Exec(ctx, `INSERT INTO categories (household_id, name, code) VALUES ($1, 'Pivo 2', 24)`, u.ID); !repositories.IsUniqueViolation(err, "categories_household_id_code_key") {
+		if _, err := tx.Exec(ctx, `INSERT INTO categories (household_id, name, code, group_id) VALUES ($1, 'Pivo 2', 24, (SELECT id FROM category_groups WHERE household_id = $1 AND code = 13))`, u.ID); !repositories.IsUniqueViolation(err, "categories_household_id_code_key") {
 			t.Fatalf("duplicate code: %v", err)
 		}
 
@@ -1813,7 +1818,7 @@ func TestStats(t *testing.T) {
 
 		food, drinks := models.NewID(), models.NewID()
 		for id, name := range map[pgtype.UUID]string{food: "Hrana", drinks: "Piće"} {
-			if _, err := tx.Exec(ctx, `INSERT INTO categories (id, household_id, name) VALUES ($1, $2, $3)`, id, u.ID, name); err != nil {
+			if _, err := tx.Exec(ctx, `INSERT INTO categories (id, household_id, name, group_id) VALUES ($1, $2, $3, (SELECT id FROM category_groups WHERE household_id = $2 AND code = 13))`, id, u.ID, name); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -1886,6 +1891,13 @@ func TestStats(t *testing.T) {
 		}
 		if sum["RSD"] != totals[1].Total || sum["EUR"] != totals[0].Total {
 			t.Fatalf("categories don't add up to totals: %v", sum)
+		}
+
+		// Each category comes with its group; uncategorized spending with none.
+		for _, c := range cats {
+			if c.Category.Valid != c.Group.Valid || (c.Group.Valid && c.GroupName != "Ostalo") {
+				t.Fatalf("group of %+v", c)
+			}
 		}
 
 		buckets, err := repo.Buckets(ctx, f, "week", "Europe/Belgrade")
@@ -2038,6 +2050,195 @@ func TestDeleteExpiredSessions(t *testing.T) {
 			if _, err := repo.Get(ctx, id); !errors.Is(err, repositories.ErrNotFound) {
 				t.Fatalf("expired session kept: %v", err)
 			}
+		}
+	})
+}
+
+func TestCategoryGroups(t *testing.T) {
+	withTx(t, func(ctx context.Context, tx pgx.Tx) {
+		repo := categories.New(tx)
+		u, other := newUser(t, ctx, tx, "groups"), newUser(t, ctx, tx, "groups-other")
+		for _, id := range []pgtype.UUID{u.ID, other.ID} {
+			if err := repo.InsertDefaults(ctx, id); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		groups, err := repo.Groups(ctx, u.ID)
+		if err != nil || len(groups) != len(taxonomy.Groups) || groups[0].Code != 1 || groups[len(groups)-1].Code != taxonomy.Other {
+			t.Fatalf("Groups = %+v, %v", groups, err)
+		}
+		byCode := map[int]models.CategoryGroup{}
+		for _, g := range groups {
+			byCode[g.Code] = g
+		}
+
+		// The defaults are in their groups.
+		list, _ := repo.List(ctx, u.ID)
+		find := func(name string) models.Category {
+			list, _ := repo.List(ctx, u.ID)
+			for _, c := range list {
+				if c.Name == name {
+					return c
+				}
+			}
+			t.Fatalf("no category %q", name)
+			return models.Category{}
+		}
+		for _, c := range list {
+			if want := byCode[taxonomy.GroupOf(c.Code)].ID; c.GroupID != want {
+				t.Fatalf("%q (code %d) is in %v, want group %d", c.Name, c.Code, c.GroupID, taxonomy.GroupOf(c.Code))
+			}
+		}
+
+		// A new category goes in Ostalo, or the group asked for.
+		pets, err := repo.Create(ctx, u.ID, "Mačke", pgtype.UUID{})
+		if err != nil || pets.GroupID != byCode[taxonomy.Other].ID {
+			t.Fatalf("Create = %+v, %v", pets, err)
+		}
+		car, err := repo.Create(ctx, u.ID, "Auto", byCode[10].ID)
+		if err != nil || car.GroupID != byCode[10].ID {
+			t.Fatalf("Create in Prevoz = %+v, %v", car, err)
+		}
+		theirs, _ := repo.Groups(ctx, other.ID)
+		if _, err := repo.Create(ctx, u.ID, "Tuđe", theirs[0].ID); !errors.Is(err, categories.ErrGroupNotFound) {
+			t.Fatalf("Create in another household's group = %v", err)
+		}
+
+		// Groups: added, unique ignoring case, renamed.
+		mine, err := repo.CreateGroup(ctx, u.ID, "Vozila")
+		if err != nil || mine.Code != 0 {
+			t.Fatalf("CreateGroup = %+v, %v", mine, err)
+		}
+		for _, name := range []string{"vozila", "PREVOZ"} {
+			if _, err := repo.CreateGroup(ctx, u.ID, name); !errors.Is(err, categories.ErrGroupNameTaken) {
+				t.Fatalf("CreateGroup(%q) = %v", name, err)
+			}
+		}
+		if _, err := repo.CreateGroup(ctx, other.ID, "Vozila"); err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.RenameGroup(ctx, u.ID, byCode[5].ID, "Životinje"); err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.RenameGroup(ctx, u.ID, mine.ID, "prevoz"); !errors.Is(err, categories.ErrGroupNameTaken) {
+			t.Fatalf("RenameGroup to a taken name = %v", err)
+		}
+		if err := repo.RenameGroup(ctx, other.ID, mine.ID, "Tuđe"); !errors.Is(err, repositories.ErrNotFound) {
+			t.Fatalf("RenameGroup another household's = %v", err)
+		}
+
+		// Any category moves, defaults included; only into the household's groups.
+		dairy := find("Mleko, mlečni i mešoviti proizvodi, jaja")
+		for _, c := range []models.Category{car, dairy, pets} {
+			if err := repo.Move(ctx, u.ID, c.ID, mine.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := repo.Move(ctx, u.ID, car.ID, theirs[0].ID); !errors.Is(err, categories.ErrGroupNotFound) {
+			t.Fatalf("Move into another household's group = %v", err)
+		}
+		if err := repo.Move(ctx, other.ID, car.ID, theirs[0].ID); !errors.Is(err, repositories.ErrNotFound) {
+			t.Fatalf("Move another household's category = %v", err)
+		}
+		if find("Auto").GroupID != mine.ID || find(dairy.Name).GroupID != mine.ID {
+			t.Fatal("not moved")
+		}
+
+		// Deleting a group moves its categories to Ostalo; Ostalo stays.
+		if err := repo.DeleteGroup(ctx, u.ID, byCode[taxonomy.Other].ID); !errors.Is(err, categories.ErrGroupDefault) {
+			t.Fatalf("DeleteGroup(Ostalo) = %v", err)
+		}
+		if err := repo.DeleteGroup(ctx, other.ID, mine.ID); !errors.Is(err, repositories.ErrNotFound) {
+			t.Fatalf("DeleteGroup another household's = %v", err)
+		}
+		if err := repo.DeleteGroup(ctx, u.ID, mine.ID); err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range []string{"Auto", "Mačke", dairy.Name} {
+			if find(name).GroupID != byCode[taxonomy.Other].ID {
+				t.Fatalf("%q isn't in Ostalo", name)
+			}
+		}
+
+		// A default group can be deleted too.
+		if err := repo.DeleteGroup(ctx, u.ID, byCode[1].ID); err != nil {
+			t.Fatal(err)
+		}
+		if groups, _ := repo.Groups(ctx, u.ID); len(groups) != len(taxonomy.Groups)-1 {
+			t.Fatalf("%d groups left", len(groups))
+		}
+	})
+}
+
+// Joining a household takes the categories' groups along: by code, else
+// by name, else Ostalo.
+func TestJoinKeepsGroups(t *testing.T) {
+	withTx(t, func(ctx context.Context, tx pgx.Tx) {
+		cats := categories.New(tx)
+		host, guest := newUser(t, ctx, tx, "join-host"), newUser(t, ctx, tx, "join-guest")
+		for _, id := range []pgtype.UUID{host.ID, guest.ID} {
+			if err := cats.InsertDefaults(ctx, id); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		groupsOf := func(h pgtype.UUID) map[string]pgtype.UUID {
+			list, _ := cats.Groups(ctx, h)
+			out := map[string]pgtype.UUID{}
+			for _, g := range list {
+				out[g.Name] = g.ID
+			}
+			return out
+		}
+
+		// The host has "Vozila" and "Životinje" groups; the guest has
+		// "Vozila" and "Sport", and calls Ljubimci "Životinje" (the code
+		// wins over the name).
+		for _, name := range []string{"Vozila", "Životinje"} {
+			if _, err := cats.CreateGroup(ctx, host.ID, name); err != nil {
+				t.Fatal(err)
+			}
+		}
+		vozila, _ := cats.CreateGroup(ctx, guest.ID, "Vozila")
+		sport, _ := cats.CreateGroup(ctx, guest.ID, "Sport")
+		gg := groupsOf(guest.ID)
+		if err := cats.RenameGroup(ctx, guest.ID, gg["Ljubimci"], "Životinje"); err != nil {
+			t.Fatal(err)
+		}
+		auto, _ := cats.Create(ctx, guest.ID, "Auto", vozila.ID)
+		bike, _ := cats.Create(ctx, guest.ID, "Bicikl", sport.ID)
+		cat, _ := cats.Create(ctx, guest.ID, "Mačke", gg["Ljubimci"]) // now Životinje
+
+		e := models.Expense{ID: models.NewID(), IssuedAt: time.Now(), Total: 300, Currency: "RSD", Merchant: "x"}
+		for _, c := range []models.Category{auto, bike, cat} {
+			e.Items = append(e.Items, models.Item{ID: models.NewID(), Name: c.Name, Quantity: 1000, Total: 100, CategoryID: c.ID, CategorySource: models.CategoryByUser})
+		}
+		if err := expenses.New(tx).Insert(ctx, sc(guest), e); err != nil {
+			t.Fatal(err)
+		}
+
+		code := []byte("join-keeps-groups-0123456789abcd")
+		hh := households.New(tx)
+		if err := hh.CreateInvite(ctx, host.ID, host.ID, code, time.Now().Add(time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := hh.Join(ctx, guest.ID, code); err != nil {
+			t.Fatal(err)
+		}
+
+		hg := groupsOf(host.ID)
+		list, _ := cats.List(ctx, host.ID)
+		got := map[string]pgtype.UUID{}
+		for _, c := range list {
+			got[c.Name] = c.GroupID
+		}
+		if got["Auto"] != hg["Vozila"] || got["Bicikl"] != hg["Ostalo"] || got["Mačke"] != hg["Ljubimci"] {
+			t.Fatalf("groups after joining: Auto %v, Bicikl %v, Mačke %v; host's %v", got["Auto"], got["Bicikl"], got["Mačke"], hg)
+		}
+
+		if _, err := tx.Exec(ctx, `SET CONSTRAINTS ALL IMMEDIATE`); err != nil {
+			t.Fatalf("constraints after joining: %v", err)
 		}
 	})
 }

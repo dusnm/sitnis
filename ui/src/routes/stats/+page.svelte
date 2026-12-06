@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Skeleton from '#lib/components/Skeleton.svelte';
-	import { colorOf } from '#lib/categories.svelte.ts';
+	import { colorOf, groupColorOf } from '#lib/categories.svelte.ts';
 	import BigMoney from '#lib/components/BigMoney.svelte';
 	import { reportCurrency } from '#lib/view.svelte.ts';
 	import { goto } from '$app/navigation';
@@ -78,6 +78,7 @@
 	);
 
 	const maxCategory = $derived(Math.max(1, ...(stats?.by_category ?? []).map((c) => Math.abs(c.total))));
+	const maxGroup = $derived(Math.max(1, ...(stats?.by_group ?? []).map((g) => Math.abs(g.total))));
 	const maxMember = $derived(Math.max(1, ...(stats?.by_member ?? []).map((x) => x.total)));
 
 	function itemsLink(extra: Record<string, string>): string {
@@ -177,6 +178,28 @@
 				<h2>Kroz vreme</h2>
 				<BarChart {bars} caption={`Potrošnja po ${stats.bucket === 'day' ? 'danima' : stats.bucket === 'week' ? 'nedeljama' : 'mesecima'}`} />
 			</section>
+
+			{#if stats.by_group?.length}
+				<section class="card stack">
+					<h2>Po grupama</h2>
+					<ul class="list rows">
+						{#each stats.by_group as g (g.group_id ?? '')}
+							{@const ch = change(g.total, g.previous_total)}
+							<li>
+								<a href={itemsLink({ category: g.group_id ? `group:${g.group_id}` : 'none' })} class="row-link">
+									<span class="name">{g.name || 'Bez kategorije'}</span>
+									<span class="num">{m(g.total)}</span>
+									<span class="track" aria-hidden="true"><span class="fill" style:width="{(Math.max(0, g.total) / maxGroup) * 100}%" style:background={groupColorOf(g.group_id)}></span></span>
+									<span class="small muted meta">
+										{pct(g.total)} %
+										{#if ch !== null}· <span class:up={ch > 0} class:down={ch < 0}>{ch > 0 ? '+' : ''}{ch} %</span>{:else if g.previous_total === 0 && g.total > 0}· novo{/if}
+									</span>
+								</a>
+							</li>
+						{/each}
+					</ul>
+				</section>
+			{/if}
 
 			<section class="card stack">
 				<h2>Po kategorijama</h2>

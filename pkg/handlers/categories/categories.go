@@ -19,9 +19,15 @@ import (
 // *services/categories.Service implements it.
 type Service interface {
 	List(ctx context.Context, s models.Scope) ([]models.Category, error)
-	Create(ctx context.Context, s models.Scope, name string) (models.Category, error)
+	Create(ctx context.Context, s models.Scope, name string, groupID pgtype.UUID) (models.Category, error)
 	Rename(ctx context.Context, s models.Scope, id pgtype.UUID, name string) error
+	Move(ctx context.Context, s models.Scope, id, groupID pgtype.UUID) error
 	Delete(ctx context.Context, s models.Scope, id pgtype.UUID) error
+
+	Groups(ctx context.Context, s models.Scope) ([]models.CategoryGroup, error)
+	CreateGroup(ctx context.Context, s models.Scope, name string) (models.CategoryGroup, error)
+	RenameGroup(ctx context.Context, s models.Scope, id pgtype.UUID, name string) error
+	DeleteGroup(ctx context.Context, s models.Scope, id pgtype.UUID) error
 }
 
 const notFound = "The category was not found."
@@ -74,16 +80,16 @@ func List(svc Service) sienna.HandlerFunc {
 // Create handles POST /api/v1/categories.
 //
 //	@Summary		Add a category
-//	@Description	Adds a category of your household's own; any member may. Names are unique in the household, ignoring case.
+//	@Description	Adds a category of your household's own, to a group (Ostalo when left out); any member may. Names are unique in the household, ignoring case.
 //	@Tags			categories
 //	@Accept			json
 //	@Produce		json
 //	@Security		BearerAuth
-//	@Param			body	body		dtocat.NameRequest	true	"Category"
+//	@Param			body	body		dtocat.CreateRequest	true	"Category"
 //	@Success		201		{object}	apidoc.Envelope{data=dtocat.Category}
 //	@Failure		401		{object}	apidoc.Problem	"Not signed in"
 //	@Failure		409		{object}	apidoc.Problem	"Name taken (code category_exists)"
-//	@Failure		422		{object}	apidoc.Problem	"Invalid name (code validation_error)"
+//	@Failure		422		{object}	apidoc.Problem	"Invalid name (code validation_error), or no such group (code group_not_found)"
 //	@Router			/api/v1/categories [post]
 func Create(svc Service) sienna.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) error {
@@ -92,12 +98,13 @@ func Create(svc Service) sienna.HandlerFunc {
 			return err
 		}
 
-		in, err := sienna.DecodeJSON[dtocat.NameRequest](r, 4<<10)
+		in, err := sienna.DecodeJSON[dtocat.CreateRequest](r, 4<<10)
 		if err != nil {
 			return err
 		}
 
-		c, err := svc.Create(r.Context(), sc, in.Name)
+		groupID, _ := dto.ParseID(in.GroupID)
+		c, err := svc.Create(r.Context(), sc, in.Name, groupID)
 		if err != nil {
 			return handlererrors.Map(err)
 		}
@@ -106,22 +113,22 @@ func Create(svc Service) sienna.HandlerFunc {
 	}
 }
 
-// Rename handles PUT /api/v1/categories/{id}.
+// Update handles PUT /api/v1/categories/{id}.
 //
-//	@Summary		Rename a category
-//	@Description	Renames one of your household's categories, defaults included: a renamed default keeps its code, so automatic categorization still files items into it.
+//	@Summary		Rename a category or move it to another group
+//	@Description	Renames one of your household's categories, defaults included (a renamed default keeps its code, so automatic categorization still files items into it), and/or moves it to another of your groups.
 //	@Tags			categories
 //	@Accept			json
 //	@Security		BearerAuth
-//	@Param			id		path	string				true	"Category ID"	format(uuid)
-//	@Param			body	body	dtocat.NameRequest	true	"New name"
+//	@Param			id		path	string					true	"Category ID"	format(uuid)
+//	@Param			body	body	dtocat.UpdateRequest	true	"New name, group or both"
 //	@Success		204
 //	@Failure		401	{object}	apidoc.Problem	"Not signed in"
 //	@Failure		404	{object}	apidoc.Problem	"No such category"
 //	@Failure		409	{object}	apidoc.Problem	"Name taken (code category_exists)"
-//	@Failure		422	{object}	apidoc.Problem	"Invalid name (code validation_error)"
+//	@Failure		422	{object}	apidoc.Problem	"Invalid name or neither given (code validation_error), or no such group (code group_not_found)"
 //	@Router			/api/v1/categories/{id} [put]
-func Rename(svc Service) sienna.HandlerFunc {
+func Update(svc Service) sienna.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) error {
 		sc, err := scope(r)
 		if err != nil {
@@ -133,13 +140,21 @@ func Rename(svc Service) sienna.HandlerFunc {
 			return err
 		}
 
-		in, err := sienna.DecodeJSON[dtocat.NameRequest](r, 4<<10)
+		in, err := sienna.DecodeJSON[dtocat.UpdateRequest](r, 4<<10)
 		if err != nil {
 			return err
 		}
 
-		if err := svc.Rename(r.Context(), sc, id, in.Name); err != nil {
-			return handlererrors.Map(err)
+		if groupID, _ := dto.ParseID(in.GroupID); groupID.Valid {
+			if err := svc.Move(r.Context(), sc, id, groupID); err != nil {
+				return handlererrors.Map(err)
+			}
+		}
+
+		if in.Name != "" {
+			if err := svc.Rename(r.Context(), sc, id, in.Name); err != nil {
+				return handlererrors.Map(err)
+			}
 		}
 
 		return sienna.NoContent(w)

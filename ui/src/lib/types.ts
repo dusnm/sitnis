@@ -52,6 +52,16 @@ export interface Category {
 	code?: number;
 	/** How many of the household's items are in it. */
 	items?: number;
+	/** The category group it counts toward in statistics. */
+	group_id?: string;
+}
+
+/** A category group, which statistics sum categories by. */
+export interface CategoryGroup {
+	id: string;
+	name: string;
+	/** The default group it stands for (1-13; 13 is Ostalo, which can't be deleted); absent for the household's own. */
+	code?: number;
 }
 
 export interface Member {
@@ -179,6 +189,8 @@ export interface Stats {
 	previous_total: number;
 	count: number;
 	by_category: { category_id?: string; name?: string; total: number; previous_total: number }[];
+	/** by_category summed by the categories' groups (absent from an older server). */
+	by_group?: { group_id?: string; name?: string; total: number; previous_total: number }[];
 	over_time: { start: string; total: number }[];
 	top_merchants: { name: string; tax_id?: string; total: number; count: number }[];
 	top_items?: StatsItem[];

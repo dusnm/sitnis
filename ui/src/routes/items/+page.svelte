@@ -17,6 +17,17 @@
 
 	const PAGE = 20;
 	const UNCATEGORIZED = 'none';
+	// A category filter of "group:<id>" is every category in that group.
+	const GROUP = 'group:';
+	const NO_MATCH = '00000000-0000-0000-0000-000000000000';
+
+	function categoryIDs(category: string): string[] | undefined {
+		if (!category || category === UNCATEGORIZED) return undefined;
+		if (!category.startsWith(GROUP)) return [category];
+		const group = category.slice(GROUP.length);
+		const ids = categories.list.filter((c) => c.group_id === group).map((c) => c.id);
+		return ids.length ? ids : [NO_MATCH];
+	}
 
 	// The filters live in the URL, so a filtered list can be bookmarked and
 	// survives a reload. Amounts are in dinars there, dates are YYYY-MM-DD.
@@ -92,7 +103,7 @@
 		const query = {
 			q: f.q || undefined,
 			merchant: f.merchant || undefined,
-			category_id: f.category && f.category !== UNCATEGORIZED ? [f.category] : undefined,
+			category_id: categoryIDs(f.category),
 			uncategorized: f.category === UNCATEGORIZED ? true : undefined,
 			owner_id: f.owner || undefined,
 			min_total: toPara(f.min),
@@ -188,9 +199,22 @@
 		<select bind:value={form.category}>
 			<option value="">Sve</option>
 			<option value={UNCATEGORIZED}>Bez kategorije</option>
-			{#each categories.list as c (c.id)}
-				<option value={c.id}>{c.name}</option>
-			{/each}
+			{#if categories.groups.length}
+				<optgroup label="Grupe">
+					{#each categories.groups as g (g.id)}
+						<option value={GROUP + g.id}>{g.name}</option>
+					{/each}
+				</optgroup>
+				<optgroup label="Kategorije">
+					{#each categories.list as c (c.id)}
+						<option value={c.id}>{c.name}</option>
+					{/each}
+				</optgroup>
+			{:else}
+				{#each categories.list as c (c.id)}
+					<option value={c.id}>{c.name}</option>
+				{/each}
+			{/if}
 		</select>
 	</label>
 	{#if shared}

@@ -168,6 +168,24 @@ CREATE TABLE household_invites (
 );
 CREATE INDEX household_invites_household_idx ON household_invites (household_id);
 
+-- A household's groups of categories, for statistics only: spending is
+-- summed by the groups its categories are in. Automatic categorization
+-- never looks at them.
+CREATE TABLE category_groups (
+    id            uuid PRIMARY KEY DEFAULT uuidv7(),
+    household_id  uuid NOT NULL REFERENCES households (id) ON DELETE CASCADE,
+    name          text NOT NULL CHECK (length(btrim(name)) BETWEEN 1 AND 60),
+    -- The default group (pkg/taxonomy Groups, 1-13) it stands for, kept
+    -- when it is renamed; 13 is Ostalo, which can't be deleted: the
+    -- household's own categories start there, and a deleted group's go
+    -- there. NULL for the household's own groups.
+    code          smallint CHECK (code BETWEEN 1 AND 13),
+    UNIQUE (household_id, name),
+    UNIQUE (household_id, code),
+    -- Target for the same-household foreign key below.
+    UNIQUE (id, household_id)
+);
+
 -- A household's categories, shared by its members.
 CREATE TABLE categories (
     id            uuid PRIMARY KEY DEFAULT uuidv7(),
@@ -178,11 +196,18 @@ CREATE TABLE categories (
     -- for, kept when it is renamed: items automatically categorized with
     -- that code land here. NULL for the household's own.
     code          smallint CHECK (code BETWEEN 1 AND 38),
+    -- The group it is counted in for statistics, of the same household.
+    -- Checked at the end of the transaction, so a household move can
+    -- remap groups and categories together.
+    group_id      uuid NOT NULL,
     UNIQUE (household_id, name),
     UNIQUE (household_id, code),
     -- Target for the same-household foreign key below.
-    UNIQUE (id, household_id)
+    UNIQUE (id, household_id),
+    FOREIGN KEY (group_id, household_id) REFERENCES category_groups (id, household_id)
+        DEFERRABLE INITIALLY DEFERRED
 );
+CREATE INDEX categories_group_idx ON categories (group_id);
 
 CREATE TABLE expenses (
     id              uuid PRIMARY KEY DEFAULT uuidv7(),

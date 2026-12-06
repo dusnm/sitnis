@@ -43,3 +43,36 @@ func name(code int) string {
 
 	return All[code-1].Name
 }
+
+func TestGroups(t *testing.T) {
+	if len(Groups) != MaxGroup || Groups[len(Groups)-1].Code != Other {
+		t.Fatalf("%d groups, last %d", len(Groups), Groups[len(Groups)-1].Code)
+	}
+
+	in := map[int]int{}
+	names := map[string]bool{}
+	for i, g := range Groups {
+		if g.Code != i+1 || g.Name == "" || names[g.Name] {
+			t.Errorf("Groups[%d] = %+v", i, g)
+		}
+		names[g.Name] = true
+
+		for _, c := range g.Categories {
+			in[c]++
+			if GroupOf(c) != g.Code {
+				t.Errorf("GroupOf(%d) = %d, want %d", c, GroupOf(c), g.Code)
+			}
+		}
+	}
+
+	// Every category is in exactly one group.
+	for _, c := range All {
+		if in[c.Code] != 1 {
+			t.Errorf("category %d (%s) is in %d groups", c.Code, c.Name, in[c.Code])
+		}
+	}
+
+	if GroupOf(0) != Other || GroupOf(99) != Other {
+		t.Error("own and unknown categories belong in Ostalo")
+	}
+}

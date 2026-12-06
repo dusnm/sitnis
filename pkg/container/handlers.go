@@ -223,9 +223,29 @@ func (c *Container) CreateCategoryHandler() sienna.HandlerFunc {
 	return categories.Create(c.CategoriesService())
 }
 
-// RenameCategoryHandler handles PUT /api/v1/categories/{id}.
-func (c *Container) RenameCategoryHandler() sienna.HandlerFunc {
-	return categories.Rename(c.CategoriesService())
+// UpdateCategoryHandler handles PUT /api/v1/categories/{id}.
+func (c *Container) UpdateCategoryHandler() sienna.HandlerFunc {
+	return categories.Update(c.CategoriesService())
+}
+
+// CategoryGroupsHandler handles GET /api/v1/category-groups.
+func (c *Container) CategoryGroupsHandler() sienna.HandlerFunc {
+	return categories.Groups(c.CategoriesService())
+}
+
+// CreateCategoryGroupHandler handles POST /api/v1/category-groups.
+func (c *Container) CreateCategoryGroupHandler() sienna.HandlerFunc {
+	return categories.CreateGroup(c.CategoriesService())
+}
+
+// RenameCategoryGroupHandler handles PUT /api/v1/category-groups/{id}.
+func (c *Container) RenameCategoryGroupHandler() sienna.HandlerFunc {
+	return categories.RenameGroup(c.CategoriesService())
+}
+
+// DeleteCategoryGroupHandler handles DELETE /api/v1/category-groups/{id}.
+func (c *Container) DeleteCategoryGroupHandler() sienna.HandlerFunc {
+	return categories.DeleteGroup(c.CategoriesService())
 }
 
 // DeleteCategoryHandler handles DELETE /api/v1/categories/{id}.

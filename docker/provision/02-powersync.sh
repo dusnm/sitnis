@@ -21,12 +21,12 @@ psql -v ON_ERROR_STOP=1 \
 	-- Keep this list and the publication in sync with the tables PowerSync
 	-- sync rules use.
 	GRANT SELECT ON
-		households, household_members, categories, expenses, expense_items
+		households, household_members, category_groups, categories, expenses, expense_items
 		TO powersync_role;
 
 	-- PowerSync requires this exact name.
 	CREATE PUBLICATION powersync FOR TABLE
-		households, household_members, categories, expenses, expense_items;
+		households, household_members, category_groups, categories, expenses, expense_items;
 
 	COMMIT;
 EOSQL

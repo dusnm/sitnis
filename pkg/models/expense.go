@@ -117,6 +117,19 @@ type Category struct {
 	Code int
 	// Items is how many items are in it, when listed.
 	Items int
+	// GroupID is the group it is counted in for statistics.
+	GroupID pgtype.UUID
+}
+
+// CategoryGroup groups a household's categories for statistics: spending
+// is summed by group. It never affects automatic categorization.
+type CategoryGroup struct {
+	ID          pgtype.UUID
+	HouseholdID pgtype.UUID
+	Name        string
+	// Code is the default group (1 to taxonomy.MaxGroup) it stands for, or
+	// 0 for the household's own; taxonomy.Other (Ostalo) can't be deleted.
+	Code int
 }
 
 // ExpenseFilter selects expenses by IssuedAt: From inclusive, To

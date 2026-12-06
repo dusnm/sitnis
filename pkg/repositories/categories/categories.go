@@ -21,6 +21,8 @@ var (
 	// ErrDefault means the category is one of the defaults (it has a
 	// taxonomy code), which can be renamed but not deleted.
 	ErrDefault = errors.New("default categories can't be deleted")
+	// ErrGroupNotFound means the household has no such group.
+	ErrGroupNotFound = errors.New("category group not found")
 )
 
 // Repository reads and writes the categories table.
@@ -45,7 +47,7 @@ func (r *Repository) Exists(ctx context.Context, householdID, id pgtype.UUID) (b
 // has: the coded ones in code order, then the household's own by name.
 func (r *Repository) List(ctx context.Context, householdID pgtype.UUID) ([]models.Category, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT c.id, c.household_id, c.name, COALESCE(c.code, 0), COALESCE(n.items, 0)
+		SELECT c.id, c.household_id, c.name, COALESCE(c.code, 0), COALESCE(n.items, 0), c.group_id
 		FROM categories c
 		LEFT JOIN (
 			SELECT category_id, count(*) AS items FROM expense_items
@@ -62,7 +64,7 @@ func (r *Repository) List(ctx context.Context, householdID pgtype.UUID) ([]model
 		var c models.Category
 		var code int16
 		var items int64
-		err := row.Scan(&c.ID, &c.HouseholdID, &c.Name, &code, &items)
+		err := row.Scan(&c.ID, &c.HouseholdID, &c.Name, &code, &items, &c.GroupID)
 		c.Code, c.Items = int(code), int(items)
 
 		return c, err
@@ -83,14 +85,35 @@ func (r *Repository) nameTaken(ctx context.Context, householdID, except pgtype.U
 
 const uniqueName = "categories_household_id_name_key"
 
-// Create adds one of the household's own categories (no code).
-func (r *Repository) Create(ctx context.Context, householdID pgtype.UUID, name string) (models.Category, error) {
+// group returns the household's group with id, or its Ostalo when id is
+// invalid; ErrGroupNotFound when it has no such group.
+func (r *Repository) group(ctx context.Context, householdID, id pgtype.UUID) (pgtype.UUID, error) {
+	var found pgtype.UUID
+	err := r.db.QueryRow(ctx, `
+		SELECT id FROM category_groups
+		WHERE household_id = $1 AND (($2::uuid IS NULL AND code = $3) OR id = $2)`,
+		householdID, id, taxonomy.Other).Scan(&found)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return found, ErrGroupNotFound
+	}
+
+	return found, err
+}
+
+// Create adds one of the household's own categories (no code) to a group
+// (Ostalo when groupID is invalid).
+func (r *Repository) Create(ctx context.Context, householdID pgtype.UUID, name string, groupID pgtype.UUID) (models.Category, error) {
 	if taken, err := r.nameTaken(ctx, householdID, pgtype.UUID{}, name); err != nil || taken {
 		return models.Category{}, takenOr(err)
 	}
 
-	c := models.Category{ID: models.NewID(), HouseholdID: householdID, Name: name}
-	_, err := r.db.Exec(ctx, `INSERT INTO categories (id, household_id, name) VALUES ($1, $2, $3)`, c.ID, householdID, name)
+	group, err := r.group(ctx, householdID, groupID)
+	if err != nil {
+		return models.Category{}, err
+	}
+
+	c := models.Category{ID: models.NewID(), HouseholdID: householdID, Name: name, GroupID: group}
+	_, err = r.db.Exec(ctx, `INSERT INTO categories (id, household_id, name, group_id) VALUES ($1, $2, $3, $4)`, c.ID, householdID, name, group)
 	if repositories.IsUniqueViolation(err, uniqueName) {
 		return models.Category{}, ErrNameTaken
 	}
@@ -116,6 +139,21 @@ func (r *Repository) Rename(ctx context.Context, householdID, id pgtype.UUID, na
 	}
 
 	return nil
+}
+
+// Move puts one of the household's categories in another of its groups.
+func (r *Repository) Move(ctx context.Context, householdID, id, groupID pgtype.UUID) error {
+	group, err := r.group(ctx, householdID, groupID)
+	if err != nil {
+		return err
+	}
+
+	tag, err := r.db.Exec(ctx, `UPDATE categories SET group_id = $3 WHERE id = $1 AND household_id = $2`, id, householdID, group)
+	if err == nil && tag.RowsAffected() == 0 {
+		return repositories.ErrNotFound
+	}
+
+	return err
 }
 
 // Delete removes one of the household's own categories; its items are
@@ -165,12 +203,18 @@ var Defaults = func() []Default {
 	return append(d, Default{Name: "Ostalo"})
 }()
 
-// InsertDefaults gives a new household the default categories.
+// InsertDefaults gives a new household the default groups (those it
+// lacks) and categories, each category in its default group.
 func (r *Repository) InsertDefaults(ctx context.Context, householdID pgtype.UUID) error {
+	groups, err := r.insertDefaultGroups(ctx, householdID)
+	if err != nil {
+		return err
+	}
+
 	for _, d := range Defaults {
 		if _, err := r.db.Exec(ctx,
-			`INSERT INTO categories (id, household_id, name, code) VALUES ($1, $2, $3, NULLIF($4, 0))`,
-			models.NewID(), householdID, d.Name, d.Code); err != nil {
+			`INSERT INTO categories (id, household_id, name, code, group_id) VALUES ($1, $2, $3, NULLIF($4, 0), $5)`,
+			models.NewID(), householdID, d.Name, d.Code, groups[taxonomy.GroupOf(d.Code)]); err != nil {
 			return err
 		}
 	}

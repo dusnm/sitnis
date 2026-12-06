@@ -12,6 +12,10 @@ definitions:
           Categories with a code can be renamed but not deleted.
         example: 1
         type: integer
+      group_id:
+        description: GroupID is the category group it counts toward in statistics.
+        format: uuid
+        type: string
       id:
         type: string
       items:
@@ -22,6 +26,34 @@ definitions:
         example: Mleko, mlečni i mešoviti proizvodi, jaja
         type: string
     type: object
+  CategoryCreateRequest:
+    properties:
+      group_id:
+        description: GroupID is the group it goes in; Ostalo when left out.
+        format: uuid
+        type: string
+      name:
+        example: Kućni ljubimci
+        type: string
+    required:
+    - name
+    type: object
+  CategoryGroup:
+    properties:
+      code:
+        description: |-
+          Code is the default group it stands for (1-13); absent for the
+          household's own. 13 is Ostalo, which can't be deleted: categories
+          of a deleted group, and new ones without a group, go there.
+        example: 1
+        type: integer
+      id:
+        format: uuid
+        type: string
+      name:
+        example: Namirnice
+        type: string
+    type: object
   CategoryNameRequest:
     properties:
       name:
@@ -29,6 +61,16 @@ definitions:
         type: string
     required:
     - name
+    type: object
+  CategoryUpdateRequest:
+    properties:
+      group_id:
+        description: GroupID moves the category to another of the household's groups.
+        format: uuid
+        type: string
+      name:
+        example: Kućni ljubimci
+        type: string
     type: object
   CreateExpenseItem:
     properties:
@@ -750,6 +792,11 @@ definitions:
         items:
           $ref: '#/definitions/StatsCurrency'
         type: array
+      by_group:
+        description: ByGroup is ByCategory summed by the categories' groups.
+        items:
+          $ref: '#/definitions/StatsGroup'
+        type: array
       by_member:
         items:
           $ref: '#/definitions/StatsMember'
@@ -818,6 +865,17 @@ definitions:
       currency:
         type: string
       original_total:
+        type: integer
+    type: object
+  StatsGroup:
+    properties:
+      group_id:
+        type: string
+      name:
+        type: string
+      previous_total:
+        type: integer
+      total:
         type: integer
     type: object
   StatsItem:
@@ -1575,15 +1633,15 @@ paths:
     post:
       consumes:
       - application/json
-      description: Adds a category of your household's own; any member may. Names
-        are unique in the household, ignoring case.
+      description: Adds a category of your household's own, to a group (Ostalo when
+        left out); any member may. Names are unique in the household, ignoring case.
       parameters:
       - description: Category
         in: body
         name: body
         required: true
         schema:
-          $ref: '#/definitions/CategoryNameRequest'
+          $ref: '#/definitions/CategoryCreateRequest'
       produces:
       - application/json
       responses:
@@ -1605,7 +1663,8 @@ paths:
           schema:
             $ref: '#/definitions/Problem'
         "422":
-          description: Invalid name (code validation_error)
+          description: Invalid name (code validation_error), or no such group (code
+            group_not_found)
           schema:
             $ref: '#/definitions/Problem'
       security:
@@ -1647,11 +1706,153 @@ paths:
     put:
       consumes:
       - application/json
-      description: 'Renames one of your household''s categories, defaults included:
-        a renamed default keeps its code, so automatic categorization still files
-        items into it.'
+      description: Renames one of your household's categories, defaults included (a
+        renamed default keeps its code, so automatic categorization still files items
+        into it), and/or moves it to another of your groups.
       parameters:
       - description: Category ID
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: New name, group or both
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/CategoryUpdateRequest'
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "404":
+          description: No such category
+          schema:
+            $ref: '#/definitions/Problem'
+        "409":
+          description: Name taken (code category_exists)
+          schema:
+            $ref: '#/definitions/Problem'
+        "422":
+          description: Invalid name or neither given (code validation_error), or no
+            such group (code group_not_found)
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: Rename a category or move it to another group
+      tags:
+      - categories
+  /api/v1/category-groups:
+    get:
+      description: 'Your household''s category groups, which statistics sum categories
+        by: the defaults (code 1-12) in code order, then the household''s own by name,
+        then Ostalo (code 13). Every category is in one; see its group_id.'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/Envelope'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/CategoryGroup'
+                  type: array
+              type: object
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: List category groups
+      tags:
+      - categories
+    post:
+      consumes:
+      - application/json
+      description: Adds a group of your household's own; any member may. Names are
+        unique in the household, ignoring case.
+      parameters:
+      - description: Group
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/CategoryNameRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/CategoryGroup'
+              type: object
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "409":
+          description: Name taken (code group_exists)
+          schema:
+            $ref: '#/definitions/Problem'
+        "422":
+          description: Invalid name (code validation_error)
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: Add a category group
+      tags:
+      - categories
+  /api/v1/category-groups/{id}:
+    delete:
+      description: Deletes one of your household's groups; its categories move to
+        Ostalo, which can't be deleted.
+      parameters:
+      - description: Group ID
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "404":
+          description: No such group
+          schema:
+            $ref: '#/definitions/Problem'
+        "409":
+          description: Ostalo (code group_default)
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: Delete a category group
+      tags:
+      - categories
+    put:
+      consumes:
+      - application/json
+      description: Renames one of your household's groups, defaults included.
+      parameters:
+      - description: Group ID
         format: uuid
         in: path
         name: id
@@ -1671,11 +1872,11 @@ paths:
           schema:
             $ref: '#/definitions/Problem'
         "404":
-          description: No such category
+          description: No such group
           schema:
             $ref: '#/definitions/Problem'
         "409":
-          description: Name taken (code category_exists)
+          description: Name taken (code group_exists)
           schema:
             $ref: '#/definitions/Problem'
         "422":
@@ -1684,7 +1885,7 @@ paths:
             $ref: '#/definitions/Problem'
       security:
       - BearerAuth: []
-      summary: Rename a category
+      summary: Rename a category group
       tags:
       - categories
   /api/v1/exchange-rates:

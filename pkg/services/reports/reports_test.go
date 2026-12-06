@@ -33,13 +33,15 @@ func (f fakeStore) Totals(_ context.Context, fl stats.Filter) ([]stats.CurrencyT
 }
 
 func (f fakeStore) Categories(_ context.Context, fl stats.Filter) ([]stats.CategoryTotal, error) {
-	food := pgtype.UUID{Bytes: [16]byte{1}, Valid: true}
+	food, drinks := pgtype.UUID{Bytes: [16]byte{1}, Valid: true}, pgtype.UUID{Bytes: [16]byte{2}, Valid: true}
+	groceries := pgtype.UUID{Bytes: [16]byte{9}, Valid: true}
 	if f.isPrev(fl) {
-		return []stats.CategoryTotal{{Category: food, Name: "Hrana", Currency: "RSD", Total: 100000}}, nil
+		return []stats.CategoryTotal{{Category: food, Name: "Hrana", Currency: "RSD", Total: 100000, Group: groceries, GroupName: "Namirnice"}}, nil
 	}
 	return []stats.CategoryTotal{
-		{Category: food, Name: "Hrana", Currency: "RSD", Total: 30000},
-		{Category: food, Name: "Hrana", Currency: "EUR", Total: 1250},
+		{Category: food, Name: "Hrana", Currency: "RSD", Total: 30000, Group: groceries, GroupName: "Namirnice"},
+		{Category: food, Name: "Hrana", Currency: "EUR", Total: 1250, Group: groceries, GroupName: "Namirnice"},
+		{Category: drinks, Name: "Sokovi", Currency: "RSD", Total: 5000, Group: groceries, GroupName: "Namirnice"},
 		{Name: "", Currency: "RSD", Total: 20000},
 		{Name: "", Currency: "GBP", Total: 999},
 	}, nil
@@ -129,9 +131,15 @@ func TestReport(t *testing.T) {
 		t.Fatalf("rates used %v", r.RatesUsed)
 	}
 
-	if len(r.Categories) != 2 || r.Categories[0].Name != "Hrana" || r.Categories[0].Total != 30000+147063 || r.Categories[0].Previous != 100000 ||
-		r.Categories[1].ID.Valid || r.Categories[1].Total != 20000 {
+	if len(r.Categories) != 3 || r.Categories[0].Name != "Hrana" || r.Categories[0].Total != 30000+147063 || r.Categories[0].Previous != 100000 ||
+		r.Categories[1].ID.Valid || r.Categories[1].Total != 20000 || r.Categories[2].Total != 5000 {
 		t.Fatalf("categories %+v", r.Categories)
+	}
+
+	// Groups sum their categories; uncategorized spending stays apart.
+	if len(r.Groups) != 2 || r.Groups[0].Name != "Namirnice" || r.Groups[0].Total != 30000+147063+5000 || r.Groups[0].Previous != 100000 ||
+		r.Groups[1].ID.Valid || r.Groups[1].Total != 20000 {
+		t.Fatalf("groups %+v", r.Groups)
 	}
 
 	// December by day: 31 points, the 2nd has everything.

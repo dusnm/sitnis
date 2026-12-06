@@ -75,8 +75,11 @@ type Report struct {
 	Total, PreviousTotal int64
 	Count                int
 	Categories           []CategoryLine
-	OverTime             []Point
-	Merchants            []MerchantLine
+	// Groups are the categories summed by their groups; ID is invalid
+	// for uncategorized spending.
+	Groups    []CategoryLine
+	OverTime  []Point
+	Merchants []MerchantLine
 	// Items are the most expensive item lines, at most TopItems.
 	Items []ItemLine
 	// Members is set when the household has more than one member.
@@ -249,7 +252,21 @@ func (s *Service) Report(ctx context.Context, sc models.Scope, q Query) (Report,
 		name string
 	}
 
-	cats := map[catKey]*CategoryLine{}
+	cats, groups := map[catKey]*CategoryLine{}, map[catKey]*CategoryLine{}
+	add := func(m map[catKey]*CategoryLine, k catKey, v int64, previous bool) {
+		line := m[k]
+		if line == nil {
+			line = &CategoryLine{ID: k.id, Name: k.name}
+			m[k] = line
+		}
+
+		if previous {
+			line.Previous += v
+		} else {
+			line.Total += v
+		}
+	}
+
 	addCats := func(rows []stats.CategoryTotal, previous bool) {
 		for _, c := range rows {
 			v, ok := conv.convert(c.Total, c.Currency)
@@ -257,18 +274,8 @@ func (s *Service) Report(ctx context.Context, sc models.Scope, q Query) (Report,
 				continue
 			}
 
-			k := catKey{c.Category, c.Name}
-			line := cats[k]
-			if line == nil {
-				line = &CategoryLine{ID: c.Category, Name: c.Name}
-				cats[k] = line
-			}
-
-			if previous {
-				line.Previous += v
-			} else {
-				line.Total += v
-			}
+			add(cats, catKey{c.Category, c.Name}, v, previous)
+			add(groups, catKey{c.Group, c.GroupName}, v, previous)
 		}
 	}
 
@@ -283,15 +290,7 @@ func (s *Service) Report(ctx context.Context, sc models.Scope, q Query) (Report,
 	}
 	addCats(rows, true)
 
-	for _, line := range cats {
-		if line.Total != 0 || line.Previous != 0 {
-			r.Categories = append(r.Categories, *line)
-		}
-	}
-
-	slices.SortFunc(r.Categories, func(a, b CategoryLine) int {
-		return cmp.Or(cmp.Compare(b.Total, a.Total), cmp.Compare(b.Previous, a.Previous), cmp.Compare(a.Name, b.Name))
-	})
+	r.Categories, r.Groups = categoryLines(cats), categoryLines(groups)
 
 	// Over time, every bucket of the period, empty ones included.
 	buckets, err := s.store.Buckets(ctx, f, string(r.Bucket), s.loc.String())
@@ -437,4 +436,21 @@ func bucketStarts(p Period, b Bucket) []time.Time {
 func hasRate(list models.RateList, currency string) bool {
 	_, ok := list.Rates[currency]
 	return ok
+}
+
+// categoryLines lists the lines with spending now or before, largest
+// first.
+func categoryLines[K comparable](m map[K]*CategoryLine) []CategoryLine {
+	var out []CategoryLine
+	for _, line := range m {
+		if line.Total != 0 || line.Previous != 0 {
+			out = append(out, *line)
+		}
+	}
+
+	slices.SortFunc(out, func(a, b CategoryLine) int {
+		return cmp.Or(cmp.Compare(b.Total, a.Total), cmp.Compare(b.Previous, a.Previous), cmp.Compare(a.Name, b.Name))
+	})
+
+	return out
 }

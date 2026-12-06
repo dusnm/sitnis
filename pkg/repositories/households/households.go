@@ -19,6 +19,7 @@ import (
 	"sitnis/pkg/models"
 	"sitnis/pkg/repositories"
 	"sitnis/pkg/repositories/categories"
+	"sitnis/pkg/taxonomy"
 )
 
 var (
@@ -248,22 +249,26 @@ func move(ctx context.Context, tx pgx.Tx, userID, from, to pgtype.UUID) error {
 
 	// The categories the user's items use, and their counterparts in to.
 	rows, err := tx.Query(ctx, `
-		SELECT DISTINCT c.id, c.name, COALESCE(c.code, 0)
-		FROM expense_items i JOIN categories c ON c.id = i.category_id AND c.household_id = i.household_id
+		SELECT DISTINCT c.id, c.name, COALESCE(c.code, 0), g.name, COALESCE(g.code, 0)
+		FROM expense_items i
+		JOIN categories c ON c.id = i.category_id AND c.household_id = i.household_id
+		JOIN category_groups g ON g.id = c.group_id
 		WHERE i.owner_id = $1 AND i.household_id = $2`, userID, from)
 	if err != nil {
 		return err
 	}
 
 	type category struct {
-		id   pgtype.UUID
-		name string
-		code int16
+		id        pgtype.UUID
+		name      string
+		code      int16
+		groupName string
+		groupCode int16
 	}
 
 	used, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (category, error) {
 		var c category
-		err := row.Scan(&c.id, &c.name, &c.code)
+		err := row.Scan(&c.id, &c.name, &c.code, &c.groupName, &c.groupCode)
 
 		return c, err
 	})
@@ -277,12 +282,20 @@ func move(ctx context.Context, tx pgx.Tx, userID, from, to pgtype.UUID) error {
 		err := tx.QueryRow(ctx, `
 			SELECT id FROM categories
 			WHERE household_id = $1 AND (($2 <> 0 AND code = $2) OR name = $3)
-			ORDER BY ($2 <> 0 AND code = $2) DESC
+			ORDER BY ($2 <> 0 AND code = $2) IS TRUE DESC
 			LIMIT 1`, to, c.code, c.name).Scan(&target)
 		if errors.Is(err, pgx.ErrNoRows) {
+			// A copy, in to's group with the same code, else the same name,
+			// else Ostalo.
 			target = models.NewID()
-			_, err = tx.Exec(ctx, `INSERT INTO categories (id, household_id, name, code) VALUES ($1, $2, $3, NULLIF($4, 0))`,
-				target, to, c.name, c.code)
+			_, err = tx.Exec(ctx, `
+				INSERT INTO categories (id, household_id, name, code, group_id)
+				VALUES ($1, $2, $3, NULLIF($4, 0), (
+					SELECT id FROM category_groups
+					WHERE household_id = $2 AND (($5 <> 0 AND code = $5) OR name = $6 OR code = $7)
+					ORDER BY ($5 <> 0 AND code = $5) IS TRUE DESC, name = $6 DESC
+					LIMIT 1))`,
+				target, to, c.name, c.code, c.groupCode, c.groupName, taxonomy.Other)
 		}
 
 		if err != nil {

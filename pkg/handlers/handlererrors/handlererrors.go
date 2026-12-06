@@ -59,6 +59,10 @@ var rules = []rule{
 	{categoriesrepo.ErrNameTaken, http.StatusConflict, "A category with this name already exists.", "category_exists"},
 	{categoriesrepo.ErrDefault, http.StatusConflict, "Default categories can be renamed but not deleted.", "category_default"},
 	{categorysvc.ErrInvalidName, http.StatusUnprocessableEntity, "The category name must be 1 to 60 characters.", "invalid_category_name"},
+	{categoriesrepo.ErrGroupNameTaken, http.StatusConflict, "A category group with this name already exists.", "group_exists"},
+	{categoriesrepo.ErrGroupDefault, http.StatusConflict, "The Ostalo group can't be deleted.", "group_default"},
+	{categoriesrepo.ErrGroupNotFound, http.StatusUnprocessableEntity, "The category group does not exist.", "group_not_found"},
+	{categorysvc.ErrInvalidGroupName, http.StatusUnprocessableEntity, "The group name must be 1 to 60 characters.", "invalid_group_name"},
 
 	{expenses.ErrDuplicateInvoice, http.StatusConflict, "This receipt was already imported.", "duplicate_receipt"},
 	{expensesrepo.ErrDuplicateInvoice, http.StatusConflict, "This receipt was already imported.", "duplicate_receipt"},

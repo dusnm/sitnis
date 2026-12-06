@@ -38,6 +38,10 @@ type CategoryTotal struct {
 	Name     string
 	Currency string
 	Total    int64
+	// Group is the category's group (invalid when Category is), with its
+	// name.
+	Group     pgtype.UUID
+	GroupName string
 }
 
 // BucketTotal is spending in one time bucket and currency.
@@ -131,9 +135,11 @@ func (r *Repository) Categories(ctx context.Context, f Filter) ([]CategoryTotal,
 			FROM e LEFT JOIN covered c ON c.expense_id = e.id
 			WHERE e.total <> COALESCE(c.total, 0)
 		)
-		SELECT p.category_id, COALESCE(c.name, ''), p.currency, sum(p.total)::bigint
-		FROM parts p LEFT JOIN categories c ON c.id = p.category_id AND c.household_id = $1
-		GROUP BY 1, 2, 3
+		SELECT p.category_id, COALESCE(c.name, ''), p.currency, sum(p.total)::bigint, g.id, COALESCE(g.name, '')
+		FROM parts p
+		LEFT JOIN categories c ON c.id = p.category_id AND c.household_id = $1
+		LEFT JOIN category_groups g ON g.id = c.group_id AND g.household_id = $1
+		GROUP BY 1, 2, 3, 5, 6
 		HAVING sum(p.total) <> 0`, args(f)...)
 	if err != nil {
 		return nil, err

@@ -45,6 +45,15 @@ type Category struct {
 	PreviousTotal int64  `json:"previous_total"`
 } //	@name	StatsCategory
 
+// Group is spending in one category group; GroupID is empty for
+// uncategorized spending.
+type Group struct {
+	GroupID       string `json:"group_id,omitempty"`
+	Name          string `json:"name,omitempty"`
+	Total         int64  `json:"total"`
+	PreviousTotal int64  `json:"previous_total"`
+} //	@name	StatsGroup
+
 // Point is spending in a bucket starting on Start.
 type Point struct {
 	Start string `json:"start" format:"date"`
@@ -99,16 +108,18 @@ type Stats struct {
 	// exchange rate for it.
 	RequestedCurrency string `json:"requested_currency,omitempty" example:"EUR"`
 	// Rates is set when amounts in other currencies were converted.
-	Rates         *RatesInfo     `json:"rates,omitempty"`
-	Total         int64          `json:"total"`
-	PreviousTotal int64          `json:"previous_total"`
-	Count         int            `json:"count"`
-	ByCategory    []Category     `json:"by_category"`
-	OverTime      []Point        `json:"over_time"`
-	TopMerchants  []Merchant     `json:"top_merchants"`
-	TopItems      []Item         `json:"top_items"`
-	ByMember      []Member       `json:"by_member,omitempty"`
-	ByCurrency    []CurrencyLine `json:"by_currency"`
+	Rates         *RatesInfo `json:"rates,omitempty"`
+	Total         int64      `json:"total"`
+	PreviousTotal int64      `json:"previous_total"`
+	Count         int        `json:"count"`
+	ByCategory    []Category `json:"by_category"`
+	// ByGroup is ByCategory summed by the categories' groups.
+	ByGroup      []Group        `json:"by_group"`
+	OverTime     []Point        `json:"over_time"`
+	TopMerchants []Merchant     `json:"top_merchants"`
+	TopItems     []Item         `json:"top_items"`
+	ByMember     []Member       `json:"by_member,omitempty"`
+	ByCurrency   []CurrencyLine `json:"by_currency"`
 	// Unconverted are amounts in currencies without a rate; they are not
 	// in the totals.
 	Unconverted []CurrencyLine `json:"unconverted,omitempty"`
@@ -124,7 +135,7 @@ func FromReport(r svc.Report) Stats {
 		Period: rng(r.Period), Previous: rng(r.Previous), Bucket: string(r.Bucket), Currency: r.Currency,
 		RequestedCurrency: r.Requested,
 		Total:             r.Total, PreviousTotal: r.PreviousTotal, Count: r.Count,
-		ByCategory: []Category{}, OverTime: []Point{}, TopMerchants: []Merchant{}, TopItems: []Item{}, ByCurrency: []CurrencyLine{},
+		ByCategory: []Category{}, ByGroup: []Group{}, OverTime: []Point{}, TopMerchants: []Merchant{}, TopItems: []Item{}, ByCurrency: []CurrencyLine{},
 	}
 
 	if r.Rates != nil {
@@ -143,6 +154,14 @@ func FromReport(r svc.Report) Stats {
 			line.CategoryID = dto.FormatID(c.ID)
 		}
 		out.ByCategory = append(out.ByCategory, line)
+	}
+
+	for _, g := range r.Groups {
+		line := Group{Name: g.Name, Total: g.Total, PreviousTotal: g.Previous}
+		if g.ID.Valid {
+			line.GroupID = dto.FormatID(g.ID)
+		}
+		out.ByGroup = append(out.ByGroup, line)
 	}
 
 	for _, p := range r.OverTime {

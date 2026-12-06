@@ -778,7 +778,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Adds a category of your household's own; any member may. Names are unique in the household, ignoring case.",
+                "description": "Adds a category of your household's own, to a group (Ostalo when left out); any member may. Names are unique in the household, ignoring case.",
                 "consumes": [
                     "application/json"
                 ],
@@ -796,7 +796,7 @@
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/CategoryNameRequest"
+                            "$ref": "#/definitions/CategoryCreateRequest"
                         }
                     }
                 ],
@@ -832,7 +832,7 @@
                         }
                     },
                     "422": {
-                        "description": "Invalid name (code validation_error)",
+                        "description": "Invalid name (code validation_error), or no such group (code group_not_found)",
                         "schema": {
                             "$ref": "#/definitions/Problem"
                         }
@@ -847,14 +847,14 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Renames one of your household's categories, defaults included: a renamed default keeps its code, so automatic categorization still files items into it.",
+                "description": "Renames one of your household's categories, defaults included (a renamed default keeps its code, so automatic categorization still files items into it), and/or moves it to another of your groups.",
                 "consumes": [
                     "application/json"
                 ],
                 "tags": [
                     "categories"
                 ],
-                "summary": "Rename a category",
+                "summary": "Rename a category or move it to another group",
                 "parameters": [
                     {
                         "type": "string",
@@ -865,12 +865,12 @@
                         "required": true
                     },
                     {
-                        "description": "New name",
+                        "description": "New name, group or both",
                         "name": "body",
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/CategoryNameRequest"
+                            "$ref": "#/definitions/CategoryUpdateRequest"
                         }
                     }
                 ],
@@ -897,7 +897,7 @@
                         }
                     },
                     "422": {
-                        "description": "Invalid name (code validation_error)",
+                        "description": "Invalid name or neither given (code validation_error), or no such group (code group_not_found)",
                         "schema": {
                             "$ref": "#/definitions/Problem"
                         }
@@ -943,6 +943,229 @@
                     },
                     "409": {
                         "description": "A default category (code category_default)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/category-groups": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Your household's category groups, which statistics sum categories by: the defaults (code 1-12) in code order, then the household's own by name, then Ostalo (code 13). Every category is in one; see its group_id.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "categories"
+                ],
+                "summary": "List category groups",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/CategoryGroup"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Adds a group of your household's own; any member may. Names are unique in the household, ignoring case.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "categories"
+                ],
+                "summary": "Add a category group",
+                "parameters": [
+                    {
+                        "description": "Group",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/CategoryNameRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/CategoryGroup"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "409": {
+                        "description": "Name taken (code group_exists)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid name (code validation_error)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/category-groups/{id}": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Renames one of your household's groups, defaults included.",
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "categories"
+                ],
+                "summary": "Rename a category group",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Group ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "New name",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/CategoryNameRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "404": {
+                        "description": "No such group",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "409": {
+                        "description": "Name taken (code group_exists)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid name (code validation_error)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Deletes one of your household's groups; its categories move to Ostalo, which can't be deleted.",
+                "tags": [
+                    "categories"
+                ],
+                "summary": "Delete a category group",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Group ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "404": {
+                        "description": "No such group",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "409": {
+                        "description": "Ostalo (code group_default)",
                         "schema": {
                             "$ref": "#/definitions/Problem"
                         }
@@ -3154,6 +3377,11 @@
                     "type": "integer",
                     "example": 1
                 },
+                "group_id": {
+                    "description": "GroupID is the category group it counts toward in statistics.",
+                    "type": "string",
+                    "format": "uuid"
+                },
                 "id": {
                     "type": "string"
                 },
@@ -3168,12 +3396,61 @@
                 }
             }
         },
+        "CategoryCreateRequest": {
+            "type": "object",
+            "required": [
+                "name"
+            ],
+            "properties": {
+                "group_id": {
+                    "description": "GroupID is the group it goes in; Ostalo when left out.",
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Kućni ljubimci"
+                }
+            }
+        },
+        "CategoryGroup": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "description": "Code is the default group it stands for (1-13); absent for the\nhousehold's own. 13 is Ostalo, which can't be deleted: categories\nof a deleted group, and new ones without a group, go there.",
+                    "type": "integer",
+                    "example": 1
+                },
+                "id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Namirnice"
+                }
+            }
+        },
         "CategoryNameRequest": {
             "type": "object",
             "required": [
                 "name"
             ],
             "properties": {
+                "name": {
+                    "type": "string",
+                    "example": "Kućni ljubimci"
+                }
+            }
+        },
+        "CategoryUpdateRequest": {
+            "type": "object",
+            "properties": {
+                "group_id": {
+                    "description": "GroupID moves the category to another of the household's groups.",
+                    "type": "string",
+                    "format": "uuid"
+                },
                 "name": {
                     "type": "string",
                     "example": "Kućni ljubimci"
@@ -4145,6 +4422,13 @@
                         "$ref": "#/definitions/StatsCurrency"
                     }
                 },
+                "by_group": {
+                    "description": "ByGroup is ByCategory summed by the categories' groups.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/StatsGroup"
+                    }
+                },
                 "by_member": {
                     "type": "array",
                     "items": {
@@ -4240,6 +4524,23 @@
                     "type": "string"
                 },
                 "original_total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "StatsGroup": {
+            "type": "object",
+            "properties": {
+                "group_id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "previous_total": {
+                    "type": "integer"
+                },
+                "total": {
                     "type": "integer"
                 }
             }
