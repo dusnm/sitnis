@@ -150,6 +150,10 @@
 
 <svelte:window onpointerdown={outside} onkeydown={escape} />
 
+<!-- See .remove-blur in app.css: keeps iOS from blurring the top of the
+     installed app. Draws nothing. -->
+<div class="remove-blur" aria-hidden="true"></div>
+
 {#if session.signedIn && !isPublic}
 	<header class="top">
 		<div class="inner">

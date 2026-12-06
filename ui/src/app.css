@@ -555,3 +555,32 @@ textarea:focus,
 	outline: 2px solid var(--accent);
 	outline-offset: 2px;
 }
+
+/*
+ * iOS 27 draws a wide live blur over the top of an installed web app (the
+ * status bar and well into the header), which no page CSS such as
+ * backdrop-filter turns off. A fixed element painted at the very top of
+ * the screen makes it give way to a plain status bar. This one paints its
+ * background clipped to text it doesn't have, so nothing shows, and it
+ * never takes taps. An undocumented workaround found by testing on
+ * devices (tips.ojapp.app, "ios-27-pwa-top-blur-workaround"); an iOS
+ * update may change it. The header already extends into the safe area,
+ * the article's other fix.
+ */
+.remove-blur {
+	display: none;
+}
+
+@media (display-mode: standalone) {
+	.remove-blur {
+		display: block;
+		position: fixed;
+		inset: 0 0 auto;
+		height: 11px;
+		z-index: 1000;
+		pointer-events: none;
+		background: var(--bar-bg);
+		-webkit-background-clip: text;
+		background-clip: text;
+	}
+}
