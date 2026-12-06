@@ -167,7 +167,10 @@ func (c *Container) Files() storage.Storage {
 // ExpensesService records and edits expenses.
 func (c *Container) ExpensesService() *expenses.Service {
 	return c.services.expenses.get(func() *expenses.Service {
-		return expenses.New(c.ExpensesRepository(), c.CategoriesRepository())
+		svc := expenses.New(c.ExpensesRepository(), c.CategoriesRepository())
+		svc.Learner = c.Classifier()
+
+		return svc
 	})
 }
 
@@ -243,7 +246,10 @@ func (c *Container) CachedHTTPClientService() httpclient.Client {
 // imported retail price lists.
 func (c *Container) Classifier() *categorize.Classifier {
 	return c.services.classifier.get(func() *categorize.Classifier {
-		return categorize.New(c.ProductsRepository(), c.CategoriesRepository(), c.ExpensesRepository(), c.ShopResolver())
+		cl := categorize.New(c.ProductsRepository(), c.ChoicesRepository(), c.CategoriesRepository(), c.ExpensesRepository(), c.ShopResolver())
+		cl.Logger = c.Logger()
+
+		return cl
 	})
 }
 

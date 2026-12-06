@@ -9,7 +9,7 @@ export interface Session {
 	totp_required: boolean;
 }
 
-export type CategorySource = 'user' | 'price_list' | 'shop';
+export type CategorySource = 'user' | 'learned' | 'price_list' | 'shop';
 
 export interface Item {
 	id: string;

@@ -206,13 +206,16 @@ definitions:
         type: string
       category_source:
         description: |-
-          CategorySource says who set the category: "user"; "price_list",
-          set automatically from the retail price lists; or "shop", set
+          CategorySource says who set the category: "user"; "learned", set
+          automatically from the household's earlier choices for the product
+          (two on receipt items, the latest among them); "price_list", set
+          automatically from the retail price lists; or "shop", set
           automatically from the shop's registered trade when no price list
-          knows the product (show both as suggestions, "shop" as the weaker).
-          Absent until one happens.
+          knows the product (show the automatic ones as suggestions, "shop" as
+          the weakest). Absent until one happens.
         enum:
         - user
+        - learned
         - price_list
         - shop
         type: string
@@ -309,6 +312,7 @@ definitions:
       category_source:
         enum:
         - user
+        - learned
         - price_list
         - shop
         type: string
@@ -2445,6 +2449,7 @@ paths:
         items:
           enum:
           - user
+          - learned
           - price_list
           - shop
           type: string
@@ -2587,8 +2592,11 @@ paths:
     put:
       consumes:
       - application/json
-      description: Sets or clears (empty category_id) an item's category, on any expense,
-        receipt or manual.
+      description: 'Sets or clears (empty category_id) an item''s category, on any
+        expense, receipt or manual. On a receipt item it is also a choice automatic
+        categorization learns from: a product put in the same category on two receipt
+        items goes there from then on (source "learned"), the household''s matching
+        automatic items included.'
       parameters:
       - description: Item ID
         format: uuid

@@ -203,12 +203,14 @@ type Item struct {
 	// CategoryName is the category's current name; absent when
 	// uncategorized.
 	CategoryName string `json:"category_name,omitempty" example:"Mleko, mlečni i mešoviti proizvodi, jaja"`
-	// CategorySource says who set the category: "user"; "price_list",
-	// set automatically from the retail price lists; or "shop", set
+	// CategorySource says who set the category: "user"; "learned", set
+	// automatically from the household's earlier choices for the product
+	// (two on receipt items, the latest among them); "price_list", set
+	// automatically from the retail price lists; or "shop", set
 	// automatically from the shop's registered trade when no price list
-	// knows the product (show both as suggestions, "shop" as the weaker).
-	// Absent until one happens.
-	CategorySource string `json:"category_source,omitempty" enums:"user,price_list,shop"`
+	// knows the product (show the automatic ones as suggestions, "shop" as
+	// the weakest). Absent until one happens.
+	CategorySource string `json:"category_source,omitempty" enums:"user,learned,price_list,shop"`
 	Name           string `json:"name"`
 	QuantityMilli  int64  `json:"quantity_milli"`
 	Total          int64  `json:"total"`

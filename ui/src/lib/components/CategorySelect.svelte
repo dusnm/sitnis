@@ -17,6 +17,8 @@
 	} = $props();
 
 	const automatic = $derived(value && (source === 'price_list' || source === 'shop'));
+	// Set automatically from the household's earlier choices.
+	const learned = $derived(value && source === 'learned');
 </script>
 
 <div class="cat">
@@ -32,7 +34,9 @@
 			<option value={c.id}>{c.name}</option>
 		{/each}
 	</select>
-	{#if automatic}
+	{#if learned}
+		<span class="badge auto" title="Prema vašim ranijim izborima za ovaj proizvod">naučeno</span>
+	{:else if automatic}
 		<span class="badge auto" title={source === 'shop' ? 'Prema delatnosti prodavnice' : 'Prema cenovnicima trgovina'}>
 			automatski
 		</span>

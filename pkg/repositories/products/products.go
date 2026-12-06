@@ -112,6 +112,16 @@ const (
 	similarCandidates = 10
 )
 
+// The similar-name rule, for other matchers to use alike: the least
+// similarity, how many candidates vote, and the share of the weight the
+// winner needs (MinShareNum/MinShareDen).
+const (
+	MinSimilarity     = minSimilarity
+	SimilarCandidates = similarCandidates
+	MinShareNum       = minNameShareNum
+	MinShareDen       = minNameShareDen
+)
+
 // SimilarCodes looks up government categories for names with no exact
 // match, by the most similar names in the price lists: each candidate
 // at or above minSimilarity votes for its category with its similarity,

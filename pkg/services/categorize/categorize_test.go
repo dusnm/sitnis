@@ -67,7 +67,7 @@ var (
 )
 
 func classifier(p *fakeProducts) *Classifier {
-	return New(p, fakeCategories{1: dairy, 2: drink, 24: beer}, nil, nil)
+	return New(p, nil, fakeCategories{1: dairy, 2: drink, 24: beer}, nil, nil)
 }
 
 func TestApply(t *testing.T) {
@@ -151,21 +151,28 @@ type fakeItems struct {
 	pages   int
 }
 
-func (f *fakeItems) ItemsToCategorize(_ context.Context, after pgtype.UUID, limit int) ([]models.ShopItem, error) {
+func (f *fakeItems) ItemsToCategorize(_ context.Context, household, after pgtype.UUID, limit int) ([]models.ShopItem, error) {
 	f.pages++
+
+	var list []models.ShopItem
+	for _, it := range f.stored {
+		if !household.Valid || it.HouseholdID == household {
+			list = append(list, it)
+		}
+	}
 
 	start := 0
 	if after.Valid {
-		for i, it := range f.stored {
+		for i, it := range list {
 			if it.ID == after {
 				start = i + 1
 			}
 		}
 	}
 
-	end := min(start+limit, len(f.stored))
+	end := min(start+limit, len(list))
 
-	return f.stored[start:end], nil
+	return list[start:end], nil
 }
 
 func (f *fakeItems) SetAutoCategories(_ context.Context, items []models.Item) error {
@@ -195,7 +202,7 @@ func TestSweep(t *testing.T) {
 
 	items.stored[0].CategoryID, items.stored[0].CategorySource = dairy, models.CategoryByPriceList
 
-	n, err := New(p, fakeCategories{1: dairy}, items, nil).Sweep(t.Context())
+	n, err := New(p, nil, fakeCategories{1: dairy}, items, nil).Sweep(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -228,7 +235,7 @@ func TestApplySimilar(t *testing.T) {
 		{Name: "TUS RUCICA MINOTTI"},
 	}
 
-	got, err := New(p, fakeCategories{1: dairy, 2: drink, 21: beer}, nil, nil).Apply(t.Context(), owner, items, models.Shop{})
+	got, err := New(p, nil, fakeCategories{1: dairy, 2: drink, 21: beer}, nil, nil).Apply(t.Context(), owner, items, models.Shop{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -259,7 +266,7 @@ func TestApplyShop(t *testing.T) {
 	clothes := models.NewID()
 	p := &fakeProducts{byName: map[string]int{"jogurt": 1}}
 	shops := &fakeShops{codes: map[string]int{"106888660": 26}}
-	c := New(p, fakeCategories{1: dairy, 26: clothes}, nil, shops)
+	c := New(p, nil, fakeCategories{1: dairy, 26: clothes}, nil, shops)
 
 	items := []models.Item{
 		{Name: "ZENSKI GRUDNJAK"},

@@ -21,7 +21,7 @@ const (
 
 var (
 	itemSorts   = []string{string(models.ItemsNewest), string(models.ItemsOldest), string(models.ItemsTotalDesc), string(models.ItemsTotalAsc)}
-	itemSources = []string{string(models.CategoryByUser), string(models.CategoryByPriceList), string(models.CategoryByShop)}
+	itemSources = []string{string(models.CategoryByUser), string(models.CategoryByLearning), string(models.CategoryByPriceList), string(models.CategoryByShop)}
 )
 
 // ParseItemQuery reads GET /api/v1/items' filters and sort (limit and
@@ -160,7 +160,7 @@ type ItemDetails struct {
 	// CategoryID, CategoryName and CategorySource as in ExpenseItem.
 	CategoryID     string `json:"category_id,omitempty"`
 	CategoryName   string `json:"category_name,omitempty"`
-	CategorySource string `json:"category_source,omitempty" enums:"user,price_list,shop"`
+	CategorySource string `json:"category_source,omitempty" enums:"user,learned,price_list,shop"`
 	GTIN           string `json:"gtin,omitempty"`
 	// IssuedAt is the expense's time.
 	IssuedAt      string   `json:"issued_at"`

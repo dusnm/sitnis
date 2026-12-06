@@ -260,11 +260,13 @@ CREATE TABLE expense_items (
     -- when the receipt has a valid one.
     gtin         text CHECK (gtin ~ '^[0-9]{14}$'),
     -- Who set category_id: 'user' (also when they cleared it),
-    -- 'price_list' (automatically, from the retail price lists) or 'shop'
-    -- (automatically, from the shop's registered activity, when no price
-    -- list knows the product). NULL until one happens. Automatic
-    -- categorization never touches 'user' items.
-    category_source text CHECK (category_source IN ('user', 'price_list', 'shop')),
+    -- 'learned' (automatically, from the household's earlier choices for
+    -- the product, see category_choices), 'price_list' (automatically,
+    -- from the retail price lists) or 'shop' (automatically, from the
+    -- shop's registered activity, when no price list knows the product).
+    -- NULL until one happens. Automatic categorization never touches
+    -- 'user' items.
+    category_source text CHECK (category_source IN ('user', 'learned', 'price_list', 'shop')),
     -- An item can't point at another user's expense, nor at another
     -- household's expense or category. When an expense moves to another
     -- household its items follow; the category check waits for the end
@@ -302,6 +304,21 @@ CREATE INDEX price_list_products_name_key_idx ON price_list_products (name_key);
 -- GiST nearest-neighbour search.
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
 CREATE INDEX price_list_products_name_gin_idx ON price_list_products USING gin (name_key gin_trgm_ops);
+
+-- A member's category choice on a receipt item, which automatic
+-- categorization learns from: a product put in the same category twice
+-- goes there from then on. name_key is productname.Normalize(name).Key.
+-- The household, category and barcode are the item's own (a 'user'
+-- item with a category), so a choice follows its item to another
+-- household, and stops counting when its category is deleted or the
+-- item cleared. Server-only.
+CREATE TABLE category_choices (
+    item_id    uuid PRIMARY KEY REFERENCES expense_items (id) ON DELETE CASCADE,
+    name_key   text NOT NULL,
+    chosen_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX category_choices_name_key_idx ON category_choices (name_key);
+CREATE INDEX category_choices_name_gin_idx ON category_choices USING gin (name_key gin_trgm_ops);
 
 -- Registered companies from the business register (APR open data,
 -- refreshed weekly): the activity tells what a specialist shop sells.

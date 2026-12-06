@@ -336,19 +336,21 @@ func (r *Repository) SetItemCategory(ctx context.Context, householdID, itemID, c
 }
 
 // ItemsToCategorize returns up to limit items that automatic
-// categorization may set (no category source, or an automatic one),
-// across all households, in ID order after afterID (invalid: from the
-// start), with their expense's shop. Only ID, OwnerID, HouseholdID,
-// CategoryID, Name, GTIN and CategorySource are set.
-func (r *Repository) ItemsToCategorize(ctx context.Context, afterID pgtype.UUID, limit int) ([]models.ShopItem, error) {
+// categorization may set (no category source, or an automatic one), of
+// the household (invalid: of every household), in ID order after
+// afterID (invalid: from the start), with their expense's shop. Only ID,
+// OwnerID, HouseholdID, CategoryID, Name, GTIN and CategorySource are
+// set.
+func (r *Repository) ItemsToCategorize(ctx context.Context, householdID, afterID pgtype.UUID, limit int) ([]models.ShopItem, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT i.id, i.owner_id, i.household_id, i.category_id, i.name, COALESCE(i.gtin, ''), COALESCE(i.category_source, ''),
 			COALESCE(e.tax_id, ''), e.merchant
 		FROM expense_items i JOIN expenses e ON e.id = i.expense_id
-		WHERE (i.category_source IS NULL OR i.category_source IN ('price_list', 'shop'))
+		WHERE (i.category_source IS NULL OR i.category_source IN ('learned', 'price_list', 'shop'))
+		  AND ($3::uuid IS NULL OR i.household_id = $3)
 		  AND ($1::uuid IS NULL OR i.id > $1)
 		ORDER BY i.id
-		LIMIT $2`, afterID, limit)
+		LIMIT $2`, afterID, limit, householdID)
 	if err != nil {
 		return nil, err
 	}
@@ -363,7 +365,8 @@ func (r *Repository) ItemsToCategorize(ctx context.Context, afterID pgtype.UUID,
 }
 
 // SetAutoCategories stores categories set automatically, with each
-// item's CategorySource (price_list or shop). An item a member
+// item's CategorySource (learned, price_list or shop; none clears a
+// learned category nothing backs any more). An item a member
 // categorized in the meantime, or that moved to another household, is
 // left alone.
 func (r *Repository) SetAutoCategories(ctx context.Context, items []models.Item) error {
@@ -378,16 +381,16 @@ func (r *Repository) SetAutoCategories(ctx context.Context, items []models.Item)
 	for i, it := range items {
 		ids[i], households[i], cats[i] = it.ID, it.HouseholdID, it.CategoryID
 		sources[i] = string(it.CategorySource)
-		if sources[i] == "" || it.CategorySource == models.CategoryByUser {
+		if it.CategorySource == models.CategoryByUser {
 			sources[i] = string(models.CategoryByPriceList)
 		}
 	}
 
 	_, err := r.db.Exec(ctx, `
-		UPDATE expense_items i SET category_id = u.category_id, category_source = u.source
+		UPDATE expense_items i SET category_id = u.category_id, category_source = NULLIF(u.source, '')
 		FROM unnest($1::uuid[], $2::uuid[], $3::uuid[], $4::text[]) AS u (id, household_id, category_id, source)
 		WHERE i.id = u.id AND i.household_id = u.household_id
-		  AND (i.category_source IS NULL OR i.category_source IN ('price_list', 'shop'))`,
+		  AND (i.category_source IS NULL OR i.category_source IN ('learned', 'price_list', 'shop'))`,
 		ids, households, cats, sources)
 
 	return err

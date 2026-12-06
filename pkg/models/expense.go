@@ -77,6 +77,10 @@ const (
 	// activity, for a product no price list knows; weaker than
 	// CategoryByPriceList, which replaces it when it can.
 	CategoryByShop CategorySource = "shop"
+	// CategoryByLearning was set automatically from the household's
+	// earlier choices for the same product; stronger than the price lists
+	// (for exact matches), and changed again when the choices change.
+	CategoryByLearning CategorySource = "learned"
 )
 
 // ShopItem is an item with the shop its expense is from (zero for an
@@ -96,7 +100,12 @@ type Shop struct {
 // Automatic reports whether automatic categorization may set the item's
 // category: nobody has, or it was set automatically before.
 func (i Item) Automatic() bool {
-	return i.CategorySource == "" || i.CategorySource == CategoryByPriceList || i.CategorySource == CategoryByShop
+	switch i.CategorySource {
+	case "", CategoryByLearning, CategoryByPriceList, CategoryByShop:
+		return true
+	}
+
+	return false
 }
 
 // NormalizedName is the item's name normalized for categorization (see

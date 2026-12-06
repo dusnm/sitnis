@@ -16,6 +16,7 @@ import (
 // fakeStore keeps expenses in memory; err, when set, fails every write.
 type fakeStore struct {
 	stored map[pgtype.UUID]models.Expense
+	items  map[pgtype.UUID]models.ListedItem
 	err    error
 }
 
@@ -60,7 +61,12 @@ func (f *fakeStore) ReplaceItems(context.Context, pgtype.UUID, pgtype.UUID, []mo
 	return f.err
 }
 
-func (f *fakeStore) SetItemCategory(context.Context, pgtype.UUID, pgtype.UUID, pgtype.UUID) error {
+func (f *fakeStore) SetItemCategory(_ context.Context, _, id, category pgtype.UUID) error {
+	if it, ok := f.items[id]; ok {
+		it.CategoryID, it.CategorySource = category, models.CategoryByUser
+		f.items[id] = it
+	}
+
 	return f.err
 }
 
@@ -70,9 +76,13 @@ func (f *fakeStore) ListItems(context.Context, pgtype.UUID, models.ItemFilter, i
 	return nil, 0, f.err
 }
 
-func (f *fakeStore) GetItem(_ context.Context, _, _ pgtype.UUID) (models.ListedItem, error) {
+func (f *fakeStore) GetItem(_ context.Context, _, id pgtype.UUID) (models.ListedItem, error) {
 	if f.err != nil {
 		return models.ListedItem{}, f.err
+	}
+
+	if it, ok := f.items[id]; ok {
+		return it, nil
 	}
 
 	return models.ListedItem{}, repositories.ErrNotFound
@@ -179,5 +189,36 @@ func TestErrorsTranslated(t *testing.T) {
 				t.Fatalf("error %v, want %v", err, c.want)
 			}
 		})
+	}
+}
+
+type fakeLearner struct{ learned []models.Item }
+
+func (f *fakeLearner) Learn(_ context.Context, _ pgtype.UUID, it models.Item) error {
+	f.learned = append(f.learned, it)
+	return nil
+}
+
+// A choice on a receipt item is learned from; one on an expense entered
+// by hand isn't.
+func TestSetItemCategoryLearns(t *testing.T) {
+	receipt, manual := models.NewID(), models.NewID()
+	store := newStore()
+	store.items = map[pgtype.UUID]models.ListedItem{
+		receipt: {Item: models.Item{ID: receipt, Name: "JOGURT"}, InvoiceNumber: "ABC-1"},
+		manual:  {Item: models.Item{ID: manual, Name: "Jogurt"}},
+	}
+	l := &fakeLearner{}
+	s := New(store, &fakeCategories{owned: map[pgtype.UUID]bool{food: true}})
+	s.Learner = l
+
+	for _, id := range []pgtype.UUID{receipt, manual} {
+		if err := s.SetItemCategory(t.Context(), owner, id, food); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if len(l.learned) != 1 || l.learned[0].ID != receipt || l.learned[0].CategoryID != food {
+		t.Fatalf("learned %+v", l.learned)
 	}
 }

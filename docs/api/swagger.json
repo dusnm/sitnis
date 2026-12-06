@@ -2059,6 +2059,7 @@
                         "items": {
                             "enum": [
                                 "user",
+                                "learned",
                                 "price_list",
                                 "shop"
                             ],
@@ -2273,7 +2274,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Sets or clears (empty category_id) an item's category, on any expense, receipt or manual.",
+                "description": "Sets or clears (empty category_id) an item's category, on any expense, receipt or manual. On a receipt item it is also a choice automatic categorization learns from: a product put in the same category on two receipt items goes there from then on (source \"learned\"), the household's matching automatic items included.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3635,10 +3636,11 @@
                     "example": "Mleko, mlečni i mešoviti proizvodi, jaja"
                 },
                 "category_source": {
-                    "description": "CategorySource says who set the category: \"user\"; \"price_list\",\nset automatically from the retail price lists; or \"shop\", set\nautomatically from the shop's registered trade when no price list\nknows the product (show both as suggestions, \"shop\" as the weaker).\nAbsent until one happens.",
+                    "description": "CategorySource says who set the category: \"user\"; \"learned\", set\nautomatically from the household's earlier choices for the product\n(two on receipt items, the latest among them); \"price_list\", set\nautomatically from the retail price lists; or \"shop\", set\nautomatically from the shop's registered trade when no price list\nknows the product (show the automatic ones as suggestions, \"shop\" as\nthe weakest). Absent until one happens.",
                     "type": "string",
                     "enum": [
                         "user",
+                        "learned",
                         "price_list",
                         "shop"
                     ]
@@ -3773,6 +3775,7 @@
                     "type": "string",
                     "enum": [
                         "user",
+                        "learned",
                         "price_list",
                         "shop"
                     ]

@@ -4,6 +4,7 @@ import (
 	"sitnis/pkg/repositories/accounts"
 	authrepo "sitnis/pkg/repositories/auth"
 	"sitnis/pkg/repositories/categories"
+	"sitnis/pkg/repositories/choices"
 	"sitnis/pkg/repositories/companies"
 	"sitnis/pkg/repositories/expenses"
 	"sitnis/pkg/repositories/households"
@@ -26,6 +27,7 @@ type repositoryGetters struct {
 	accounts   lazy[*accounts.Repository]
 	expenses   lazy[*expenses.Repository]
 	categories lazy[*categories.Repository]
+	choices    lazy[*choices.Repository]
 	products   lazy[*products.Repository]
 	downloads  lazy[*pricedownloads.Repository]
 	companies  lazy[*companies.Repository]
@@ -91,6 +93,12 @@ func (c *Container) AccountsRepository() *accounts.Repository {
 // ExpensesRepository stores expenses and their items.
 func (c *Container) ExpensesRepository() *expenses.Repository {
 	return c.repos.expenses.get(func() *expenses.Repository { return expenses.New(c.dbtx()) })
+}
+
+// ChoicesRepository stores members' category choices, which automatic
+// categorization learns from.
+func (c *Container) ChoicesRepository() *choices.Repository {
+	return c.repos.choices.get(func() *choices.Repository { return choices.New(c.dbtx()) })
 }
 
 // CategoriesRepository stores categories.

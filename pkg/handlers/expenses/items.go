@@ -18,7 +18,7 @@ import (
 //	@Security		BearerAuth
 //	@Param			category_id		query		[]string	false	"In any of these categories"	collectionFormat(multi)	format(uuid)
 //	@Param			uncategorized	query		bool		false	"Without a category (with category_id: or in those)"
-//	@Param			category_source	query		[]string	false	"How the category was set"	collectionFormat(multi)	Enums(user, price_list, shop)
+//	@Param			category_source	query		[]string	false	"How the category was set"	collectionFormat(multi)	Enums(user, learned, price_list, shop)
 //	@Param			min_total		query		int			false	"Line total at least (para)"
 //	@Param			max_total		query		int			false	"Line total at most (para)"
 //	@Param			from			query		string		false	"Expense issued at or after (RFC 3339)"	format(date-time)

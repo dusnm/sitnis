@@ -13,6 +13,7 @@ import (
 
 	"sitnis/pkg/app"
 	"sitnis/pkg/container"
+	"sitnis/pkg/productname"
 )
 
 // Serve runs the HTTP server until SIGINT or SIGTERM, then shuts down
@@ -67,6 +68,14 @@ func Serve(res container.Resources, version string, _ []string) int {
 	// Fetch receipt details in the background; they stop with the
 	// container on shutdown.
 	c.ReceiptJobs().Start()
+
+	// Count the category choices members made before they were kept,
+	// for learning (only what's missing; nothing on later starts).
+	if n, err := c.ChoicesRepository().Backfill(ctx, func(name string) string { return productname.Normalize(name).Key }); err != nil {
+		logger.Error("recording earlier category choices", slog.Any("error", err))
+	} else if n > 0 {
+		logger.Info("recorded earlier category choices", slog.Int("items", n))
+	}
 
 	// Delete expired sessions (at start, then hourly).
 	c.SessionPurger().Start()

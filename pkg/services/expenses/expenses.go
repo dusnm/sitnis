@@ -55,12 +55,21 @@ type Categories interface {
 	Exists(ctx context.Context, householdID, id pgtype.UUID) (bool, error)
 }
 
+// Learner learns from members' category choices on receipt items;
+// *services/categorize.Classifier implements it.
+type Learner interface {
+	Learn(ctx context.Context, householdID pgtype.UUID, item models.Item) error
+}
+
 // Service records and categorizes expenses. Every method acts for a
 // member of a household (models.Scope) and sees all of the household's
 // expenses, whoever added them; anything outside it is ErrNotFound.
 type Service struct {
 	store      Store
 	categories Categories
+	// Learner, when set, is told about category choices on receipt
+	// items.
+	Learner Learner
 }
 
 // New creates the service.
@@ -132,7 +141,26 @@ func (s *Service) SetItemCategory(ctx context.Context, sc models.Scope, itemID, 
 		return err
 	}
 
-	return translate(s.store.SetItemCategory(ctx, sc.HouseholdID, itemID, categoryID))
+	if err := s.store.SetItemCategory(ctx, sc.HouseholdID, itemID, categoryID); err != nil {
+		return translate(err)
+	}
+
+	// A choice on a receipt item teaches automatic categorization; on an
+	// expense entered by hand, every item's category is chosen anyway.
+	if s.Learner == nil {
+		return nil
+	}
+
+	it, err := s.store.GetItem(ctx, sc.HouseholdID, itemID)
+	if err != nil {
+		return translate(err)
+	}
+
+	if it.InvoiceNumber == "" {
+		return nil
+	}
+
+	return s.Learner.Learn(ctx, sc.HouseholdID, it.Item)
 }
 
 // Delete removes one of the household's expenses and its items.

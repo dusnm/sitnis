@@ -26,6 +26,7 @@ import (
 	"sitnis/pkg/repositories/accounts"
 	authrepo "sitnis/pkg/repositories/auth"
 	"sitnis/pkg/repositories/categories"
+	"sitnis/pkg/repositories/choices"
 	"sitnis/pkg/repositories/companies"
 	"sitnis/pkg/repositories/expenses"
 	"sitnis/pkg/repositories/households"
@@ -1046,7 +1047,7 @@ func TestAutomaticCategories(t *testing.T) {
 		}
 
 		// The sweep categorizes the other by name and leaves the user's alone.
-		n, err := categorize.New(products.New(tx), cats, repo, nil).Sweep(ctx)
+		n, err := categorize.New(products.New(tx), nil, cats, repo, nil).Sweep(ctx)
 		if err != nil || n < 1 {
 			t.Fatalf("Sweep = %d, %v", n, err)
 		}
@@ -1079,7 +1080,7 @@ func TestAutomaticCategories(t *testing.T) {
 		// ItemsToCategorize never lists the user's items.
 		var after pgtype.UUID
 		for {
-			page, err := repo.ItemsToCategorize(ctx, after, 1000)
+			page, err := repo.ItemsToCategorize(ctx, pgtype.UUID{}, after, 1000)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1273,7 +1274,7 @@ func TestShopItems(t *testing.T) {
 		find := func() models.ShopItem {
 			var after pgtype.UUID
 			for {
-				page, err := repo.ItemsToCategorize(ctx, after, 1000)
+				page, err := repo.ItemsToCategorize(ctx, pgtype.UUID{}, after, 1000)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -2241,4 +2242,224 @@ func TestJoinKeepsGroups(t *testing.T) {
 			t.Fatalf("constraints after joining: %v", err)
 		}
 	})
+}
+
+// A product put in the same category on two receipt items is learned;
+// the latest choice decides, a cleared or deleted category stops
+// counting, and households don't share what they learned.
+func TestLearnedChoices(t *testing.T) {
+	withTx(t, func(ctx context.Context, tx pgx.Tx) {
+		cats, items, repo := categories.New(tx), expenses.New(tx), choices.New(tx)
+		u, other := newUser(t, ctx, tx, "learn"), newUser(t, ctx, tx, "learn-other")
+		for _, id := range []pgtype.UUID{u.ID, other.ID} {
+			if err := cats.InsertDefaults(ctx, id); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		byCode, _ := cats.ByCode(ctx, u.ID)
+		dairy := byCode[1]
+		sweets, err := cats.Create(ctx, u.ID, "Slatkiši", pgtype.UUID{})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		n := 0
+		key := func(name string) string { return productname.Normalize(name).Key }
+		// item stores a receipt with one item, categorized by the member
+		// when category is valid, its choice recorded.
+		item := func(owner models.User, name, gtin string, category pgtype.UUID) pgtype.UUID {
+			n++
+			it := models.Item{ID: models.NewID(), Name: name, GTIN: gtin, Quantity: 1000, Total: 100}
+			e := models.Expense{ID: models.NewID(), InvoiceNumber: fmt.Sprint("LEARN-", n), IssuedAt: time.Now(), Total: 100,
+				Currency: "RSD", Merchant: "Maxi", Items: []models.Item{it}}
+			if err := items.Insert(ctx, sc(owner), e); err != nil {
+				t.Fatal(err)
+			}
+			if category.Valid {
+				if err := items.SetItemCategory(ctx, owner.ID, it.ID, category); err != nil {
+					t.Fatal(err)
+				}
+				if err := repo.Record(ctx, it.ID, key(name)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			return it.ID
+		}
+
+		learned := func(h pgtype.UUID, gtin, name string) (pgtype.UUID, pgtype.UUID) {
+			t.Helper()
+			byGTIN, byName, err := repo.Learned(ctx, h, []string{gtin}, []string{key(name)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return byGTIN[gtin], byName[key(name)]
+		}
+
+		const gtin = "08600000000017"
+		first := item(u, "JOGURT MOJA KRAVICA 1L", gtin, sweets.ID)
+		if g, n := learned(u.ID, gtin, "jogurt moja kravica"); g.Valid || n.Valid {
+			t.Fatal("learned from one choice")
+		}
+
+		// Choosing again on the same item counts once.
+		if err := repo.Record(ctx, first, key("JOGURT MOJA KRAVICA 1L")); err != nil {
+			t.Fatal(err)
+		}
+		if g, _ := learned(u.ID, gtin, "jogurt moja kravica"); g.Valid {
+			t.Fatal("one item counted twice")
+		}
+
+		item(u, "Jogurt Moja Kravica", gtin, sweets.ID)
+		if g, n := learned(u.ID, gtin, "jogurt moja kravica"); g != sweets.ID || n != sweets.ID {
+			t.Fatalf("after two choices: %v %v", g, n)
+		}
+
+		// Another household learned nothing.
+		if g, n := learned(other.ID, gtin, "jogurt moja kravica"); g.Valid || n.Valid {
+			t.Fatal("another household's choices counted")
+		}
+
+		// A contrary choice cancels the rule until it is repeated.
+		third := item(u, "JOGURT MOJA KRAVICA", gtin, dairy)
+		if g, n := learned(u.ID, gtin, "jogurt moja kravica"); g.Valid || n.Valid {
+			t.Fatalf("still learned after a contrary choice: %v %v", g, n)
+		}
+		fourth := item(u, "JOGURT MOJA KRAVICA", "", dairy)
+		if g, n := learned(u.ID, gtin, "jogurt moja kravica"); g.Valid || n != dairy {
+			t.Fatalf("after two contrary choices: barcode %v, name %v", g, n)
+		}
+
+		// Clearing an item's category withdraws its choice.
+		if err := items.SetItemCategory(ctx, u.ID, fourth, pgtype.UUID{}); err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.Forget(ctx, fourth); err != nil {
+			t.Fatal(err)
+		}
+		if _, n := learned(u.ID, gtin, "jogurt moja kravica"); n.Valid {
+			t.Fatalf("a cleared choice counted: %v", n)
+		}
+		_ = third
+
+		// Similar names: two choices on near names teach a third.
+		item(u, "COKOLADA MILKA ALPINE MILK 100G", "", sweets.ID)
+		item(u, "COKOLADA MILKA ALPINE MILK 80G", "", sweets.ID)
+		similar, err := repo.LearnedSimilar(ctx, u.ID, []string{key("COKOLADA MILKA ALPINE MILK LESNIK")})
+		if err != nil || similar[key("COKOLADA MILKA ALPINE MILK LESNIK")] != sweets.ID {
+			t.Fatalf("similar: %v, %v", similar, err)
+		}
+		if other, _ := repo.LearnedSimilar(ctx, other.ID, []string{key("COKOLADA MILKA ALPINE MILK LESNIK")}); len(other) != 0 {
+			t.Fatalf("another household's similar: %v", other)
+		}
+
+		// A deleted category's choices stop counting.
+		if err := cats.Delete(ctx, u.ID, sweets.ID); err != nil {
+			t.Fatal(err)
+		}
+		if similar, _ := repo.LearnedSimilar(ctx, u.ID, []string{key("COKOLADA MILKA ALPINE MILK LESNIK")}); len(similar) != 0 {
+			t.Fatalf("a deleted category is learned: %v", similar)
+		}
+
+		// Choices made before they were kept are filled in, once.
+		a, b := item(u, "KEKS PLAZMA 300G", "", pgtype.UUID{}), item(u, "KEKS PLAZMA", "", pgtype.UUID{})
+		for _, id := range []pgtype.UUID{a, b} {
+			if err := items.SetItemCategory(ctx, u.ID, id, dairy); err != nil {
+				t.Fatal(err)
+			}
+		}
+		normalize := func(name string) string { return productname.Normalize(name).Key }
+		if n, err := repo.Backfill(ctx, normalize); err != nil || n < 2 {
+			t.Fatalf("Backfill = %d, %v", n, err)
+		}
+		if n, err := repo.Backfill(ctx, normalize); err != nil || n != 0 {
+			t.Fatalf("Backfill again = %d, %v", n, err)
+		}
+		if _, n := learned(u.ID, "", "keks plazma"); n != dairy {
+			t.Fatalf("not learned after the backfill: %v", n)
+		}
+	})
+}
+
+// The household sweep after a choice moves its matching automatic items
+// to the learned category, and back when the choices change.
+func TestRelearn(t *testing.T) {
+	withTx(t, func(ctx context.Context, tx pgx.Tx) {
+		cats, items, repo := categories.New(tx), expenses.New(tx), choices.New(tx)
+		u := newUser(t, ctx, tx, "relearn")
+		if err := cats.InsertDefaults(ctx, u.ID); err != nil {
+			t.Fatal(err)
+		}
+		byCode, _ := cats.ByCode(ctx, u.ID)
+		sweets, _ := cats.Create(ctx, u.ID, "Slatkiši", pgtype.UUID{})
+
+		var ids []pgtype.UUID
+		for i := range 3 {
+			it := models.Item{ID: models.NewID(), Name: "JOGURT MOJA KRAVICA", Quantity: 1000, Total: 100,
+				CategoryID: byCode[1], CategorySource: models.CategoryByPriceList}
+			e := models.Expense{ID: models.NewID(), InvoiceNumber: fmt.Sprint("RELEARN-", i), IssuedAt: time.Now(), Total: 100,
+				Currency: "RSD", Merchant: "Maxi", Items: []models.Item{it}}
+			if err := items.Insert(ctx, sc(u), e); err != nil {
+				t.Fatal(err)
+			}
+			ids = append(ids, it.ID)
+		}
+
+		c := categorize.New(fakePriceList{"jogurt moja kravica": 1}, repo, cats, items, nil)
+		source := func(id pgtype.UUID) (pgtype.UUID, string) {
+			var cat pgtype.UUID
+			var src string
+			if err := tx.QueryRow(ctx, `SELECT category_id, COALESCE(category_source, '') FROM expense_items WHERE id = $1`, id).Scan(&cat, &src); err != nil {
+				t.Fatal(err)
+			}
+			return cat, src
+		}
+
+		for _, id := range ids[:2] {
+			if err := items.SetItemCategory(ctx, u.ID, id, sweets.ID); err != nil {
+				t.Fatal(err)
+			}
+			if err := repo.Record(ctx, id, "jogurt moja kravica"); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		if n, err := c.SweepHousehold(ctx, u.ID); err != nil || n != 1 {
+			t.Fatalf("SweepHousehold = %d, %v", n, err)
+		}
+		if cat, src := source(ids[2]); cat != sweets.ID || src != "learned" {
+			t.Fatalf("third item: %v %q", cat, src)
+		}
+
+		// A contrary choice: the learned item goes back to the price list.
+		if err := items.SetItemCategory(ctx, u.ID, ids[1], byCode[1]); err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.Record(ctx, ids[1], "jogurt moja kravica"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := c.SweepHousehold(ctx, u.ID); err != nil {
+			t.Fatal(err)
+		}
+		if cat, src := source(ids[2]); cat != byCode[1] || src != "price_list" {
+			t.Fatalf("third item after a contrary choice: %v %q", cat, src)
+		}
+	})
+}
+
+// fakePriceList knows product codes by exact name.
+type fakePriceList map[string]int
+
+func (f fakePriceList) Codes(_ context.Context, _, names []string) (map[string]int, map[string]int, error) {
+	out := map[string]int{}
+	for _, n := range names {
+		if c, ok := f[n]; ok {
+			out[n] = c
+		}
+	}
+	return map[string]int{}, out, nil
+}
+
+func (f fakePriceList) SimilarCodes(context.Context, []string) (map[string]int, error) {
+	return map[string]int{}, nil
 }

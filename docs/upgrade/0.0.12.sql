@@ -108,4 +108,18 @@ BEGIN
 END
 $$;
 
+-- Learning category choices: a new automatic source, and the choices.
+ALTER TABLE expense_items DROP CONSTRAINT expense_items_category_source_check,
+    ADD CONSTRAINT expense_items_category_source_check
+        CHECK (category_source IN ('user', 'learned', 'price_list', 'shop'));
+
+CREATE TABLE category_choices (
+    item_id    uuid PRIMARY KEY REFERENCES expense_items (id) ON DELETE CASCADE,
+    name_key   text NOT NULL,
+    chosen_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX category_choices_name_key_idx ON category_choices (name_key);
+CREATE INDEX category_choices_name_gin_idx ON category_choices USING gin (name_key gin_trgm_ops);
+-- The earlier choices are filled in by the server when it starts.
+
 COMMIT;

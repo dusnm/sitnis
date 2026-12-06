@@ -209,7 +209,7 @@ func Delete(svc Service) sienna.HandlerFunc {
 // SetItemCategory handles PUT /api/v1/items/{id}/category.
 //
 //	@Summary		Categorize an item
-//	@Description	Sets or clears (empty category_id) an item's category, on any expense, receipt or manual.
+//	@Description	Sets or clears (empty category_id) an item's category, on any expense, receipt or manual. On a receipt item it is also a choice automatic categorization learns from: a product put in the same category on two receipt items goes there from then on (source "learned"), the household's matching automatic items included.
 //	@Tags			expenses
 //	@Accept			json
 //	@Security		BearerAuth
