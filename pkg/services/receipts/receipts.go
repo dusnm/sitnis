@@ -37,6 +37,10 @@ var (
 	// ErrNotAPurchase means the receipt records no purchase: a training,
 	// pro forma or copy receipt.
 	ErrNotAPurchase = errors.New("receipt is not a purchase")
+
+	// ErrNotReady means the portal has the receipt but not its items yet,
+	// which usually arrive within minutes; retry soon.
+	ErrNotReady = errors.New("receipt items not on the tax administration portal yet")
 )
 
 // Expenses records imported receipts; *services/expenses.Service
@@ -185,8 +189,12 @@ func (s *Service) categorize(ctx context.Context, householdID, expenseID pgtype.
 // sent to the portal. The portal's answer must then match the QR code's
 // invoice number, total and time, or nothing is stored.
 //
-// Errors are ErrNotFound, ErrNotAReceipt, ErrInvalidQR, ErrReceiptNotFound
-// or ErrInvalidReceipt (permanent), or ErrPortalUnavailable (retry later).
+// A receipt the portal has without its items yet gets its merchant
+// stored, so lists can name it, and ErrNotReady.
+//
+// Errors are ErrNotFound, ErrNotAReceipt, ErrInvalidQR or ErrInvalidReceipt
+// (permanent); ErrReceiptNotFound or ErrNotReady (not on the portal yet:
+// retry soon); or ErrPortalUnavailable (retry later).
 func (s *Service) FetchItems(ctx context.Context, householdID, expenseID pgtype.UUID) error {
 	link, fetched, err := s.store.ReceiptURL(ctx, householdID, expenseID)
 	if errors.Is(err, repositories.ErrNotFound) {
@@ -221,10 +229,17 @@ func (s *Service) FetchItems(ctx context.Context, householdID, expenseID pgtype.
 	rc.Items = s.categorize(ctx, householdID, expenseID, rc.Items, models.Shop{TaxID: rc.TaxID, Name: rc.Merchant})
 
 	err = s.store.ApplyReceipt(ctx, householdID, expenseID, rc)
-	if errors.Is(err, repositories.ErrNotFound) {
+	switch {
+	case errors.Is(err, repositories.ErrNotFound):
 		// Deleted while the portal answered.
 		return ErrNotFound
+	case err != nil:
+		return err
+	case len(rc.Items) == 0:
+		// The merchant is stored; the expense stays pending (it has no
+		// items), so it's fetched again.
+		return ErrNotReady
 	}
 
-	return err
+	return nil
 }

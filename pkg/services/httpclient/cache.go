@@ -177,6 +177,20 @@ func (c *Cached) DoJSON(ctx context.Context, req Request, out any) error {
 	}
 }
 
+// Forget drops the cached response to a GET of url with header, if any,
+// so the next request asks the third party again: for an answer that
+// isn't final yet, such as a receipt whose items haven't arrived.
+func (c *Cached) Forget(url string, header http.Header) {
+	key := cacheKey(Request{Method: http.MethodGet, URL: url, Header: header})
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if element, ok := c.entries[key]; ok {
+		c.remove(element)
+	}
+}
+
 // fetch calls the third party and records the outcome.
 func (c *Cached) fetch(ctx context.Context, key string, req Request) (fetchResult, error) {
 	var body json.RawMessage

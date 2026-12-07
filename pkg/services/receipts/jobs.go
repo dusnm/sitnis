@@ -43,10 +43,19 @@ type JobsConfig struct {
 	// are queued again (also at start); SweepBatch caps each sweep.
 	SweepInterval time.Duration
 	SweepBatch    int
+	// WaitRetries are the waits before each retry of a receipt that
+	// isn't on the portal yet, or is without its items: most arrive at
+	// once, late ones within minutes. After the last one, sweeps retry it.
+	WaitRetries []time.Duration
+	// WaitLimit is how long after its import a receipt may stay off the
+	// portal; after that it's skipped until the next restart.
+	WaitLimit time.Duration
 }
 
-// DefaultJobsConfig returns gentle defaults: two workers, retries after
-// 30 s, 1, 2 and 4 minutes, and a sweep every 10 minutes.
+// DefaultJobsConfig returns gentle defaults: two workers; retries after
+// 30 s, 1, 2 and 4 minutes while the portal is down; for a receipt not on
+// it yet, retries over its first quarter of an hour (from 15 s apart to
+// 5 minutes), then every sweep, 10 minutes apart, for up to a week.
 func DefaultJobsConfig() JobsConfig {
 	return JobsConfig{
 		Workers:       2,
@@ -56,12 +65,20 @@ func DefaultJobsConfig() JobsConfig {
 		JobTimeout:    30 * time.Second,
 		SweepInterval: 10 * time.Minute,
 		SweepBatch:    500,
+		WaitRetries: []time.Duration{
+			15 * time.Second, 30 * time.Second, 45 * time.Second, time.Minute, time.Minute,
+			2 * time.Minute, 2 * time.Minute, 3 * time.Minute, 5 * time.Minute,
+		},
+		WaitLimit: 7 * 24 * time.Hour,
 	}
 }
 
 type job struct {
-	ref     models.ReceiptRef
+	ref models.ReceiptRef
+	// attempt counts tries while the portal is unavailable, waits those
+	// while the receipt isn't on it yet.
 	attempt int
+	waits   int
 }
 
 // Jobs fetches receipt details in the background. The queue lives in
@@ -70,9 +87,11 @@ type job struct {
 // queues the rest again.
 //
 // A job that fails because the portal is unavailable is retried with
-// backoff. One that fails for good (a QR link that doesn't decode, a
-// receipt the portal doesn't know, or an answer that doesn't match the
-// QR code) is logged and skipped until the next restart, so it doesn't
+// backoff. One for a receipt the portal doesn't have yet, or has without
+// its items, is retried on WaitRetries, then by sweeps until WaitLimit.
+// One that fails for good (a QR link that doesn't decode, an answer that
+// doesn't match the QR code, or a receipt still not on the portal after
+// WaitLimit) is logged and skipped until the next restart, so it doesn't
 // hammer the portal.
 type Jobs struct {
 	fetcher ItemFetcher
@@ -190,7 +209,9 @@ func (j *Jobs) run(jb job) {
 	case errors.Is(err, ErrPortalUnavailable) && jb.attempt+1 < j.cfg.MaxAttempts:
 		delay := j.cfg.RetryBase << jb.attempt
 		j.logger.Warn("portal unavailable; retrying", append(attrs, slog.Duration("in", delay), slog.Any("error", err))...)
-		j.retryAfter(job{ref: jb.ref, attempt: jb.attempt + 1}, delay)
+		j.retryAfter(job{ref: jb.ref, attempt: jb.attempt + 1, waits: jb.waits}, delay)
+	case errors.Is(err, ErrReceiptNotFound) || errors.Is(err, ErrNotReady):
+		j.wait(jb, err, attrs)
 	case errors.Is(err, ErrNotFound):
 		// Deleted, or moved with its owner to another household: the
 		// next sweep finds it again if it still waits for its items.
@@ -205,6 +226,39 @@ func (j *Jobs) run(jb job) {
 		j.done(id, true)
 		j.logger.Error("receipt details can't be fetched; skipped until restart", append(attrs, slog.Any("error", err))...)
 	}
+}
+
+// wait handles a receipt that isn't on the portal yet, or is without its
+// items: retried soon while it's fresh (WaitRetries, counted from its
+// import, so a sweep doesn't start them over), then left for sweeps,
+// until WaitLimit.
+func (j *Jobs) wait(jb job, err error, attrs []any) {
+	id := jb.ref.ExpenseID
+	made, known := models.IDTime(id)
+	age := time.Since(made)
+
+	if known && age > j.cfg.WaitLimit {
+		j.done(id, true)
+		j.logger.Error("receipt still not on the portal; skipped until restart", append(attrs, slog.Any("error", err))...)
+
+		return
+	}
+
+	var window time.Duration
+	for _, d := range j.cfg.WaitRetries {
+		window += d
+	}
+
+	if jb.waits < len(j.cfg.WaitRetries) && (!known || age < window) {
+		delay := j.cfg.WaitRetries[jb.waits]
+		j.logger.Info("receipt not on the portal yet; retrying", append(attrs, slog.Duration("in", delay), slog.Any("error", err))...)
+		j.retryAfter(job{ref: jb.ref, attempt: jb.attempt, waits: jb.waits + 1}, delay)
+
+		return
+	}
+
+	j.done(id, false)
+	j.logger.Info("receipt still not on the portal; leaving it for the next sweep", append(attrs, slog.Any("error", err))...)
 }
 
 // done marks a job finished; permanently failed ones are skipped by sweeps.

@@ -34,6 +34,14 @@ func (f *fakeClient) GetJSON(_ context.Context, url string, _ http.Header, out a
 
 func (f *fakeClient) Close() {}
 
+// forgettingClient is a fakeClient that records Forget calls, as a cache.
+type forgettingClient struct {
+	fakeClient
+	forgot []string
+}
+
+func (f *forgettingClient) Forget(url string, _ http.Header) { f.forgot = append(f.forgot, url) }
+
 const link = "https://suf.purs.gov.rs/v/?vl=A1o4WENFV0JCWjhY"
 
 // A synthetic receipt in the portal's shape: a sale with a fractional
@@ -213,5 +221,33 @@ func TestFetchParsesGTIN(t *testing.T) {
 		if rc.Items[i].GTIN != w {
 			t.Errorf("item %d (%s) GTIN %q, want %q", i, rc.Items[i].Name, rc.Items[i].GTIN, w)
 		}
+	}
+}
+
+func TestFetchForgetsAnswersThatArentFinal(t *testing.T) {
+	// Complete: kept in the cache.
+	client := &forgettingClient{fakeClient: fakeClient{body: portalJSON}}
+	if _, err := NewPortal(client).Fetch(t.Context(), link); err != nil || len(client.forgot) != 0 {
+		t.Fatalf("complete receipt: %v, forgot %v", err, client.forgot)
+	}
+
+	// On the portal without its items yet.
+	var r map[string]any
+	if err := json.Unmarshal([]byte(portalJSON), &r); err != nil {
+		t.Fatal(err)
+	}
+	r["invoiceRequest"].(map[string]any)["items"] = []any{}
+	body, _ := json.Marshal(r)
+
+	client = &forgettingClient{fakeClient: fakeClient{body: string(body)}}
+	rc, err := NewPortal(client).Fetch(t.Context(), link)
+	if err != nil || len(rc.Items) != 0 || rc.Merchant == "" || len(client.forgot) != 1 {
+		t.Fatalf("no items: %v, %+v, forgot %v", err, rc, client.forgot)
+	}
+
+	// Not on the portal yet.
+	client = &forgettingClient{fakeClient: fakeClient{err: &httpclient.StatusError{StatusCode: http.StatusNotFound}}}
+	if _, err := NewPortal(client).Fetch(t.Context(), link); !errors.Is(err, ErrReceiptNotFound) || len(client.forgot) != 1 {
+		t.Fatalf("not found: %v, forgot %v", err, client.forgot)
 	}
 }

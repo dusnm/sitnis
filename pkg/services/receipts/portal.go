@@ -40,8 +40,15 @@ type Portal struct {
 	scheme string
 }
 
+// forgetter drops one cached answer; *httpclient.Cached implements it.
+type forgetter interface {
+	Forget(url string, header http.Header)
+}
+
 // NewPortal creates a fetcher using client. A cached client suits it:
-// receipts don't change once issued.
+// receipts don't change once issued. Answers that aren't final yet (no
+// such receipt, or one without its items) are dropped from a cache that
+// can forget, so retrying asks the portal again.
 func NewPortal(client httpclient.Client) *Portal {
 	return &Portal{client: client, host: PortalHost, scheme: "https"}
 }
@@ -84,9 +91,11 @@ type portalReceipt struct {
 // transactionRefund marks a refund receipt (0 is a sale).
 const transactionRefund = 1
 
-// Fetch gets a receipt's details. Errors are ErrInvalidQR (not a portal
-// link), ErrReceiptNotFound, ErrInvalidReceipt (worth no retry), or
-// ErrPortalUnavailable (retry later).
+// Fetch gets a receipt's details. A receipt the portal has but whose
+// items it hasn't received yet comes back with no items. Errors are
+// ErrInvalidQR (not a portal link), ErrReceiptNotFound (often not on the
+// portal yet), ErrInvalidReceipt (worth no retry), or ErrPortalUnavailable
+// (retry later).
 func (p *Portal) Fetch(ctx context.Context, link string) (models.Receipt, error) {
 	if err := p.CheckLink(link); err != nil {
 		return models.Receipt{}, err
@@ -94,10 +103,27 @@ func (p *Portal) Fetch(ctx context.Context, link string) (models.Receipt, error)
 
 	var r portalReceipt
 	if err := p.client.GetJSON(ctx, link, nil, &r); err != nil {
-		return models.Receipt{}, classify(err)
+		err = classify(err)
+		if errors.Is(err, ErrReceiptNotFound) {
+			p.forget(link)
+		}
+
+		return models.Receipt{}, err
 	}
 
-	return r.toModel()
+	rc, err := r.toModel()
+	if err == nil && len(rc.Items) == 0 {
+		p.forget(link)
+	}
+
+	return rc, err
+}
+
+// forget drops the cached answer for link, when the client caches.
+func (p *Portal) forget(link string) {
+	if f, ok := p.client.(forgetter); ok {
+		f.Forget(link, nil)
+	}
 }
 
 // classify maps client errors to the service's: transient ones become

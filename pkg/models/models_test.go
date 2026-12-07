@@ -4,6 +4,7 @@ import (
 	"math"
 	"math/big"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -114,5 +115,19 @@ func TestItemNormalizedName(t *testing.T) {
 	n := Item{Name: " Karelia Slims KOM (Ђ)"}.NormalizedName()
 	if n.Text != "karelia slims" || n.Key != "karelia slims" {
 		t.Fatalf("NormalizedName() = %+v", n)
+	}
+}
+
+func TestIDTime(t *testing.T) {
+	at := time.Date(2026, 12, 7, 12, 30, 15, 250_000_000, time.UTC)
+	if got, ok := IDTime(newIDAt(at)); !ok || !got.Equal(at) {
+		t.Fatalf("IDTime = %v, %v; want %v", got, ok, at)
+	}
+
+	// Not a UUIDv7 (here version 4): no time.
+	v4 := NewID()
+	v4.Bytes[6] = (v4.Bytes[6] & 0x0f) | 0x40
+	if _, ok := IDTime(v4); ok {
+		t.Fatal("a UUIDv4 has a time")
 	}
 }

@@ -32,3 +32,16 @@ func newIDAt(t time.Time) pgtype.UUID {
 
 	return pgtype.UUID{Bytes: b, Valid: true}
 }
+
+// IDTime is when a UUIDv7 was made (its millisecond timestamp), and false
+// for an ID of another version.
+func IDTime(id pgtype.UUID) (time.Time, bool) {
+	if !id.Valid || id.Bytes[6]>>4 != 7 {
+		return time.Time{}, false
+	}
+
+	var ts [8]byte
+	copy(ts[2:], id.Bytes[:6])
+
+	return time.UnixMilli(int64(binary.BigEndian.Uint64(ts[:]))), true
+}

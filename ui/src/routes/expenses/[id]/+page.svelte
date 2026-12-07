@@ -18,6 +18,14 @@
 	let saving = $state<string | null>(null);
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let tries = 0;
+	// Past the first minute: the portal hasn't published the items yet.
+	let slow = $state(false);
+
+	// A fresh receipt's items come from the portal: usually at once,
+	// sometimes minutes later (the server keeps retrying). Checked every
+	// 3 s for the first minute, then every 15 s for a quarter of an hour.
+	const QUICK = 20;
+	const TRIES = QUICK + 60;
 
 	async function load() {
 		try {
@@ -25,11 +33,11 @@
 			expense = data;
 			error = '';
 
-			// A fresh receipt: its items come from the portal in a moment.
-			waiting = !!data.url && data.items.length === 0 && tries < 20;
+			waiting = !!data.url && data.items.length === 0 && tries < TRIES;
+			slow = tries >= QUICK;
 			if (waiting) {
 				tries++;
-				timer = setTimeout(load, 3000);
+				timer = setTimeout(load, tries <= QUICK ? 3000 : 15000);
 			}
 		} catch (err) {
 			error = message(err);
@@ -42,6 +50,9 @@
 		tries = 0;
 		expense = null;
 		load();
+
+		// Stop checking once the page closes.
+		return () => clearTimeout(timer);
 	});
 
 	onDestroy(() => clearTimeout(timer));
@@ -106,10 +117,17 @@
 
 	<h2 class="items-title">Stavke</h2>
 	{#if waiting}
-		<div class="notice"><span class="spinner"></span> Stavke se učitavaju sa portala Poreske uprave…</div>
+		<div class="notice">
+			<span class="spinner"></span>
+			{slow
+				? 'Poreska uprava još nije objavila stavke ovog računa; obično stignu za nekoliko minuta. Sitniš ih preuzima sam.'
+				: 'Stavke se učitavaju sa portala Poreske uprave…'}
+		</div>
 	{:else if !expense.items.length}
 		<p class="muted">
-			{expense.url ? 'Stavke još nisu stigle. Pokušajte ponovo malo kasnije.' : 'Ovaj trošak nema stavke.'}
+			{expense.url
+				? 'Poreska uprava još nije objavila stavke ovog računa. Sitniš će ih preuzeti sam čim budu dostupne.'
+				: 'Ovaj trošak nema stavke.'}
 		</p>
 	{:else}
 		<ul class="list card flush">

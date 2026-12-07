@@ -82,10 +82,21 @@ func TestFetchItems(t *testing.T) {
 		"manual expense": {&fakeStore{}, &fakePortal{}, ErrNotAReceipt},
 		"unknown":        {&fakeStore{err: repositories.ErrNotFound}, &fakePortal{}, ErrNotFound},
 		"portal down":    {&fakeStore{link: link}, &fakePortal{err: ErrPortalUnavailable}, ErrPortalUnavailable},
+		"not on portal":  {&fakeStore{link: link}, &fakePortal{err: ErrReceiptNotFound}, ErrReceiptNotFound},
 	} {
 		if err := New(nil, c.store, c.portal, nil, nil, nil).FetchItems(ctx, owner, id); !errors.Is(err, c.want) {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+
+	// On the portal without its items yet: the merchant is stored, and
+	// ErrNotReady asks for a retry.
+	empty := rc
+	empty.Items = nil
+	store, portal = &fakeStore{link: link}, &fakePortal{rc: empty}
+	err := New(nil, store, portal, nil, nil, nil).FetchItems(ctx, owner, id)
+	if !errors.Is(err, ErrNotReady) || store.applied == nil || store.applied.Merchant != "P" || len(store.applied.Items) != 0 {
+		t.Fatalf("no items yet: %v, applied %+v", err, store.applied)
 	}
 }
 
@@ -145,6 +156,7 @@ func testConfig() JobsConfig {
 	cfg := DefaultJobsConfig()
 	cfg.RetryBase = time.Millisecond
 	cfg.SweepInterval = time.Hour
+	cfg.WaitRetries = []time.Duration{time.Millisecond, time.Millisecond, time.Millisecond}
 
 	return cfg
 }
@@ -153,6 +165,17 @@ func quiet() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)
 
 func ref() models.ReceiptRef {
 	return models.ReceiptRef{HouseholdID: models.NewID(), ExpenseID: models.NewID()}
+}
+
+// refAt is a receipt imported at t (its UUIDv7 says so).
+func refAt(t time.Time) models.ReceiptRef {
+	r := ref()
+	ms := uint64(t.UnixMilli())
+	for i := range 6 {
+		r.ExpenseID.Bytes[i] = byte(ms >> (8 * (5 - i)))
+	}
+
+	return r
 }
 
 func waitCalls(t *testing.T, f *scriptedFetcher, n int) {
@@ -214,7 +237,7 @@ func TestJobsGiveUpAfterMaxAttempts(t *testing.T) {
 func TestJobsPermanentFailureIsSkipped(t *testing.T) {
 	f := newScripted()
 	r := ref()
-	f.script[r.ExpenseID] = []error{ErrReceiptNotFound}
+	f.script[r.ExpenseID] = []error{ErrInvalidReceipt}
 
 	jobs := NewJobs(f, fakePending{}, testConfig(), quiet())
 	jobs.Start()
@@ -292,5 +315,90 @@ func TestJobsCloseStopsRunningJobs(t *testing.T) {
 
 	if jobs.Enqueue(ref()) {
 		t.Fatal("queued after Close")
+	}
+}
+
+func TestJobsWaitForThePortal(t *testing.T) {
+	f := newScripted()
+	r := ref()
+	// Not on the portal yet, then on it without its items, then complete.
+	f.script[r.ExpenseID] = []error{ErrReceiptNotFound, ErrNotReady, nil}
+
+	jobs := NewJobs(f, fakePending{}, testConfig(), quiet())
+	jobs.Start()
+	defer jobs.Close()
+
+	jobs.Enqueue(r)
+	waitCalls(t, f, 3)
+
+	if got := f.callsFor(r.ExpenseID); got != 3 {
+		t.Fatalf("%d attempts, want 3", got)
+	}
+}
+
+func TestJobsWaitThenLeaveForSweeps(t *testing.T) {
+	f := newScripted()
+	r := ref()
+	f.script[r.ExpenseID] = []error{ErrNotReady}
+
+	jobs := NewJobs(f, fakePending{}, testConfig(), quiet())
+	jobs.Start()
+	defer jobs.Close()
+
+	jobs.Enqueue(r)
+	waitCalls(t, f, 4) // the first try and three retries
+	time.Sleep(20 * time.Millisecond)
+
+	if got := f.callsFor(r.ExpenseID); got != 4 {
+		t.Fatalf("%d attempts, want 4", got)
+	}
+
+	// Not failed: a sweep queues it again.
+	if !jobs.Enqueue(r) {
+		t.Fatal("a receipt waiting for the portal can't be queued again")
+	}
+}
+
+func TestJobsWaitRetriesOnlyWhileFresh(t *testing.T) {
+	f := newScripted()
+	cfg := testConfig()
+	cfg.WaitRetries = []time.Duration{time.Minute}
+
+	// Imported an hour ago: past the quick retries, so only sweeps retry it.
+	r := refAt(time.Now().Add(-time.Hour))
+	f.script[r.ExpenseID] = []error{ErrReceiptNotFound}
+
+	jobs := NewJobs(f, fakePending{}, cfg, quiet())
+	jobs.Start()
+	defer jobs.Close()
+
+	jobs.Enqueue(r)
+	waitCalls(t, f, 1)
+	time.Sleep(20 * time.Millisecond)
+
+	if !jobs.Enqueue(r) {
+		t.Fatal("not left for sweeps")
+	}
+}
+
+func TestJobsWaitGivesUpAfterLimit(t *testing.T) {
+	f := newScripted()
+	r := refAt(time.Now().Add(-8 * 24 * time.Hour))
+	f.script[r.ExpenseID] = []error{ErrReceiptNotFound}
+
+	jobs := NewJobs(f, fakePending{}, testConfig(), quiet())
+	jobs.Start()
+	defer jobs.Close()
+
+	jobs.Enqueue(r)
+	waitCalls(t, f, 1)
+	time.Sleep(20 * time.Millisecond)
+
+	if jobs.Enqueue(r) {
+		t.Fatal("a receipt off the portal for over a week was queued again")
+	}
+
+	if got := f.callsFor(r.ExpenseID); got != 1 {
+		t.Fatalf("%d attempts, want 1", got)
 	}
 }
