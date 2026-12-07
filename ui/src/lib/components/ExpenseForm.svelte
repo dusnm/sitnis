@@ -143,9 +143,9 @@
 	</div>
 
 	<div class="card stack">
-		<div class="spread">
+		<div class="spread head">
 			<h2>{whole ? 'Iznos' : 'Stavke'}</h2>
-			<div class="switch" role="group" aria-label="Šta je poznato">
+			<div class="switch mode" role="group" aria-label="Šta je poznato">
 				<button type="button" class:on={!whole} aria-pressed={!whole} onclick={() => (whole = false)}>Sa stavkama</button>
 				<button type="button" class:on={whole} aria-pressed={whole} onclick={() => (whole = true)}>Samo ukupan iznos</button>
 			</div>
@@ -203,6 +203,16 @@
 		margin: 0;
 	}
 
+	/* The kind switch keeps one line; on a phone it takes a row of its own
+	   under the title, so the title's width doesn't move it. */
+	.head {
+		flex-wrap: wrap;
+	}
+
+	.mode > button {
+		white-space: nowrap;
+	}
+
 	.when {
 		display: grid;
 		grid-template-columns: 1fr 5.5rem;
@@ -239,6 +249,14 @@
 
 		.cat {
 			grid-column: 1 / 3;
+		}
+
+		.mode {
+			flex: 1 1 100%;
+		}
+
+		.mode > button {
+			flex: 1;
 		}
 	}
 </style>
