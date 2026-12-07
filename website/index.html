@@ -8,7 +8,7 @@
 			name="description"
 			content="Sitniš beleži troškove domaćinstva: skenirajte QR kod sa fiskalnog računa, a stavke, kategorije i statistika stižu same. Otvoren kod, na vašem serveru."
 		/>
-		<meta name="theme-color" content="#c2414a" />
+		<meta name="theme-color" content="#007a72" />
 		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 		<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
 		<link rel="canonical" href="https://sitnis.rs/" />
@@ -40,6 +40,7 @@
 				<nav class="nav" aria-label="Odeljci">
 					<a href="#mogucnosti">Mogućnosti</a>
 					<a href="#kako-radi">Kako radi</a>
+					<a href="#na-telefonu">Na telefonu</a>
 					<a href="#otvoren-kod">Otvoren kod</a>
 				</nav>
 				<a class="btn small" href="/en/" hreflang="en" lang="en">English</a>
@@ -58,6 +59,7 @@
 					</p>
 					<div class="actions">
 						<a class="btn primary" href="/instalacija/">Pokrenite svoj Sitniš</a>
+						<a class="btn" href="#na-telefonu">Instalirajte na telefon</a>
 						<a class="btn" href="https://github.com/dusnm/sitnis">Izvorni kod</a>
 					</div>
 					<p class="small muted">
@@ -77,7 +79,7 @@
 					<source media="(prefers-color-scheme: dark)" type="image/webp" srcset="/screens/phone-dark.webp" />
 					<source media="(prefers-color-scheme: dark)" srcset="/screens/phone-dark.jpg" />
 					<source type="image/webp" srcset="/screens/phone-light.webp" />
-					<img src="/screens/phone-light.jpg" width="320" height="600" alt="Početni ekran Sitniša: potrošeno ovog meseca, poređenje sa prošlim mesecom i najveće kategorije." />
+					<img src="/screens/phone-light.jpg" width="320" height="600" alt="Početni ekran Sitniša za domaćinstvo: potrošeno ovog meseca u poređenju sa prošlim mesecom, koliko je ko od ukućana potrošio, na šta ide novac po grupama kategorija i poslednji troškovi." />
 				</picture>
 			</section>
 
@@ -102,29 +104,29 @@
 						<div class="icon" aria-hidden="true">
 							<svg viewBox="0 0 24 24"><path d="M4 5h7v7H4Z M13 5h7v7h-7Z M4 14h7v5H4Z M13 14h7v5h-7Z" /></svg>
 						</div>
-						<h3>Kategorije same od sebe</h3>
-						<p>Stavke se razvrstavaju prema cenovnicima trgovinskih lanaca i delatnosti prodavnice. Kategorije možete preimenovati i dodavati svoje.</p>
+						<h3>Automatske kategorije i učenje od korisnika</h3>
+						<p>Stavke se automatski razvrstavaju prema cenovnicima trgovinskih lanaca i delatnosti prodavnice. Kada proizvod premestite u drugu kategoriju, Sitniš uči iz vaših izbora i sledeći put ga razvrsta sam. Kategorije su složene u grupe koje uređujete sami.</p>
 					</article>
 					<article class="card feature">
 						<div class="icon" aria-hidden="true">
 							<svg viewBox="0 0 24 24"><path d="M3.5 10.5 12 3.5l8.5 7 M5.5 9v11h13V9 M10 20v-5.5h4V20" /></svg>
 						</div>
 						<h3>Zajedničko domaćinstvo</h3>
-						<p>Pozovite ukućane kodom. Svi vide i dopunjuju zajedničke troškove, a statistiku možete gledati za domaćinstvo ili samo za sebe.</p>
+						<p>Pozovite ukućane kodom. Svi vide i dopunjuju zajedničke troškove, a početni ekran pokazuje ko je koliko potrošio. Statistiku gledate za domaćinstvo ili samo za sebe.</p>
 					</article>
 					<article class="card feature">
 						<div class="icon" aria-hidden="true">
 							<svg viewBox="0 0 24 24"><path d="M4 20h16 M7 16v-4 M12 16V6 M17 16v-7" /></svg>
 						</div>
 						<h3>Statistika koja nešto govori</h3>
-						<p>Po kategorijama, prodavnicama i danima, u poređenju sa istim periodom ranije. Iznosi u stranim valutama se preračunavaju po kursu NBS.</p>
+						<p>Po grupama, kategorijama, prodavnicama i danima, u poređenju sa istim periodom ranije. Iznose vidite u dinarima, evrima, dolarima, francima ili funtama, po kursu NBS. Prvog u mesecu stiže PDF izveštaj za prethodni mesec, račun po račun.</p>
 					</article>
 					<article class="card feature">
 						<div class="icon" aria-hidden="true">
-							<svg viewBox="0 0 24 24"><path d="M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z M11 18h2" /></svg>
+							<svg viewBox="0 0 24 24"><path d="M4 5h16v14H4Z M4 10h16 M4 14.5h16 M10 5v14" /></svg>
 						</div>
-						<h3>Kao aplikacija na telefonu</h3>
-						<p>Instalirajte Sitniš na početni ekran na Androidu ili iPhoneu. Otvara se odmah, preko celog ekrana, i radi i kad nema interneta.</p>
+						<h3>Izvoz u Excel i LibreOffice</h3>
+						<p>Sve stavke za izabrane filtere, sa prodavnicom, kategorijom, grupom i iznosom preračunatim u vašu valutu, kao .xlsx ili .ods tabela, spremne za filtere i zbirove.</p>
 					</article>
 				</div>
 			</section>
@@ -135,7 +137,7 @@
 					<li class="card">
 						<span class="num" aria-hidden="true">1</span>
 						<h3>Skenirajte račun</h3>
-						<p>Kamerom, sa fotografije ili nalepljenim linkom. Šaljete samo link sa računa, ne sliku.</p>
+						<p>Kamerom, sa fotografije ili nalepljenim linkom.</p>
 					</li>
 					<li class="card">
 						<span class="num" aria-hidden="true">2</span>
@@ -148,6 +150,39 @@
 						<p>Mesec na jednom ekranu: koliko, na šta i kako u odnosu na prošli mesec.</p>
 					</li>
 				</ol>
+			</section>
+
+			<section id="na-telefonu" class="wrap section">
+				<h2>Sitniš na telefonu</h2>
+				<p class="intro">
+					Sitniš je PWA (progresivna veb-aplikacija): instalira se iz pregledača, bez prodavnice aplikacija, i dobija svoju ikonicu na početnom ekranu. Otvara se
+					odmah i preko celog ekrana. Aplikacija stiže sa servera vašeg domaćinstva, ne sa ovog
+					sajta: na telefonu prvo otvorite adresu svog Sitniša i prijavite se.
+				</p>
+				<div class="grid">
+					<article class="card feature">
+						<div class="icon" aria-hidden="true">
+							<svg viewBox="0 0 24 24"><path d="M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z M11 18h2" /></svg>
+						</div>
+						<h3>Android</h3>
+						<p>U Chromeu ili Samsung Internetu Sitniš sam ponudi <strong>Instaliraj aplikaciju</strong>. Ako ne ponudi, otvorite meni pregledača (⋮) i izaberite <strong>Instaliraj aplikaciju</strong> ili <strong>Dodaj na početni ekran</strong>.</p>
+					</article>
+					<article class="card feature">
+						<div class="icon" aria-hidden="true">
+							<svg viewBox="0 0 24 24"><path d="M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z M11 18h2" /></svg>
+						</div>
+						<h3>iPhone i iPad</h3>
+						<p>U Safariju dodirnite <strong>Deli</strong> (kvadrat sa strelicom), pa <strong>Dodaj na početni ekran</strong> i <strong>Dodaj</strong>. Obaveštenja stižu kada je Sitniš na početnom ekranu (iOS 16.4 ili noviji).</p>
+					</article>
+					<article class="card feature">
+						<div class="icon" aria-hidden="true">
+							<svg viewBox="0 0 24 24"><path d="M3.5 5h17v11h-17Z M9 20h6 M12 16v4" /></svg>
+						</div>
+						<h3>Računar</h3>
+						<p>U Chromeu ili Edgeu kliknite ikonicu za instaliranje na desnom kraju adresne trake. Dugme <strong>Instaliraj aplikaciju</strong> je i u Sitnišu, u Podešavanjima.</p>
+					</article>
+				</div>
+				<p class="small muted">Nemate još svoj Sitniš? <a href="/instalacija/">Pokrenite ga na svom serveru</a> za par minuta.</p>
 			</section>
 
 			<section id="otvoren-kod" class="wrap section">
@@ -171,7 +206,7 @@
 
 		<footer class="foot wrap">
 			<p>
-				<img src="/favicon.svg" alt="" width="20" height="20" /> Sitniš · © 2026 Dušan Mitrović ·
+				<img src="/favicon.svg" alt="" width="20" height="20" /> Sitniš · © 2026 <a href="https://dusanmitrovic.rs">Dušan Mitrović</a> ·
 				<a href="https://github.com/dusnm/sitnis/blob/main/LICENSE">MIT licenca</a> ·
 				<a href="https://github.com/dusnm/sitnis">GitHub</a>
 			</p>

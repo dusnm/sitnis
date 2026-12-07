@@ -42,6 +42,11 @@ func (c *Container) DeleteExpenseHandler() sienna.HandlerFunc {
 	return expenses.Delete(c.ExpensesService())
 }
 
+// ExportItemsHandler handles GET /api/v1/items/export.
+func (c *Container) ExportItemsHandler() sienna.HandlerFunc {
+	return expenses.ExportItems(c.ItemExportService())
+}
+
 // ListItemsHandler handles GET /api/v1/items.
 func (c *Container) ListItemsHandler() sienna.HandlerFunc {
 	return expenses.ListItems(c.ExpensesService())

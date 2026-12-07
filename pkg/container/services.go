@@ -18,6 +18,7 @@ import (
 	"sitnis/pkg/services/households"
 	"sitnis/pkg/services/httpclient"
 	invitesvc "sitnis/pkg/services/invites"
+	"sitnis/pkg/services/itemexport"
 	"sitnis/pkg/services/monthlyreports"
 	"sitnis/pkg/services/notifications"
 	"sitnis/pkg/services/pricerefresh"
@@ -47,6 +48,7 @@ type serviceGetters struct {
 	invites          lazy[*invitesvc.Service]
 	files            lazy[storage.Storage]
 	rates            lazy[*ratesvc.Service]
+	itemExport       lazy[*itemexport.Service]
 	ratesFetcher     lazy[*fetch.Fetcher]
 	priceFetcher     lazy[*fetch.Fetcher]
 	priceRefresher   lazy[*pricerefresh.Refresher]
@@ -201,6 +203,18 @@ func (c *Container) ReceiptJobs() *receipts.Jobs {
 		c.OnClose(jobs)
 
 		return jobs
+	})
+}
+
+// ItemExportService exports the household's items to spreadsheets.
+func (c *Container) ItemExportService() *itemexport.Service {
+	return c.services.itemExport.get(func() *itemexport.Service {
+		loc, err := time.LoadLocation("Europe/Belgrade")
+		if err != nil {
+			loc = time.FixedZone("CET", 3600)
+		}
+
+		return itemexport.New(c.ExpensesRepository(), c.CategoriesRepository(), c.HouseholdsRepository(), c.UsersRepository(), c.RatesService(), loc)
 	})
 }
 

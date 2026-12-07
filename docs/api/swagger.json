@@ -2208,6 +2208,173 @@
                 }
             }
         },
+        "/api/v1/items/export": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Every item matching the filters of GET /api/v1/items (no paging; at most 100000) as a spreadsheet: one row per item line with its date and time (Belgrade), shop, PIB, location, name, barcode, quantity, unit price, amount and currency, the amount converted to the currency at today's NBS middle rate, category, group, who added it (in a shared household), how it was categorized and the receipt number; and a second sheet, \"O izvozu\", describing the filters and the rates used.",
+                "produces": [
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    "application/vnd.oasis.opendocument.spreadsheet"
+                ],
+                "tags": [
+                    "items"
+                ],
+                "summary": "Export expense items",
+                "parameters": [
+                    {
+                        "enum": [
+                            "xlsx",
+                            "ods"
+                        ],
+                        "type": "string",
+                        "description": "File format",
+                        "name": "format",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "enum": [
+                            "RSD",
+                            "EUR",
+                            "USD",
+                            "CHF",
+                            "GBP"
+                        ],
+                        "type": "string",
+                        "description": "Currency for the converted amounts (default: yours)",
+                        "name": "convert_to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "format": "uuid",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "In any of these categories",
+                        "name": "category_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Without a category (with category_id: or in those)",
+                        "name": "uncategorized",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "enum": [
+                                "user",
+                                "learned",
+                                "price_list",
+                                "shop"
+                            ],
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "How the category was set",
+                        "name": "category_source",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Line total at least (para)",
+                        "name": "min_total",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Line total at most (para)",
+                        "name": "max_total",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "Expense issued at or after (RFC 3339)",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "Expense issued before (RFC 3339)",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Item name contains (case-insensitive)",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Merchant name contains (case-insensitive)",
+                        "name": "merchant",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Merchant PIB",
+                        "name": "tax_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Items of expenses this member added",
+                        "name": "owner_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "ISO 4217 currency of the items",
+                        "name": "currency",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "newest",
+                            "oldest",
+                            "total_desc",
+                            "total_asc"
+                        ],
+                        "type": "string",
+                        "default": "newest",
+                        "description": "Order",
+                        "name": "sort",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "file"
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid format or filter (code validation_error), or too many items (code too_many_items)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/items/{id}": {
             "get": {
                 "security": [
@@ -3496,9 +3663,16 @@
             ],
             "properties": {
                 "currency": {
-                    "description": "Currency is an ISO 4217 code; optional, RSD by default.",
+                    "description": "Currency is one of the display currencies; optional, RSD by default.",
                     "type": "string",
                     "default": "RSD",
+                    "enum": [
+                        "RSD",
+                        "EUR",
+                        "USD",
+                        "CHF",
+                        "GBP"
+                    ],
                     "example": "RSD"
                 },
                 "id": {

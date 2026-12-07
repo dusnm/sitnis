@@ -98,6 +98,7 @@ func New(c *container.Container) (*sienna.Router, error) {
 		api.Put("/category-groups/{id}", c.RenameCategoryGroupHandler(), auth.Require())
 		api.Delete("/category-groups/{id}", c.DeleteCategoryGroupHandler(), auth.Require())
 		api.Get("/items", c.ListItemsHandler(), auth.Require())
+		api.Get("/items/export", c.ExportItemsHandler(), auth.Require(), audit.Action("items.export"))
 		api.Get("/items/{id}", c.GetItemHandler(), auth.Require())
 		api.Put("/items/{id}/category", c.SetItemCategoryHandler(), auth.Require())
 		api.Post("/receipts", c.ImportReceiptHandler(), auth.Require())

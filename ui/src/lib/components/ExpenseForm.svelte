@@ -5,7 +5,7 @@
 	import DateField from '#lib/components/DateField.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import TimeField from '#lib/components/TimeField.svelte';
-	import { fromLocalInput, money, parseMoney, toLocalInput } from '#lib/format.ts';
+	import { currencyName, DISPLAY_CURRENCIES, fromLocalInput, money, parseMoney, toLocalInput } from '#lib/format.ts';
 	import { fieldMessage, message } from '#lib/messages.ts';
 	import type { Expense } from '#lib/types.ts';
 
@@ -37,6 +37,10 @@
 	let issuedDate = $state(initialWhen.slice(0, 10));
 	let issuedTime = $state(initialWhen.slice(11, 16));
 	let currency = $state(seed?.currency ?? 'RSD');
+	// The display currencies, and the expense's own if it's another one.
+	const own = seed?.currency;
+	const currencies: string[] = [...DISPLAY_CURRENCIES];
+	if (own && !currencies.includes(own)) currencies.push(own);
 	let rows = $state<Row[]>(
 		seed?.items.length
 			? seed.items.map((i) => ({
@@ -123,9 +127,9 @@
 			</div>
 			<Field label="Valuta" error={fields.currency}>
 				<select bind:value={currency}>
-					<option>RSD</option>
-					<option>EUR</option>
-					<option>USD</option>
+					{#each currencies as c (c)}
+						<option value={c}>{c} – {currencyName(c)}</option>
+					{/each}
 				</select>
 			</Field>
 		</div>

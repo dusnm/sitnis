@@ -55,13 +55,20 @@
 	}
 
 	@media (max-width: 720px) {
+		/* On the narrowest phones the view's controls go under the switch. */
 		.head {
-			gap: 8px;
+			flex-wrap: wrap;
+			gap: 8px 6px;
+		}
+
+		.end {
+			gap: 6px;
+			min-width: max-content;
 		}
 
 		.big > a {
 			min-height: 28px;
-			padding: 0 8px;
+			padding: 0 6px;
 			font-size: 0.875rem;
 		}
 	}

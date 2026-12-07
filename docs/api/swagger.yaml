@@ -96,7 +96,13 @@ definitions:
     properties:
       currency:
         default: RSD
-        description: Currency is an ISO 4217 code; optional, RSD by default.
+        description: Currency is one of the display currencies; optional, RSD by default.
+        enum:
+        - RSD
+        - EUR
+        - USD
+        - CHF
+        - GBP
         example: RSD
         type: string
       id:
@@ -2630,6 +2636,129 @@ paths:
       summary: Categorize an item
       tags:
       - expenses
+  /api/v1/items/export:
+    get:
+      description: 'Every item matching the filters of GET /api/v1/items (no paging;
+        at most 100000) as a spreadsheet: one row per item line with its date and
+        time (Belgrade), shop, PIB, location, name, barcode, quantity, unit price,
+        amount and currency, the amount converted to the currency at today''s NBS
+        middle rate, category, group, who added it (in a shared household), how it
+        was categorized and the receipt number; and a second sheet, "O izvozu", describing
+        the filters and the rates used.'
+      parameters:
+      - description: File format
+        enum:
+        - xlsx
+        - ods
+        in: query
+        name: format
+        required: true
+        type: string
+      - description: 'Currency for the converted amounts (default: yours)'
+        enum:
+        - RSD
+        - EUR
+        - USD
+        - CHF
+        - GBP
+        in: query
+        name: convert_to
+        type: string
+      - collectionFormat: multi
+        description: In any of these categories
+        format: uuid
+        in: query
+        items:
+          type: string
+        name: category_id
+        type: array
+      - description: 'Without a category (with category_id: or in those)'
+        in: query
+        name: uncategorized
+        type: boolean
+      - collectionFormat: multi
+        description: How the category was set
+        in: query
+        items:
+          enum:
+          - user
+          - learned
+          - price_list
+          - shop
+          type: string
+        name: category_source
+        type: array
+      - description: Line total at least (para)
+        in: query
+        name: min_total
+        type: integer
+      - description: Line total at most (para)
+        in: query
+        name: max_total
+        type: integer
+      - description: Expense issued at or after (RFC 3339)
+        format: date-time
+        in: query
+        name: from
+        type: string
+      - description: Expense issued before (RFC 3339)
+        format: date-time
+        in: query
+        name: to
+        type: string
+      - description: Item name contains (case-insensitive)
+        in: query
+        name: q
+        type: string
+      - description: Merchant name contains (case-insensitive)
+        in: query
+        name: merchant
+        type: string
+      - description: Merchant PIB
+        in: query
+        name: tax_id
+        type: string
+      - description: Items of expenses this member added
+        format: uuid
+        in: query
+        name: owner_id
+        type: string
+      - description: ISO 4217 currency of the items
+        in: query
+        name: currency
+        type: string
+      - default: newest
+        description: Order
+        enum:
+        - newest
+        - oldest
+        - total_desc
+        - total_asc
+        in: query
+        name: sort
+        type: string
+      produces:
+      - application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+      - application/vnd.oasis.opendocument.spreadsheet
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: file
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "422":
+          description: Invalid format or filter (code validation_error), or too many
+            items (code too_many_items)
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: Export expense items
+      tags:
+      - items
   /api/v1/me:
     get:
       produces:

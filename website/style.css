@@ -1,5 +1,5 @@
 /* sitnis.rs: the app's design language (ui/src/app.css), light and dark
-   following the system, the app's coral accent ("Crvena" in ui/src/lib/prefs.ts), the system font. No web fonts, no
+   following the system, the app's default teal accent ("Tirkizna" in ui/src/lib/prefs.ts), the system font. No web fonts, no
    scripts. */
 
 :root {
@@ -11,9 +11,9 @@
 	--muted: light-dark(#66706a, #9aa49e);
 	--border: light-dark(#e2e6e1, #2e3430);
 	--on-accent: light-dark(#ffffff, #16110f);
-	--accent: light-dark(#c2414a, #ee7a7c);
-	--accent-strong: light-dark(#a3333b, #f39a9b);
-	--accent-soft: light-dark(#fdeaea, #3b2022);
+	--accent: light-dark(#007a72, #2ab5a8);
+	--accent-strong: light-dark(#00605a, #52c9bd);
+	--accent-soft: light-dark(#dff3f1, #16302e);
 	--gold: #e5b332;
 	--radius: 12px;
 	--radius-sm: 8px;
@@ -306,6 +306,22 @@ p {
 .steps p {
 	color: var(--muted);
 	margin: 0;
+}
+
+.feature strong {
+	color: var(--text);
+	font-weight: 600;
+}
+
+/* A section's opening paragraph, above its cards, and a note below them. */
+.intro {
+	max-width: 68ch;
+	margin: 0 0 24px;
+	color: var(--muted);
+}
+
+.grid + .small {
+	margin: 16px 0 0;
 }
 
 .icon {
@@ -608,6 +624,11 @@ td:first-child code {
 	.grid,
 	.steps {
 		grid-template-columns: 1fr;
+	}
+
+	/* The hero's buttons one under the other, as wide as the text. */
+	.actions {
+		flex-direction: column;
 	}
 
 	.shot img {

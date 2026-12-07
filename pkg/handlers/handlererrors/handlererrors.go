@@ -17,6 +17,7 @@ import (
 	"sitnis/pkg/services/expenses"
 	"sitnis/pkg/services/households"
 	invitesvc "sitnis/pkg/services/invites"
+	"sitnis/pkg/services/itemexport"
 	"sitnis/pkg/services/monthlyreports"
 	"sitnis/pkg/services/notifications"
 	ratesvc "sitnis/pkg/services/rates"
@@ -59,6 +60,7 @@ var rules = []rule{
 	{categoriesrepo.ErrNameTaken, http.StatusConflict, "A category with this name already exists.", "category_exists"},
 	{categoriesrepo.ErrDefault, http.StatusConflict, "Default categories can be renamed but not deleted.", "category_default"},
 	{categorysvc.ErrInvalidName, http.StatusUnprocessableEntity, "The category name must be 1 to 60 characters.", "invalid_category_name"},
+	{itemexport.ErrTooMany, http.StatusUnprocessableEntity, "Too many items to export; narrow the filters.", "too_many_items"},
 	{categoriesrepo.ErrGroupNameTaken, http.StatusConflict, "A category group with this name already exists.", "group_exists"},
 	{categoriesrepo.ErrGroupDefault, http.StatusConflict, "The Ostalo group can't be deleted.", "group_default"},
 	{categoriesrepo.ErrGroupNotFound, http.StatusUnprocessableEntity, "The category group does not exist.", "group_not_found"},

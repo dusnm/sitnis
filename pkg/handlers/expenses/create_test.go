@@ -80,6 +80,8 @@ func TestCreate(t *testing.T) {
 		{"items do not add up", user, nil, `{"total": 100, "issued_at": "2026-11-25T10:00:00Z", "merchant": "x", "items": [{"name": "x", "quantity_milli": 1000, "total": 99}]}`, http.StatusUnprocessableEntity},
 		{"euro", user, nil, `{"total": 1250, "currency": "eur", "issued_at": "2026-11-25T10:00:00Z", "merchant": "Café", "items": [{"name": "Kafa", "quantity_milli": 1000, "total": 1250}]}`, http.StatusCreated},
 		{"invalid currency", user, nil, `{"total": 100, "currency": "DINAR", "issued_at": "2026-11-25T10:00:00Z", "merchant": "x", "items": [{"name": "x", "quantity_milli": 1000, "total": 100}]}`, http.StatusUnprocessableEntity},
+		{"franc", user, nil, `{"total": 1250, "currency": "CHF", "issued_at": "2026-11-25T10:00:00Z", "merchant": "Café", "items": [{"name": "Kafa", "quantity_milli": 1000, "total": 1250}]}`, http.StatusCreated},
+		{"unsupported currency", user, nil, `{"total": 100, "currency": "JPY", "issued_at": "2026-11-25T10:00:00Z", "merchant": "x", "items": [{"name": "x", "quantity_milli": 1000, "total": 100}]}`, http.StatusUnprocessableEntity},
 		{"numeric currency", user, nil, `{"total": 100, "currency": "941", "issued_at": "2026-11-25T10:00:00Z", "merchant": "x", "items": [{"name": "x", "quantity_milli": 1000, "total": 100}]}`, http.StatusUnprocessableEntity},
 		{"no items", user, nil, `{"total": 100, "issued_at": "2026-11-25T10:00:00Z", "merchant": "x", "items": []}`, http.StatusUnprocessableEntity},
 		{"anonymous", nil, nil, valid, http.StatusUnauthorized},

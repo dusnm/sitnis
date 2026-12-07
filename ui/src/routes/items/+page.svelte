@@ -13,6 +13,8 @@
 	import { memberName } from '#lib/members.ts';
 	import { message } from '#lib/messages.ts';
 	import { session } from '#lib/session.svelte.ts';
+	import { canShareFiles, saveFile, shareFile } from '#lib/files.ts';
+	import { reportCurrency } from '#lib/view.svelte.ts';
 	import type { ItemDetails, PageMeta } from '#lib/types.ts';
 
 	const PAGE = 20;
@@ -94,13 +96,9 @@
 		return v === null ? undefined : v;
 	}
 
-	$effect(() => {
-		const f = applied;
-		const off = offset;
-		loading = true;
-		error = '';
-
-		const query = {
+	// The API's filters for the applied ones (also the export's).
+	function filterQuery(f: Filters) {
+		return {
 			q: f.q || undefined,
 			merchant: f.merchant || undefined,
 			category_id: categoryIDs(f.category),
@@ -110,10 +108,17 @@
 			max_total: toPara(f.max),
 			from: dayStart(f.from),
 			to: nextDayStart(f.to),
-			sort: f.sort || undefined,
-			limit: PAGE,
-			offset: off || undefined
+			sort: f.sort || undefined
 		};
+	}
+
+	$effect(() => {
+		const f = applied;
+		const off = offset;
+		loading = true;
+		error = '';
+
+		const query = { ...filterQuery(f), limit: PAGE, offset: off || undefined };
 
 		let cancelled = false;
 		get<ItemDetails[]>('/items', { query })
@@ -155,6 +160,59 @@
 
 	const active = $derived(Object.entries(applied).filter(([k, v]) => v && k !== 'sort').length);
 
+	// Every item matching the filters, as a spreadsheet: downloaded, or
+	// on phones handed to the share sheet.
+	const FORMATS = {
+		xlsx: { label: 'Excel (.xlsx)', type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
+		ods: { label: 'LibreOffice (.ods)', type: 'application/vnd.oasis.opendocument.spreadsheet' }
+	} as const;
+	type Format = keyof typeof FORMATS;
+	const FORMAT_KEY = 'sitnis.exportFormat';
+	let exporting = $state<Format | null>(null);
+	// The format the button downloads: Excel unless another was picked.
+	let format = $state<Format>(
+		typeof localStorage !== 'undefined' && localStorage.getItem(FORMAT_KEY) === 'ods' ? 'ods' : 'xlsx'
+	);
+	let formatsOpen = $state(false);
+	let exportMenu = $state<HTMLElement>();
+
+	function pick(f: Format) {
+		format = f;
+		formatsOpen = false;
+		try {
+			localStorage.setItem(FORMAT_KEY, f);
+		} catch {
+			// Private mode: the choice lasts for the visit.
+		}
+		exportItems(f);
+	}
+
+	// The format menu closes on a click outside it and on Escape.
+	function outside(e: PointerEvent) {
+		if (formatsOpen && exportMenu && !exportMenu.contains(e.target as Node)) formatsOpen = false;
+	}
+
+	function escape(e: KeyboardEvent) {
+		if (formatsOpen && e.key === 'Escape') formatsOpen = false;
+	}
+
+	async function exportItems(format: Format) {
+		exporting = format;
+		error = '';
+		try {
+			const query = { ...filterQuery(applied), format, convert_to: reportCurrency() };
+			const { data } = await get<Blob>('/items/export', { query, blob: true });
+			const day = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Belgrade' });
+			const file = new File([data], `sitnis-stavke-${day}.${format}`, { type: FORMATS[format].type });
+			if (canShareFiles(file.type)) await shareFile(file, 'Sitniš: stavke');
+			else saveFile(file);
+		} catch (err) {
+			error = message(err);
+		} finally {
+			exporting = null;
+		}
+	}
+
 	async function setCategory(it: ItemDetails, categoryID: string) {
 		saving = it.id;
 		try {
@@ -175,10 +233,60 @@
 	const current = $derived(Math.floor(offset / PAGE) + 1);
 </script>
 
+<svelte:window onpointerdown={outside} onkeydown={escape} />
+
 <svelte:head><title>Stavke · Troškovi · Sitniš</title></svelte:head>
 
 <ExpensesHeader view="items">
 	{#snippet extra()}
+		<div class="export" bind:this={exportMenu}>
+			<div class="split" role="group" aria-label="Preuzmi stavke">
+				<button
+					class="btn small"
+					disabled={!active || !!exporting}
+					title={active
+						? `Sve stavke za ove filtere, kao ${FORMATS[format].label}`
+						: 'Izaberite filtere da biste preuzeli stavke'}
+					aria-label={`Preuzmi .${format}`}
+					onclick={() => exportItems(format)}
+				>
+					{#if exporting}<span class="spinner"></span>{:else}<svg class="icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 2v8m-3.5-3.5L8 10l3.5-3.5M3 13h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>{/if}
+					<span class="label">Preuzmi <span class="ext">.{format}</span></span>
+				</button>
+				<button
+					class="btn small more"
+					disabled={!active || !!exporting}
+					aria-haspopup="menu"
+					aria-expanded={formatsOpen}
+					aria-label="Izaberi format"
+					onclick={() => (formatsOpen = !formatsOpen)}
+				>
+					<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+				</button>
+			</div>
+			<!-- Phones: one icon, the menu downloads. -->
+			<button
+				class="btn small phone"
+				disabled={!active || !!exporting}
+				aria-haspopup="menu"
+				aria-expanded={formatsOpen}
+				aria-label="Preuzmi stavke"
+				title={active ? 'Preuzmi stavke' : 'Izaberite filtere da biste preuzeli stavke'}
+				onclick={() => (formatsOpen = !formatsOpen)}
+			>
+				{#if exporting}<span class="spinner"></span>{:else}<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 2v8m-3.5-3.5L8 10l3.5-3.5M3 13h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>{/if}
+			</button>
+			{#if formatsOpen}
+				<div class="menu card" role="menu">
+					{#each Object.entries(FORMATS) as [f, info] (f)}
+						<button class="btn ghost small" role="menuitemradio" aria-checked={f === format} onclick={() => pick(f as Format)}>
+							<span class="check" aria-hidden="true">{f === format ? '✓' : ''}</span>
+							{info.label}
+						</button>
+					{/each}
+				</div>
+			{/if}
+		</div>
 		<button class="btn small filters-toggle" onclick={() => (showFilters = !showFilters)} aria-expanded={showFilters}>
 			Filteri{#if active}&nbsp;<span class="badge">{active}</span>{/if}
 		</button>
@@ -330,6 +438,78 @@
 		margin: 0 0 var(--space);
 	}
 
+	/* The download: one button in two parts, the format menu under the
+	   second. Greyed out until a filter narrows the items. */
+	.export {
+		position: relative;
+	}
+
+	.split {
+		display: flex;
+	}
+
+	.split .btn:first-child {
+		border-top-right-radius: 0;
+		border-bottom-right-radius: 0;
+		white-space: nowrap;
+	}
+
+	.split .more {
+		border-top-left-radius: 0;
+		border-bottom-left-radius: 0;
+		border-left-width: 0;
+		padding: 0 8px;
+	}
+
+	.split .btn:disabled {
+		opacity: 0.45;
+	}
+
+	.phone {
+		display: none;
+	}
+
+	.phone:disabled {
+		opacity: 0.45;
+	}
+
+	.split .icon {
+		flex: none;
+	}
+
+	.ext {
+		font-weight: 400;
+		opacity: 0.75;
+	}
+
+	.menu {
+		position: absolute;
+		right: 0;
+		top: calc(100% + 6px);
+		z-index: 20;
+		min-width: 200px;
+		padding: 6px;
+		display: grid;
+		gap: 2px;
+	}
+
+	.menu .btn {
+		justify-content: flex-start;
+		width: 100%;
+		padding: 0 12px 0 8px;
+	}
+
+	.menu .btn:hover,
+	.menu .btn:focus-visible {
+		background: var(--surface-2);
+		outline: none;
+	}
+
+	.check {
+		display: inline-block;
+		width: 1.2em;
+	}
+
 	.flush {
 		padding: 0;
 	}
@@ -369,6 +549,17 @@
 	@media (max-width: 720px) {
 		.filters-toggle {
 			display: inline-flex;
+			padding: 0 8px;
+		}
+
+		/* Only an icon beside the switch on phones. */
+		.split {
+			display: none;
+		}
+
+		.phone {
+			display: inline-flex;
+			padding: 0 9px;
 		}
 
 		.filters {

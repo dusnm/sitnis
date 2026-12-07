@@ -11,9 +11,9 @@
     <tspan x="64" y="366">LINE1</tspan>
     <tspan x="64" y="408">LINE2</tspan>
   </text>
-  <text x="64" y="540" font-family="'Inter', 'Cantarell', system-ui, sans-serif" font-size="26" font-weight="700" fill="#c2414a">sitnis.rs</text>
+  <text x="64" y="540" font-family="'Inter', 'Cantarell', system-ui, sans-serif" font-size="26" font-weight="700" fill="#007a72">sitnis.rs</text>
   <!-- The desktop shot, running off the right edge. -->
   <image x="540" y="96" width="820" height="562" preserveAspectRatio="xMinYMin slice" xlink:href="SHOT" href="SHOT"/>
-  <!-- The coral accent along the bottom edge. -->
-  <rect y="618" width="1200" height="12" fill="#c2414a"/>
+  <!-- The teal accent along the bottom edge. -->
+  <rect y="618" width="1200" height="12" fill="#007a72"/>
 </svg>

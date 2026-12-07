@@ -28,8 +28,8 @@ type CreateRequest struct {
 	ID       string `json:"id" format:"uuid"`
 	IssuedAt string `json:"issued_at" validate:"required" format:"date-time" example:"2026-11-25T18:30:52Z"`
 	Total    int64  `json:"total" validate:"required" example:"45000"`
-	// Currency is an ISO 4217 code; optional, RSD by default.
-	Currency string `json:"currency" example:"RSD" default:"RSD"`
+	// Currency is one of the display currencies; optional, RSD by default.
+	Currency string `json:"currency" enums:"RSD,EUR,USD,CHF,GBP" example:"RSD" default:"RSD"`
 	Merchant string `json:"merchant" validate:"required" example:"NIS A.D. NOVI SAD"`
 	// Items must add up to Total; an expense without details is one item.
 	Items []ItemRequest `json:"items" validate:"required"`
@@ -62,8 +62,8 @@ func (r CreateRequest) Validate() error {
 		v.Add("/total", "must be a positive number of para")
 	}
 
-	if r.Currency != "" && !isCurrencyCode(r.Currency) {
-		v.Add("/currency", "must be a 3-letter ISO 4217 code")
+	if r.Currency != "" && !models.ValidReportCurrency(strings.ToUpper(r.Currency)) {
+		v.Add("/currency", "must be one of "+strings.Join(models.ReportCurrencies, ", "))
 	}
 
 	if strings.TrimSpace(r.Merchant) == "" {

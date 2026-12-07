@@ -2,6 +2,7 @@
 // unread count in the header, monthly report downloads, and push
 // notifications on this device.
 
+import { canShareFiles, saveFile, shareFile } from './files';
 import { del, get, post, put } from './api';
 import { monthLabel } from './format';
 import type { MonthlyReport, Notification, PageMeta, PushStatus } from './types';
@@ -53,33 +54,14 @@ async function reportFile(r: MonthlyReport): Promise<File> {
 
 /** Saves the report's PDF to the device. */
 export async function downloadReport(r: MonthlyReport): Promise<void> {
-	const file = await reportFile(r);
-	const url = URL.createObjectURL(file);
-	const a = document.createElement('a');
-	a.href = url;
-	a.download = file.name;
-	document.body.append(a);
-	a.click();
-	a.remove();
-	setTimeout(() => URL.revokeObjectURL(url), 60_000);
+	saveFile(await reportFile(r));
 }
 
-/** Whether the device can hand a PDF to another app (phones). */
-export function canShareFiles(): boolean {
-	if (typeof navigator === 'undefined' || !navigator.canShare) return false;
-	const probe = new File([''], 'x.pdf', { type: 'application/pdf' });
-	return navigator.canShare({ files: [probe] });
-}
+export { canShareFiles };
 
 /** Opens the share sheet with the report's PDF (to open or send it). */
 export async function shareReport(r: MonthlyReport): Promise<void> {
-	const file = await reportFile(r);
-	try {
-		await navigator.share({ files: [file], title: `Sitniš: izveštaj za ${reportMonth(r)}` });
-	} catch (err) {
-		// Closing the share sheet is not an error.
-		if ((err as DOMException)?.name !== 'AbortError') throw err;
-	}
+	await shareFile(await reportFile(r), `Sitniš: izveštaj za ${reportMonth(r)}`);
 }
 
 // Push notifications on this device.

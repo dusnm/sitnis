@@ -8,7 +8,7 @@
 			name="description"
 			content="Sitniš tracks household expenses: scan the QR code on a Serbian fiscal receipt, and the items, categories and statistics follow on their own. Open source, on your own server."
 		/>
-		<meta name="theme-color" content="#c2414a" />
+		<meta name="theme-color" content="#007a72" />
 		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 		<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
 		<link rel="canonical" href="https://sitnis.rs/en/" />
@@ -40,6 +40,7 @@
 				<nav class="nav" aria-label="Sections">
 					<a href="#features">Features</a>
 					<a href="#how-it-works">How it works</a>
+					<a href="#on-your-phone">On your phone</a>
 					<a href="#open-source">Open source</a>
 				</nav>
 				<a class="btn small" href="/" hreflang="sr" lang="sr-Latn">Srpski</a>
@@ -58,6 +59,7 @@
 					</p>
 					<div class="actions">
 						<a class="btn primary" href="/en/installation/">Run your own Sitniš</a>
+						<a class="btn" href="#on-your-phone">Install on your phone</a>
 						<a class="btn" href="https://github.com/dusnm/sitnis">Source code</a>
 					</div>
 					<p class="small muted">Free and open source: run it on your own server, with Docker or by hand. The app itself is in Serbian.</p>
@@ -75,7 +77,7 @@
 					<source media="(prefers-color-scheme: dark)" type="image/webp" srcset="/screens/phone-dark.webp" />
 					<source media="(prefers-color-scheme: dark)" srcset="/screens/phone-dark.jpg" />
 					<source type="image/webp" srcset="/screens/phone-light.webp" />
-					<img src="/screens/phone-light.jpg" width="320" height="600" alt="Sitniš's home screen: spent this month, the comparison with last month and the top categories." />
+					<img src="/screens/phone-light.jpg" width="320" height="600" alt="Sitniš's home screen for a household: spent this month compared with last month, how much each member spent, where the money goes by category group, and the latest expenses." />
 				</picture>
 			</section>
 
@@ -100,29 +102,29 @@
 						<div class="icon" aria-hidden="true">
 							<svg viewBox="0 0 24 24"><path d="M4 5h7v7H4Z M13 5h7v7h-7Z M4 14h7v5H4Z M13 14h7v5h-7Z" /></svg>
 						</div>
-						<h3>Categories on their own</h3>
-						<p>Items are sorted using the retail chains' published price lists and the shop's line of business. Rename the categories and add your own.</p>
+						<h3>Automatic categories that learn from you</h3>
+						<p>Items are sorted automatically using the retail chains' published price lists and the shop's line of business. Move a product to another category and Sitniš learns from your choices, sorting it that way next time. Categories sit in groups you arrange yourself.</p>
 					</article>
 					<article class="card feature">
 						<div class="icon" aria-hidden="true">
 							<svg viewBox="0 0 24 24"><path d="M3.5 10.5 12 3.5l8.5 7 M5.5 9v11h13V9 M10 20v-5.5h4V20" /></svg>
 						</div>
 						<h3>A shared household</h3>
-						<p>Invite the people you live with by code. Everyone sees and adds to the shared expenses, and the statistics show the household or just you.</p>
+						<p>Invite the people you live with by code. Everyone sees and adds to the shared expenses, and the home screen shows who spent how much. The statistics show the household or just you.</p>
 					</article>
 					<article class="card feature">
 						<div class="icon" aria-hidden="true">
 							<svg viewBox="0 0 24 24"><path d="M4 20h16 M7 16v-4 M12 16V6 M17 16v-7" /></svg>
 						</div>
 						<h3>Statistics that tell you something</h3>
-						<p>By category, shop and day, compared with the same period before. Amounts in other currencies are converted at the National Bank of Serbia's rate.</p>
+						<p>By group, category, shop and day, compared with the same period before. See amounts in dinars, euros, dollars, francs or pounds, at the National Bank of Serbia's rate. On the 1st, a PDF report of the month before arrives, receipt by receipt.</p>
 					</article>
 					<article class="card feature">
 						<div class="icon" aria-hidden="true">
-							<svg viewBox="0 0 24 24"><path d="M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z M11 18h2" /></svg>
+							<svg viewBox="0 0 24 24"><path d="M4 5h16v14H4Z M4 10h16 M4 14.5h16 M10 5v14" /></svg>
 						</div>
-						<h3>Like an app on your phone</h3>
-						<p>Install Sitniš on your home screen on Android or iPhone. It opens instantly, full screen, and works even without internet.</p>
+						<h3>Export to Excel and LibreOffice</h3>
+						<p>Every item matching your filters, with its shop, category, group and the amount converted to your currency, as an .xlsx or .ods spreadsheet ready for filters and sums.</p>
 					</article>
 				</div>
 			</section>
@@ -133,7 +135,7 @@
 					<li class="card">
 						<span class="num" aria-hidden="true">1</span>
 						<h3>Scan the receipt</h3>
-						<p>With the camera, from a photo or by pasting the link. Only the receipt's link is sent, never a picture.</p>
+						<p>With the camera, from a photo or by pasting the link.</p>
 					</li>
 					<li class="card">
 						<span class="num" aria-hidden="true">2</span>
@@ -146,6 +148,39 @@
 						<p>The month on one screen: how much, on what, and how it compares with last month.</p>
 					</li>
 				</ol>
+			</section>
+
+			<section id="on-your-phone" class="wrap section">
+				<h2>Sitniš on your phone</h2>
+				<p class="intro">
+					Sitniš is a PWA (progressive web app): it installs from the browser, with no app store, and gets its own icon on the home screen. It opens instantly
+					and full screen. The app comes from your household's server, not from this site: on
+					your phone, first open your Sitniš's address and sign in.
+				</p>
+				<div class="grid">
+					<article class="card feature">
+						<div class="icon" aria-hidden="true">
+							<svg viewBox="0 0 24 24"><path d="M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z M11 18h2" /></svg>
+						</div>
+						<h3>Android</h3>
+						<p>In Chrome or Samsung Internet, Sitniš offers <strong>Install app</strong> by itself. If it doesn't, open the browser's menu (⋮) and choose <strong>Install app</strong> or <strong>Add to Home screen</strong>.</p>
+					</article>
+					<article class="card feature">
+						<div class="icon" aria-hidden="true">
+							<svg viewBox="0 0 24 24"><path d="M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z M11 18h2" /></svg>
+						</div>
+						<h3>iPhone and iPad</h3>
+						<p>In Safari, tap <strong>Share</strong> (the square with an arrow), then <strong>Add to Home Screen</strong> and <strong>Add</strong>. Notifications arrive once Sitniš is on the home screen (iOS 16.4 or later).</p>
+					</article>
+					<article class="card feature">
+						<div class="icon" aria-hidden="true">
+							<svg viewBox="0 0 24 24"><path d="M3.5 5h17v11h-17Z M9 20h6 M12 16v4" /></svg>
+						</div>
+						<h3>Computer</h3>
+						<p>In Chrome or Edge, click the install icon at the right end of the address bar. Sitniš also has an <strong>Instaliraj aplikaciju</strong> (Install app) button in Podešavanja (Settings).</p>
+					</article>
+				</div>
+				<p class="small muted">No Sitniš of your own yet? <a href="/en/installation/">Run it on your server</a> in a few minutes.</p>
 			</section>
 
 			<section id="open-source" class="wrap section">
@@ -169,7 +204,7 @@
 
 		<footer class="foot wrap">
 			<p>
-				<img src="/favicon.svg" alt="" width="20" height="20" /> Sitniš · © 2026 Dušan Mitrović ·
+				<img src="/favicon.svg" alt="" width="20" height="20" /> Sitniš · © 2026 <a href="https://dusanmitrovic.rs">Dušan Mitrović</a> ·
 				<a href="https://github.com/dusnm/sitnis/blob/main/LICENSE">MIT License</a> ·
 				<a href="https://github.com/dusnm/sitnis">GitHub</a>
 			</p>
