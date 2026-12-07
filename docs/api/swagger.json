@@ -366,7 +366,7 @@
         },
         "/api/v1/auth/register": {
             "post": {
-                "description": "Registration is by invitation: send the code from a registration link (POST /api/v1/invites makes one). Creates an account (with default categories) and signs it in. Passwords are 8 to 1024 bytes. The session records the User-Agent header as sent; Sitniš apps send \"Sitnis/\u003cversion\u003e (\u003cOS\u003e \u003cversion\u003e; \u003cdevice model\u003e)\". Sets the sitnis_device cookie (HttpOnly, 400 days): the device ID that interface settings are kept per; apps send X-Device-ID instead.",
+                "description": "Registration is by invitation: send the code from a registration link (/register?invite=\u003ccode\u003e; POST /api/v1/invites makes one) or typed by hand; spaces around it are ignored. A missing, unknown, used or revoked code creates no account. Creates an account (with default categories) and signs it in. Passwords are 8 to 1024 bytes. The session records the User-Agent header as sent; Sitniš apps send \"Sitnis/\u003cversion\u003e (\u003cOS\u003e \u003cversion\u003e; \u003cdevice model\u003e)\". Sets the sitnis_device cookie (HttpOnly, 400 days): the device ID that interface settings are kept per; apps send X-Device-ID instead.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1229,7 +1229,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "A page of your household's expenses (every member's, or one member's with owner_id) with their items, newest first; owner_id on each is who added it. meta.total is how many match.",
+                "description": "A page of your household's expenses with their items, newest first unless sorted otherwise; owner_id on each is who added it. Filters combine with AND and are named as GET /api/v1/items' filters; min_total and max_total bound the expense's total. The item filters (q, category_id, uncategorized) keep expenses with at least one such item, and matched_total on each is the sum of those items. meta.total is how many match.",
                 "produces": [
                     "application/json"
                 ],
@@ -1257,6 +1257,60 @@
                         "format": "uuid",
                         "description": "Only expenses this member added",
                         "name": "owner_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Merchant name contains (case-insensitive)",
+                        "name": "merchant",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Total at least (para)",
+                        "name": "min_total",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Total at most (para)",
+                        "name": "max_total",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Has an item whose name contains this (case-insensitive)",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "format": "uuid",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "Has an item in any of these categories",
+                        "name": "category_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Has an item without a category (with category_id: or in those)",
+                        "name": "uncategorized",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "newest",
+                            "oldest",
+                            "total_desc",
+                            "total_asc"
+                        ],
+                        "type": "string",
+                        "default": "newest",
+                        "description": "Order",
+                        "name": "sort",
                         "in": "query"
                     },
                     {
@@ -1312,7 +1366,7 @@
                         }
                     },
                     "422": {
-                        "description": "Invalid query (code validation_error)",
+                        "description": "Invalid filter (code validation_error)",
                         "schema": {
                             "$ref": "#/definitions/Problem"
                         }
@@ -3779,6 +3833,10 @@
                 },
                 "location": {
                     "type": "string"
+                },
+                "matched_total": {
+                    "description": "MatchedTotal is the sum of the items that match the list's item\nfilters (q, category_id, uncategorized), in minor units of\nCurrency; absent without them.",
+                    "type": "integer"
                 },
                 "merchant": {
                     "type": "string"

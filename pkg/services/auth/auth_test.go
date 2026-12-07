@@ -572,7 +572,7 @@ func TestRegisterNeedsInvite(t *testing.T) {
 	e := newEnv(t)
 	ctx := t.Context()
 
-	for _, code := range []string{"", "   ", usedInvite} {
+	for _, code := range []string{"", "   ", usedInvite, " " + usedInvite + "\n"} {
 		if _, err := e.svc.Register(ctx, "ana@example.com", "Ana", "tajna lozinka", code, phone); !errors.Is(err, auth.ErrInvalidInvite) {
 			t.Fatalf("invite %q: %v", code, err)
 		}

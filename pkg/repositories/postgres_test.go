@@ -1429,6 +1429,111 @@ func TestListItems(t *testing.T) {
 	})
 }
 
+func TestListExpensesFiltered(t *testing.T) {
+	withTx(t, func(ctx context.Context, tx pgx.Tx) {
+		repo := expenses.New(tx)
+		u, stranger := newUser(t, ctx, tx, "exp-filter"), newUser(t, ctx, tx, "exp-filter-other")
+		if err := categories.New(tx).InsertDefaults(ctx, u.ID); err != nil {
+			t.Fatal(err)
+		}
+
+		cat, _ := categories.New(tx).ByCode(ctx, u.ID)
+		day := func(d int) time.Time { return time.Date(2026, 11, d, 10, 0, 0, 0, time.UTC) }
+
+		dm := models.Expense{ID: models.NewID(), InvoiceNumber: "INV-" + models.NewID().String(), IssuedAt: day(27), Total: 34500, Currency: "RSD",
+			Merchant: "dm drogerie markt doo Beograd", URL: "https://suf.purs.gov.rs/v/?vl=A",
+			Items: []models.Item{
+				{Name: "JOGURT 1L", Quantity: 1000, Total: 15000, CategoryID: cat[1], CategorySource: models.CategoryByPriceList},
+				{Name: "JOGURT VOĆNI", Quantity: 1000, Total: 9000, CategoryID: cat[1], CategorySource: models.CategoryByPriceList},
+				{Name: "SOK 100% NARANDŽA", Quantity: 1000, Total: 11000},
+				{Name: "Popust", Quantity: 1000, Total: -500},
+			}}
+		market := models.Expense{ID: models.NewID(), IssuedAt: day(25), Total: 30000, Currency: "RSD", Merchant: "Pijaca",
+			Items: []models.Item{{Name: "Jabuke", Quantity: 1500, Total: 30000, CategoryID: cat[24], CategorySource: models.CategoryByUser}}}
+		cortix := models.Expense{ID: models.NewID(), InvoiceNumber: "INV-" + models.NewID().String(), IssuedAt: day(28), Total: 349900, Currency: "EUR",
+			Merchant: "CORTIX DOO BEOGRAD", URL: "https://suf.purs.gov.rs/v/?vl=B",
+			Items: []models.Item{{Name: "ZENSKI GRUDNJAK", Quantity: 1000, Total: 349900, CategoryID: cat[26], CategorySource: models.CategoryByShop}}}
+		other := models.Expense{ID: models.NewID(), IssuedAt: day(27), Total: 100, Currency: "RSD", Merchant: "dm",
+			Items: []models.Item{{Name: "JOGURT", Quantity: 1000, Total: 100}}}
+
+		for _, x := range []struct {
+			owner pgtype.UUID
+			e     models.Expense
+		}{{u.ID, dm}, {u.ID, market}, {u.ID, cortix}, {stranger.ID, other}} {
+			for i := range x.e.Items {
+				x.e.Items[i].ID = models.NewID()
+			}
+
+			if err := repo.Insert(ctx, models.Scope{UserID: x.owner, HouseholdID: x.owner}, x.e); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		amt := func(n models.Amount) *models.Amount { return &n }
+		ids := func(list []models.Expense) []pgtype.UUID {
+			out := make([]pgtype.UUID, len(list))
+			for i, e := range list {
+				out[i] = e.ID
+			}
+
+			return out
+		}
+
+		for name, c := range map[string]struct {
+			f    models.ExpenseFilter
+			want []pgtype.UUID
+		}{
+			"everything, newest first":   {models.ExpenseFilter{}, []pgtype.UUID{cortix.ID, dm.ID, market.ID}},
+			"oldest first":               {models.ExpenseFilter{Sort: models.ItemsOldest}, []pgtype.UUID{market.ID, dm.ID, cortix.ID}},
+			"largest total first":        {models.ExpenseFilter{Sort: models.ItemsTotalDesc}, []pgtype.UUID{cortix.ID, dm.ID, market.ID}},
+			"smallest total first":       {models.ExpenseFilter{Sort: models.ItemsTotalAsc}, []pgtype.UUID{market.ID, dm.ID, cortix.ID}},
+			"merchant, case-insensitive": {models.ExpenseFilter{Merchant: "DROGERIE"}, []pgtype.UUID{dm.ID}},
+			"total between, inclusive":   {models.ExpenseFilter{MinTotal: amt(30000), MaxTotal: amt(34500)}, []pgtype.UUID{dm.ID, market.ID}},
+			"dates":                      {models.ExpenseFilter{From: day(26), To: day(28)}, []pgtype.UUID{dm.ID}},
+			"has an item named":          {models.ExpenseFilter{Query: "jogurt"}, []pgtype.UUID{dm.ID}},
+			"has an item in a category":  {models.ExpenseFilter{CategoryIDs: []pgtype.UUID{cat[24], cat[26]}}, []pgtype.UUID{cortix.ID, market.ID}},
+			"has an uncategorized item":  {models.ExpenseFilter{Uncategorized: true}, []pgtype.UUID{dm.ID}},
+			"item filters on one item":   {models.ExpenseFilter{Query: "sok", CategoryIDs: []pgtype.UUID{cat[1]}}, nil},
+			"combined":                   {models.ExpenseFilter{Merchant: "dm", MaxTotal: amt(40000), Query: "jogurt"}, []pgtype.UUID{dm.ID}},
+		} {
+			list, total, err := repo.List(ctx, u.ID, c.f)
+			if err != nil || total != len(c.want) || !slices.Equal(ids(list), c.want) {
+				t.Errorf("%s: %v (total %d), %v; want %v", name, ids(list), total, err, c.want)
+			}
+
+			// Matched is only there with item filters.
+			for _, e := range list {
+				if (e.Matched != nil) != c.f.ItemFilters() {
+					t.Errorf("%s: %s matched %v", name, e.Merchant, e.Matched)
+				}
+			}
+		}
+
+		// Matched sums the items meeting every item filter: both yogurts
+		// in the category, or the uncategorized juice and discount.
+		for _, c := range []struct {
+			f    models.ExpenseFilter
+			want models.Amount
+		}{
+			{models.ExpenseFilter{Query: "jogurt"}, 24000},
+			{models.ExpenseFilter{Query: "voćni", CategoryIDs: []pgtype.UUID{cat[1]}}, 9000},
+			{models.ExpenseFilter{Uncategorized: true}, 10500},
+			{models.ExpenseFilter{CategoryIDs: []pgtype.UUID{cat[1]}, Uncategorized: true}, 34500},
+		} {
+			list, _, err := repo.List(ctx, u.ID, c.f)
+			if err != nil || len(list) != 1 || list[0].Matched == nil || *list[0].Matched != c.want || len(list[0].Items) != 4 {
+				t.Errorf("%+v: %v, %v", c.f, list, err)
+			}
+		}
+
+		// Paging with a filter: the total counts every match.
+		list, total, err := repo.List(ctx, u.ID, models.ExpenseFilter{MinTotal: amt(1), Sort: models.ItemsTotalAsc, Limit: 1, Offset: 1})
+		if err != nil || total != 3 || len(list) != 1 || list[0].ID != dm.ID {
+			t.Fatalf("page: %v (total %d), %v", ids(list), total, err)
+		}
+	})
+}
+
 // testGTIN returns a random valid GTIN-14 in the 977 (ISSN) range, which
 // no imported retail price list uses, so votes come from the test alone.
 func testGTIN(t *testing.T) string {

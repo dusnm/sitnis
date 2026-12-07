@@ -266,7 +266,9 @@ func (s *Service) Register(ctx context.Context, email, displayName, password, in
 		return Session{}, err
 	}
 
-	if strings.TrimSpace(invite) == "" {
+	// Codes typed by hand may carry spaces around them.
+	invite = strings.TrimSpace(invite)
+	if invite == "" {
 		return Session{}, ErrInvalidInvite
 	}
 

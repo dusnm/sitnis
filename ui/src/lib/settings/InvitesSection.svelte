@@ -7,8 +7,11 @@
 	import type { CreatedInvite, InviteList, RegistrationInvite } from '#lib/types.ts';
 
 	let list = $state<InviteList | null>(null);
-	let created = $state<string | null>(null);
-	let copied = $state(false);
+	// The new invite's link and code, shown only until closed.
+	let created = $state<{ link: string; code: string } | null>(null);
+	let copied = $state<'link' | 'code' | null>(null);
+	let menuOpen = $state(false);
+	let menu = $state<HTMLElement>();
 	let busy = $state<string | null>(null);
 	let error = $state('');
 
@@ -27,10 +30,10 @@
 	async function create() {
 		busy = 'create';
 		error = '';
-		copied = false;
+		copied = null;
 		try {
 			const { data } = await post<CreatedInvite>('/invites');
-			created = inviteLink(data.path, location.origin);
+			created = { link: inviteLink(data.path, location.origin), code: data.code };
 			await load();
 			loadProfile().catch(() => {});
 		} catch (err) {
@@ -40,19 +43,31 @@
 		}
 	}
 
-	async function copy() {
+	// Copies the link, or just the code for someone registering by hand
+	// from the login page.
+	async function copy(what: 'link' | 'code') {
+		menuOpen = false;
 		if (!created) return;
 		try {
-			await navigator.clipboard.writeText(created);
-			copied = true;
+			await navigator.clipboard.writeText(created[what]);
+			copied = what;
 		} catch {
-			copied = false;
+			copied = null;
 		}
+	}
+
+	// The copy menu closes on a click outside it and on Escape.
+	function outside(e: PointerEvent) {
+		if (menuOpen && menu && !menu.contains(e.target as Node)) menuOpen = false;
+	}
+
+	function escape(e: KeyboardEvent) {
+		if (menuOpen && e.key === 'Escape') menuOpen = false;
 	}
 
 	async function share() {
 		if (!created) return;
-		await navigator.share({ title: 'Pozivnica za Sitniš', text: 'Pozivam te da koristiš Sitniš:', url: created }).catch(() => {});
+		await navigator.share({ title: 'Pozivnica za Sitniš', text: 'Pozivam te da koristiš Sitniš:', url: created.link }).catch(() => {});
 	}
 
 	async function revoke(i: RegistrationInvite) {
@@ -78,6 +93,8 @@
 				: 'Neiskorišćena';
 </script>
 
+<svelte:window onpointerdown={outside} onkeydown={escape} />
+
 <section class="card stack" id="pozivnice" aria-labelledby="pozivnice-title">
 	<div class="spread">
 		<h2 id="pozivnice-title">Pozivnice</h2>
@@ -92,9 +109,33 @@
 	{#if created}
 		<div class="created stack">
 			<div class="small">Link za pozivnicu (prikazuje se samo sada):</div>
-			<input class="link" readonly value={created} onfocus={(e) => (e.currentTarget as HTMLInputElement).select()} />
+			<input class="link" readonly value={created.link} onfocus={(e) => (e.currentTarget as HTMLInputElement).select()} />
 			<div class="row">
-				<button class="btn small" onclick={copy}>{copied ? 'Kopirano ✓' : 'Kopiraj'}</button>
+				<div class="copy" bind:this={menu}>
+					<div class="split" role="group" aria-label="Kopiraj pozivnicu">
+						<button class="btn small" onclick={() => copy('link')}>
+							{copied === 'link' ? 'Link kopiran ✓' : copied === 'code' ? 'Kod kopiran ✓' : 'Kopiraj link'}
+						</button>
+						<button
+							class="btn small more"
+							aria-haspopup="menu"
+							aria-expanded={menuOpen}
+							aria-label="Još načina za kopiranje"
+							onclick={() => (menuOpen = !menuOpen)}
+						>
+							<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+						</button>
+					</div>
+					{#if menuOpen}
+						<div class="menu card" role="menu">
+							<button class="btn ghost small" role="menuitem" onclick={() => copy('link')}>Kopiraj link</button>
+							<button class="btn ghost small" role="menuitem" onclick={() => copy('code')}>
+								<span>Kopiraj samo kod <code>{created.code}</code></span>
+							</button>
+							<div class="small muted hint">Kod se unosi pri registraciji, preko „Registrujte se“ na stranici za prijavu.</div>
+						</div>
+					{/if}
+				</div>
 				{#if canShare}<button class="btn small" onclick={share}>Podeli</button>{/if}
 				<button class="btn small ghost" onclick={() => (created = null)}>Zatvori</button>
 			</div>
@@ -144,6 +185,66 @@
 		width: 100%;
 		font-family: ui-monospace, monospace;
 		font-size: 0.85rem;
+	}
+
+	.copy {
+		position: relative;
+	}
+
+	.split {
+		display: flex;
+	}
+
+	.split .btn:first-child {
+		border-top-right-radius: 0;
+		border-bottom-right-radius: 0;
+		white-space: nowrap;
+	}
+
+	.split .more {
+		border-top-left-radius: 0;
+		border-bottom-left-radius: 0;
+		border-left-width: 0;
+		padding: 0 8px;
+	}
+
+	.menu {
+		position: absolute;
+		left: 0;
+		top: calc(100% + 6px);
+		z-index: 20;
+		width: min(320px, calc(100vw - 64px));
+		padding: 6px;
+		display: grid;
+		gap: 2px;
+	}
+
+	.menu .btn {
+		justify-content: flex-start;
+		width: 100%;
+		padding: 0 12px 0 8px;
+		white-space: nowrap;
+	}
+
+	.menu .btn:hover,
+	.menu .btn:focus-visible {
+		background: var(--surface-2);
+		outline: none;
+	}
+
+	.menu code {
+		margin-left: 6px;
+		font-size: 0.8rem;
+		opacity: 0.75;
+	}
+
+	.menu .btn > span {
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.hint {
+		padding: 6px 8px 4px;
 	}
 
 	.invites {

@@ -355,7 +355,9 @@
 		cursor: pointer;
 	}
 
+	/* Not the shared .switch's hover: this one sits on the bar. */
 	.switch button:hover {
+		background: none;
 		color: var(--bar-text);
 	}
 

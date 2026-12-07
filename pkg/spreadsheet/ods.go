@@ -5,6 +5,7 @@ import (
 	"bufio"
 	"encoding/xml"
 	"fmt"
+	"hash/crc32"
 	"io"
 	"strconv"
 	"strings"
@@ -43,8 +44,16 @@ func writeODS(w io.Writer, sheets []Sheet) error {
 	z := zip.NewWriter(w)
 
 	// The mimetype entry first and stored, so the file type can be read
-	// at a fixed offset.
-	m, err := z.CreateHeader(&zip.FileHeader{Name: "mimetype", Method: zip.Store})
+	// at a fixed offset. Its size and checksum go in its own header, with
+	// no data descriptor after it: LibreOffice reports a stored entry
+	// with one as a corrupt file.
+	m, err := z.CreateRaw(&zip.FileHeader{
+		Name:               "mimetype",
+		Method:             zip.Store,
+		CRC32:              crc32.ChecksumIEEE([]byte(odsMime)),
+		CompressedSize64:   uint64(len(odsMime)),
+		UncompressedSize64: uint64(len(odsMime)),
+	})
 	if err != nil {
 		return err
 	}
@@ -143,11 +152,13 @@ func odsContent(w io.Writer, sheets []Sheet) error {
 		b.WriteString(`</table:table>`)
 	}
 
-	// Filter buttons on header rows.
+	// Filter buttons on header rows: each sheet's AutoFilter, under the
+	// name LibreOffice gives it (a range named otherwise is a database
+	// range, which it doesn't carry over to .xlsx as a filter).
 	var ranges []string
 	for i, s := range sheets {
 		if s.Filter && len(s.Columns) > 0 {
-			ranges = append(ranges, fmt.Sprintf(`<table:database-range table:name="filter%d" table:target-range-address="%s.A1:%s.%s%d" table:display-filter-buttons="true"/>`,
+			ranges = append(ranges, fmt.Sprintf(`<table:database-range table:name="__Anonymous_Sheet_DB__%d" table:target-range-address="%s.A1:%s.%s%d" table:display-filter-buttons="true"/>`,
 				i, quoteSheet(s.Name), quoteSheet(s.Name), columnName(len(s.Columns)), len(s.Rows)+1))
 		}
 	}

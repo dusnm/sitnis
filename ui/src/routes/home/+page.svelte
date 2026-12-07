@@ -145,7 +145,7 @@
 
 {#if firstRun}
 	<!-- Nothing in the household yet: the ways to start. -->
-	<section class="card welcome stack">
+	<section class="card welcome">
 		<h2>Dobro došli u Sitniš</h2>
 		<p class="muted">
 			Skenirajte QR kod sa fiskalnog računa i Sitniš će sam upisati prodavca, stavke i njihove kategorije. Ovde ćete
@@ -155,7 +155,7 @@
 			<a class="btn primary" href="/scan">Skeniraj račun</a>
 			<a class="btn" href="/expenses/new">Dodaj ručno</a>
 		</div>
-		<p class="small muted">Imate kod za poziv? <a href="/household#join">Pridružite se domaćinstvu</a> i delite troškove sa ukućanima.</p>
+		<p class="small muted invite">Imate kod za poziv? <a href="/household#join">Pridružite se domaćinstvu</a> i delite troškove sa ukućanima.</p>
 	</section>
 {:else}
 	<div class="stack" class:dim={loading && stats}>
@@ -434,12 +434,23 @@
 		overflow: hidden;
 	}
 
+	/* The ways to start, evenly apart; joining a household, another way
+	   in, a little further. */
+	.welcome {
+		display: grid;
+		gap: 14px;
+	}
+
+	.welcome > * {
+		margin: 0;
+	}
+
 	.welcome h2 {
 		font-size: 1.3rem;
 	}
 
-	.welcome p {
-		margin: 0;
+	.welcome .invite {
+		margin-top: 4px;
 	}
 
 	.starts {

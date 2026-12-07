@@ -188,6 +188,12 @@ definitions:
         type: array
       location:
         type: string
+      matched_total:
+        description: |-
+          MatchedTotal is the sum of the items that match the list's item
+          filters (q, category_id, uncategorized), in minor units of
+          Currency; absent without them.
+        type: integer
       merchant:
         type: string
       owner_id:
@@ -1379,11 +1385,13 @@ paths:
       consumes:
       - application/json
       description: 'Registration is by invitation: send the code from a registration
-        link (POST /api/v1/invites makes one). Creates an account (with default categories)
-        and signs it in. Passwords are 8 to 1024 bytes. The session records the User-Agent
-        header as sent; Sitniš apps send "Sitnis/<version> (<OS> <version>; <device
-        model>)". Sets the sitnis_device cookie (HttpOnly, 400 days): the device ID
-        that interface settings are kept per; apps send X-Device-ID instead.'
+        link (/register?invite=<code>; POST /api/v1/invites makes one) or typed by
+        hand; spaces around it are ignored. A missing, unknown, used or revoked code
+        creates no account. Creates an account (with default categories) and signs
+        it in. Passwords are 8 to 1024 bytes. The session records the User-Agent header
+        as sent; Sitniš apps send "Sitnis/<version> (<OS> <version>; <device model>)".
+        Sets the sitnis_device cookie (HttpOnly, 400 days): the device ID that interface
+        settings are kept per; apps send X-Device-ID instead.'
       parameters:
       - description: Account
         in: body
@@ -1930,9 +1938,12 @@ paths:
       - stats
   /api/v1/expenses:
     get:
-      description: A page of your household's expenses (every member's, or one member's
-        with owner_id) with their items, newest first; owner_id on each is who added
-        it. meta.total is how many match.
+      description: A page of your household's expenses with their items, newest first
+        unless sorted otherwise; owner_id on each is who added it. Filters combine
+        with AND and are named as GET /api/v1/items' filters; min_total and max_total
+        bound the expense's total. The item filters (q, category_id, uncategorized)
+        keep expenses with at least one such item, and matched_total on each is the
+        sum of those items. meta.total is how many match.
       parameters:
       - description: Issued at or after (RFC 3339)
         format: date-time
@@ -1948,6 +1959,44 @@ paths:
         format: uuid
         in: query
         name: owner_id
+        type: string
+      - description: Merchant name contains (case-insensitive)
+        in: query
+        name: merchant
+        type: string
+      - description: Total at least (para)
+        in: query
+        name: min_total
+        type: integer
+      - description: Total at most (para)
+        in: query
+        name: max_total
+        type: integer
+      - description: Has an item whose name contains this (case-insensitive)
+        in: query
+        name: q
+        type: string
+      - collectionFormat: multi
+        description: Has an item in any of these categories
+        format: uuid
+        in: query
+        items:
+          type: string
+        name: category_id
+        type: array
+      - description: 'Has an item without a category (with category_id: or in those)'
+        in: query
+        name: uncategorized
+        type: boolean
+      - default: newest
+        description: Order
+        enum:
+        - newest
+        - oldest
+        - total_desc
+        - total_asc
+        in: query
+        name: sort
         type: string
       - default: 20
         description: Page size
@@ -1985,7 +2034,7 @@ paths:
           schema:
             $ref: '#/definitions/Problem'
         "422":
-          description: Invalid query (code validation_error)
+          description: Invalid filter (code validation_error)
           schema:
             $ref: '#/definitions/Problem'
       security:

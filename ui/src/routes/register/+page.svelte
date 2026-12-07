@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { ApiError, get, post } from '#lib/api.ts';
 	import Field from '#lib/components/Field.svelte';
+	import { inviteCode } from '#lib/invites.ts';
 	import { message } from '#lib/messages.ts';
 	import { signedIn } from '#lib/session.svelte.ts';
 	import type { Session } from '#lib/types.ts';
@@ -14,40 +15,67 @@
 	let fields = $state<Record<string, string>>({});
 	let busy = $state(false);
 
-	// Registration is by invitation: the link carries the code.
-	const invite = page.url.searchParams.get('invite')?.trim() ?? '';
-	let check = $state<'checking' | 'valid' | 'invalid'>(invite ? 'checking' : 'invalid');
+	// Registration is by invitation: an invite link carries the code
+	// (/register?invite=…); from the login page it's typed or pasted.
+	const linked = inviteCode(page.url.searchParams.get('invite') ?? '');
+	let code = $state(linked);
+	let codeInput = $state<HTMLInputElement>();
+	let check = $state<'idle' | 'checking' | 'valid' | 'invalid'>('idle');
+	let checked = '';
 	let inviter = $state('');
 
-	if (invite) {
-		get<{ invited_by: string }>(`/auth/invites/${encodeURIComponent(invite)}`, { anonymous: true })
-			.then(({ data }) => {
-				inviter = data.invited_by;
-				check = 'valid';
-			})
-			.catch((err) => {
-				// Only a definite "no" closes the form; on other errors the
-				// server checks again on submit.
-				check = err instanceof ApiError && err.status === 404 ? 'invalid' : 'valid';
-			});
+	// Asks the server whether the code can be used and who sent it: when the
+	// page opens with one and when the field is left with a new one.
+	async function checkCode() {
+		const c = inviteCode(code);
+		if (c !== code) code = c; // a pasted link becomes its code
+		if (c === checked) return;
+		checked = c;
+		inviter = '';
+		if (!c) {
+			check = 'idle';
+			return;
+		}
+
+		check = 'checking';
+		try {
+			const { data } = await get<{ invited_by: string }>(`/auth/invites/${encodeURIComponent(c)}`, { anonymous: true });
+			if (checked !== c) return;
+			inviter = data.invited_by;
+			check = 'valid';
+		} catch (err) {
+			if (checked !== c) return;
+			// Only a definite "no" marks it; on other errors the server
+			// checks again on submit.
+			check = err instanceof ApiError && err.status === 404 ? 'invalid' : 'idle';
+		}
 	}
+
+	if (linked) checkCode();
 
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
+		code = inviteCode(code);
 		busy = true;
 		error = '';
 		fields = {};
 		try {
 			const { data } = await post<Session>(
 				'/auth/register',
-				{ email, display_name: name.trim(), password, invite },
+				{ email, display_name: name.trim(), password, invite: code },
 				{ anonymous: true }
 			);
 			signedIn(data);
 			await goto('/home', { replace: true });
 		} catch (err) {
-			if (err instanceof ApiError && err.code === 'invalid_invite') check = 'invalid';
-			error = message(err, 'register');
+			if (err instanceof ApiError && err.code === 'invalid_invite') {
+				checked = code;
+				check = 'invalid';
+				codeInput?.focus();
+			} else {
+				error = message(err, 'register');
+			}
+
 			fields = err instanceof ApiError ? err.fields : {};
 		} finally {
 			busy = false;
@@ -64,18 +92,36 @@
 		<p class="muted small">Pratite troškove skeniranjem fiskalnih računa.</p>
 	</div>
 
-	{#if check === 'checking'}
-		<p class="muted center"><span class="spinner"></span> Proveravam pozivnicu…</p>
-	{:else if check === 'invalid'}
-		<div class="notice">
-			{invite
-				? 'Ova pozivnica nije važeća: ne postoji, već je iskorišćena ili je opozvana.'
-				: 'Registracija je moguća samo uz pozivnicu. Zamolite nekoga ko koristi Sitniš da vam pošalje link.'}
-		</div>
-		<p class="small muted center">Već imate nalog? <a href="/login">Prijavite se</a></p>
-	{:else}
-	{#if inviter}<p class="center small">Pozvao/la vas je <strong>{inviter}</strong>.</p>{/if}
 	{#if error}<div class="alert" role="alert">{error}</div>{/if}
+
+	<div class="code-field">
+		<Field label="Kod za registraciju" error={fields.invite}>
+			<input
+				bind:this={codeInput}
+				bind:value={code}
+				onchange={checkCode}
+				class="code"
+				required
+				maxlength="300"
+				autocomplete="off"
+				autocapitalize="off"
+				spellcheck="false"
+				aria-invalid={check === 'invalid'}
+				aria-describedby="code-note"
+			/>
+		</Field>
+		<p class="small note" id="code-note" class:muted={check !== 'invalid'} class:bad={check === 'invalid'} aria-live="polite">
+			{#if check === 'checking'}
+				<span class="spinner"></span> Proveravam kod…
+			{:else if check === 'valid'}
+				{#if inviter}Pozvao/la vas je <strong>{inviter}</strong>.{:else}Kod je važeći.{/if}
+			{:else if check === 'invalid'}
+				Kod nije važeći: ne postoji, već je iskorišćen ili je opozvan.
+			{:else}
+				Kod je u pozivnici koju ste dobili; možete nalepiti i ceo link.
+			{/if}
+		</p>
+	</div>
 
 	<Field label="Ime" error={fields.display_name}>
 		<input bind:value={name} autocomplete="name" maxlength="100" required />
@@ -93,7 +139,6 @@
 		Napravi nalog
 	</button>
 	<p class="small muted center">Već imate nalog? <a href="/login">Prijavite se</a></p>
-	{/if}
 </form>
 
 <style>
@@ -125,6 +170,18 @@
 		height: 72px;
 		margin: 0 auto;
 		border-radius: 15px;
+	}
+
+	.code {
+		font-family: ui-monospace, monospace;
+	}
+
+	.note {
+		margin: 4px 0 0;
+	}
+
+	.bad {
+		color: var(--danger);
 	}
 
 	.wide {

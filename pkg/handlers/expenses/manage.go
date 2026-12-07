@@ -51,19 +51,26 @@ func pathID(r *http.Request, notFound string) (pgtype.UUID, error) {
 // List handles GET /api/v1/expenses.
 //
 //	@Summary		List expenses
-//	@Description	A page of your household's expenses (every member's, or one member's with owner_id) with their items, newest first; owner_id on each is who added it. meta.total is how many match.
+//	@Description	A page of your household's expenses with their items, newest first unless sorted otherwise; owner_id on each is who added it. Filters combine with AND and are named as GET /api/v1/items' filters; min_total and max_total bound the expense's total. The item filters (q, category_id, uncategorized) keep expenses with at least one such item, and matched_total on each is the sum of those items. meta.total is how many match.
 //	@Tags			expenses
 //	@Produce		json
 //	@Security		BearerAuth
-//	@Param			from	query		string	false	"Issued at or after (RFC 3339)"	format(date-time)
-//	@Param			to		query		string	false	"Issued before (RFC 3339)"		format(date-time)
-//	@Param			owner_id	query		string	false	"Only expenses this member added"	format(uuid)
-//	@Param			limit		query		int		false	"Page size"						minimum(1)	maximum(500)	default(20)
-//	@Param			offset		query		int		false	"Expenses to skip"				minimum(0)	default(0)
-//	@Success		200		{object}	apidoc.PaginatedEnvelope{data=[]dtoexpenses.Expense}
-//	@Failure		400		{object}	apidoc.Problem	"Invalid limit or offset"
-//	@Failure		401		{object}	apidoc.Problem	"Not signed in"
-//	@Failure		422		{object}	apidoc.Problem	"Invalid query (code validation_error)"
+//	@Param			from			query		string		false	"Issued at or after (RFC 3339)"		format(date-time)
+//	@Param			to				query		string		false	"Issued before (RFC 3339)"			format(date-time)
+//	@Param			owner_id		query		string		false	"Only expenses this member added"	format(uuid)
+//	@Param			merchant		query		string		false	"Merchant name contains (case-insensitive)"
+//	@Param			min_total		query		int			false	"Total at least (para)"
+//	@Param			max_total		query		int			false	"Total at most (para)"
+//	@Param			q				query		string		false	"Has an item whose name contains this (case-insensitive)"
+//	@Param			category_id		query		[]string	false	"Has an item in any of these categories"	collectionFormat(multi)	format(uuid)
+//	@Param			uncategorized	query		bool		false	"Has an item without a category (with category_id: or in those)"
+//	@Param			sort			query		string		false	"Order"				Enums(newest, oldest, total_desc, total_asc)	default(newest)
+//	@Param			limit			query		int			false	"Page size"			minimum(1)										maximum(500)	default(20)
+//	@Param			offset			query		int			false	"Expenses to skip"	minimum(0)										default(0)
+//	@Success		200				{object}	apidoc.PaginatedEnvelope{data=[]dtoexpenses.Expense}
+//	@Failure		400				{object}	apidoc.Problem	"Invalid limit or offset"
+//	@Failure		401				{object}	apidoc.Problem	"Not signed in"
+//	@Failure		422				{object}	apidoc.Problem	"Invalid filter (code validation_error)"
 //	@Router			/api/v1/expenses [get]
 func List(svc Service) sienna.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) error {

@@ -8,6 +8,8 @@ package expenses
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -130,31 +132,89 @@ func (r *Repository) Get(ctx context.Context, householdID, id pgtype.UUID) (mode
 	return e, nil
 }
 
-// List returns a page of the household's expenses with their items,
-// newest first, and how many match in all.
-func (r *Repository) List(ctx context.Context, householdID pgtype.UUID, f models.ExpenseFilter) ([]models.Expense, int, error) {
-	var from, to pgtype.Timestamptz
+// expenseOrders are the ORDER BY clauses of the sorts; expense ID breaks
+// ties so pages are stable.
+var expenseOrders = map[models.ItemSort]string{
+	models.ItemsNewest:    "e.issued_at DESC, e.id DESC",
+	models.ItemsOldest:    "e.issued_at ASC, e.id ASC",
+	models.ItemsTotalDesc: "e.total DESC, e.id DESC",
+	models.ItemsTotalAsc:  "e.total ASC, e.id ASC",
+}
+
+// expenseConditions is the WHERE clause for f, and, when f filters by
+// items, the condition an item of e must meet (with i for the item), to
+// use again in the same query: its parameters are among c's.
+func expenseConditions(householdID pgtype.UUID, f models.ExpenseFilter) (c *conditions, item string) {
+	c = &conditions{}
+	c.add("e.household_id = ?", householdID)
+
 	if !f.From.IsZero() {
-		from = pgtype.Timestamptz{Time: f.From, Valid: true}
+		c.add("e.issued_at >= ?", f.From)
 	}
 
 	if !f.To.IsZero() {
-		to = pgtype.Timestamptz{Time: f.To, Valid: true}
+		c.add("e.issued_at < ?", f.To)
 	}
 
-	var limit pgtype.Int8
-	if f.Limit > 0 {
-		limit = pgtype.Int8{Int64: int64(f.Limit), Valid: true}
+	if f.OwnerID.Valid {
+		c.add("e.owner_id = ?", f.OwnerID)
 	}
 
-	const where = `
-		WHERE e.household_id = $1
-		  AND ($2::timestamptz IS NULL OR e.issued_at >= $2)
-		  AND ($3::timestamptz IS NULL OR e.issued_at < $3)
-		  AND ($4::uuid IS NULL OR e.owner_id = $4)`
+	if f.Merchant != "" {
+		c.add(`e.merchant ILIKE ? ESCAPE '\'`, likePattern(f.Merchant))
+	}
+
+	if f.MinTotal != nil {
+		c.add("e.total >= ?", int64(*f.MinTotal))
+	}
+
+	if f.MaxTotal != nil {
+		c.add("e.total <= ?", int64(*f.MaxTotal))
+	}
+
+	if !f.ItemFilters() {
+		return c, ""
+	}
+
+	// The item's own conditions, built apart and then moved into c, so
+	// their parameter numbers follow c's.
+	ic := &conditions{args: c.args}
+	ic.add("i.expense_id = e.id AND i.household_id = e.household_id")
+
+	switch {
+	case len(f.CategoryIDs) > 0 && f.Uncategorized:
+		ic.add("(i.category_id = ANY(?) OR i.category_id IS NULL)", f.CategoryIDs)
+	case len(f.CategoryIDs) > 0:
+		ic.add("i.category_id = ANY(?)", f.CategoryIDs)
+	case f.Uncategorized:
+		ic.add("i.category_id IS NULL")
+	}
+
+	if f.Query != "" {
+		ic.add(`i.name ILIKE ? ESCAPE '\'`, likePattern(f.Query))
+	}
+
+	c.args = ic.args
+	item = strings.Join(ic.parts, " AND ")
+	c.parts = append(c.parts, "EXISTS (SELECT 1 FROM expense_items i WHERE "+item+")")
+
+	return c, item
+}
+
+// List returns a page of the household's expenses matching f with their
+// items, sorted by f.Sort (newest by default), and how many match in all.
+// With item filters, each expense's Matched is the sum of its items that
+// meet them.
+func (r *Repository) List(ctx context.Context, householdID pgtype.UUID, f models.ExpenseFilter) ([]models.Expense, int, error) {
+	order, ok := expenseOrders[f.Sort]
+	if !ok {
+		order = expenseOrders[models.ItemsNewest]
+	}
+
+	c, item := expenseConditions(householdID, f)
 
 	var total int
-	if err := r.db.QueryRow(ctx, `SELECT count(*) FROM expenses e`+where, householdID, from, to, f.OwnerID).Scan(&total); err != nil {
+	if err := r.db.QueryRow(ctx, `SELECT count(*) FROM expenses e `+c.where(), c.args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 
@@ -162,16 +222,34 @@ func (r *Repository) List(ctx context.Context, householdID pgtype.UUID, f models
 		return []models.Expense{}, total, nil
 	}
 
-	rows, err := r.db.Query(ctx, `
-		SELECT `+columns+` FROM expenses e`+where+`
-		ORDER BY e.issued_at DESC, e.id DESC
-		LIMIT $5 OFFSET $6`, householdID, from, to, f.OwnerID, limit, max(f.Offset, 0))
+	var limit pgtype.Int8
+	if f.Limit > 0 {
+		limit = pgtype.Int8{Int64: int64(f.Limit), Valid: true}
+	}
+
+	matched := "NULL::bigint"
+	if item != "" {
+		matched = "(SELECT COALESCE(sum(i.total), 0) FROM expense_items i WHERE " + item + ")"
+	}
+
+	args := append(c.args, limit, max(f.Offset, 0))
+	rows, err := r.db.Query(ctx, `SELECT `+columns+`, `+matched+` FROM expenses e `+c.where()+
+		fmt.Sprintf(` ORDER BY %s LIMIT $%d OFFSET $%d`, order, len(args)-1, len(args)), args...)
 	if err != nil {
 		return nil, 0, err
 	}
 
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (models.Expense, error) {
-		return scanExpense(row)
+		var e models.Expense
+		var m pgtype.Int8
+		err := row.Scan(&e.ID, &e.OwnerID, &e.HouseholdID, &e.InvoiceNumber, &e.IssuedAt, &e.Total, &e.Currency,
+			&e.TaxID, &e.Merchant, &e.Location, &e.URL, &m)
+		if m.Valid {
+			a := models.Amount(m.Int64)
+			e.Matched = &a
+		}
+
+		return e, err
 	})
 	if err != nil || len(list) == 0 {
 		return list, total, err

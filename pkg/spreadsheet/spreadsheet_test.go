@@ -112,6 +112,12 @@ func TestODS(t *testing.T) {
 		t.Fatalf("mimetype entry %q, method %d", z.File[0].Name, z.File[0].Method)
 	}
 
+	// With its size in its own header: LibreOffice won't open a file whose
+	// stored entry is followed by a data descriptor (flag bit 3).
+	if z.File[0].Flags&0x8 != 0 {
+		t.Fatalf("mimetype has a data descriptor (flags %#x)", z.File[0].Flags)
+	}
+
 	files := map[string]string{}
 	for _, f := range z.File {
 		r, err := f.Open()
@@ -149,7 +155,7 @@ func TestODS(t *testing.T) {
 		`office:value="1234.56"><text:p>1234,56</text:p>`,
 		`office:value="1.5"`,
 		`ČOKOLADA &lt;MILKA&gt; &amp; &#34;KEKS&#34;`,
-		`table:target-range-address="'Stavke'.A1:'Stavke'.E3"`,
+		`table:name="__Anonymous_Sheet_DB__0" table:target-range-address="'Stavke'.A1:'Stavke'.E3"`,
 	} {
 		if !strings.Contains(c, want) {
 			t.Errorf("content.xml lacks %s", want)

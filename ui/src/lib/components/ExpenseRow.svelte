@@ -2,7 +2,8 @@
 	// One expense in a list (Troškovi, Početna): the shop's initial in the
 	// colour of the receipt's main category, with who added it on its
 	// corner in a shared household; the shop, date and item count; the
-	// amount. Goes in a <li> of a .list.
+	// amount, and in a filtered list the part of it that matches. Goes in
+	// a <li> of a .list.
 	import { colorOf } from '#lib/categories.svelte.ts';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import Money from '#lib/components/Money.svelte';
@@ -58,7 +59,15 @@
 			{#if !e.invoice_number}· ručno{/if}
 		</span>
 	</span>
-	<span class="num amount" class:refund={e.total < 0}><Money amount={e.total} currency={e.currency} /></span>
+	<span class="amounts">
+		<span class="num amount" class:refund={e.total < 0}><Money amount={e.total} currency={e.currency} /></span>
+		{#if e.matched_total !== undefined && e.matched_total !== e.total}
+			<span class="num small muted matched" title="Stavke ovog računa koje odgovaraju filterima">
+				<span>od toga</span>
+				<Money amount={e.matched_total} currency={e.currency} />
+			</span>
+		{/if}
+	</span>
 </a>
 
 <style>
@@ -115,8 +124,20 @@
 		white-space: nowrap;
 	}
 
+	.amounts {
+		display: grid;
+		justify-items: end;
+		gap: 2px;
+	}
+
 	.amount {
 		font-weight: 600;
+	}
+
+	.matched {
+		display: inline-flex;
+		gap: 0.3em;
+		white-space: nowrap;
 	}
 
 	.refund {
@@ -126,6 +147,14 @@
 	/* On phones a converted amount's chip goes under it, leaving room for
 	   the shop's name. */
 	@media (max-width: 720px) {
+		/* "od toga" over its amount, so the shop's name keeps its room. */
+		.matched {
+			display: grid;
+			justify-items: end;
+			gap: 0;
+			font-size: 0.75rem;
+		}
+
 		.amount :global(.converted) {
 			flex-direction: column;
 			align-items: flex-end;

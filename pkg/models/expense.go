@@ -36,6 +36,10 @@ type Expense struct {
 	// URL is the receipt's verification link; items are fetched from it.
 	URL   string
 	Items []Item
+	// Matched is the sum of the items that matched a list's item filters
+	// (ExpenseFilter.Query, CategoryIDs, Uncategorized); nil when the list
+	// had none.
+	Matched *Amount
 }
 
 // Item is one line of an expense. Categories are per item, so a mixed
@@ -141,8 +145,8 @@ type CategoryGroup struct {
 	Code int
 }
 
-// ExpenseFilter selects expenses by IssuedAt: From inclusive, To
-// exclusive. Zero times leave that side open; Limit 0 means no limit,
+// ExpenseFilter selects expenses; zero fields don't filter. From
+// (inclusive) and To (exclusive) bound IssuedAt; Limit 0 means no limit,
 // and Offset skips that many of the matching expenses. OwnerID, when
 // valid, keeps one member's expenses.
 type ExpenseFilter struct {
@@ -150,6 +154,23 @@ type ExpenseFilter struct {
 	Limit    int
 	Offset   int
 	OwnerID  pgtype.UUID
+	// Merchant matches the merchant's name, case-insensitively, anywhere
+	// in it.
+	Merchant string
+	// MinTotal and MaxTotal bound the expense's total, inclusive.
+	MinTotal, MaxTotal *Amount
+	// Query, CategoryIDs and Uncategorized are item filters, as in
+	// ItemFilter: they keep expenses with at least one such item.
+	Query         string
+	CategoryIDs   []pgtype.UUID
+	Uncategorized bool
+	// Sort orders by IssuedAt (newest by default) or by Total.
+	Sort ItemSort
+}
+
+// ItemFilters reports whether f filters by items.
+func (f ExpenseFilter) ItemFilters() bool {
+	return f.Query != "" || len(f.CategoryIDs) > 0 || f.Uncategorized
 }
 
 // Scope is who acts on a household's data: a user and their household.

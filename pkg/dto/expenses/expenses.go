@@ -194,6 +194,10 @@ type Expense struct {
 	Location      string `json:"location,omitempty"`
 	URL           string `json:"url,omitempty"`
 	Items         []Item `json:"items"`
+	// MatchedTotal is the sum of the items that match the list's item
+	// filters (q, category_id, uncategorized), in minor units of
+	// Currency; absent without them.
+	MatchedTotal *int64 `json:"matched_total,omitempty"`
 } //	@name	Expense
 
 // Item is an expense item in API responses.
@@ -232,6 +236,11 @@ func FromModel(e models.Expense) Expense {
 		Location:      e.Location,
 		URL:           e.URL,
 		Items:         make([]Item, 0, len(e.Items)),
+	}
+
+	if e.Matched != nil {
+		m := int64(*e.Matched)
+		out.MatchedTotal = &m
 	}
 
 	for _, it := range e.Items {
@@ -300,39 +309,35 @@ const (
 	MaxListLimit     = 500
 )
 
-// ParseListQuery reads GET /api/v1/expenses' filters (limit and offset
-// are sienna.ParsePage's): from (inclusive) and to (exclusive) as RFC
-// 3339 timestamps, both optional, and owner_id (one member's expenses).
+// ParseListQuery reads GET /api/v1/expenses' filters and sort (limit and
+// offset are sienna.ParsePage's), named and checked as GET /api/v1/items'
+// (see ParseItemQuery): from and to, owner_id, merchant, min_total and
+// max_total (the expense's total), sort (by time or total), and the item
+// filters q, category_id and uncategorized.
 func ParseListQuery(q url.Values) (models.ExpenseFilter, error) {
 	var v sienna.ValidationError
-	var f models.ExpenseFilter
-
-	for _, p := range []struct {
-		name string
-		dst  *time.Time
-	}{{"from", &f.From}, {"to", &f.To}} {
-		if s := q.Get(p.name); s != "" {
-			t, err := time.Parse(time.RFC3339, s)
-			if err != nil {
-				v.Add("/"+p.name, "must be an RFC 3339 timestamp")
-				continue
-			}
-
-			*p.dst = t
+	for _, name := range []string{"category_source", "tax_id", "expense_id", "currency"} {
+		if q.Has(name) {
+			v.AddParam(name, "is a filter of items, not expenses")
 		}
 	}
 
-	if !f.From.IsZero() && !f.To.IsZero() && !f.To.After(f.From) {
-		v.Add("/to", "must be after from")
+	it, err := ParseItemQuery(q)
+	if err != nil {
+		return models.ExpenseFilter{}, err
 	}
 
-	if s := q.Get("owner_id"); s != "" {
-		id, err := dto.ParseID(s)
-		if err != nil || !id.Valid {
-			v.Add("/owner_id", "must be a UUID")
-		}
-
-		f.OwnerID = id
+	f := models.ExpenseFilter{
+		From:          it.From,
+		To:            it.To,
+		OwnerID:       it.OwnerID,
+		Merchant:      it.Merchant,
+		MinTotal:      it.MinTotal,
+		MaxTotal:      it.MaxTotal,
+		Query:         it.Query,
+		CategoryIDs:   it.CategoryIDs,
+		Uncategorized: it.Uncategorized,
+		Sort:          it.Sort,
 	}
 
 	return f, v.Err()

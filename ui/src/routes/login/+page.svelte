@@ -87,7 +87,9 @@
 	{#if pending}
 		<button type="button" class="btn ghost wide" onclick={() => { pending = null; code = ''; error = ''; }}>Nazad</button>
 	{:else}
-		<p class="small muted center">Nalog se otvara uz pozivnicu nekoga ko već koristi Sitniš.</p>
+		<p class="small muted center">
+			Nemate nalog? <a href="/register">Registrujte se</a> uz kod iz pozivnice nekoga ko već koristi Sitniš.
+		</p>
 	{/if}
 </form>
 

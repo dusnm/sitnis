@@ -34,6 +34,9 @@ export interface Expense {
 	location?: string;
 	url?: string;
 	items: Item[];
+	// In a list filtered by item name or category: the sum of the items
+	// that match.
+	matched_total?: number;
 }
 
 export interface ItemDetails extends Item {

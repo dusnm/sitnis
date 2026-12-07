@@ -4,30 +4,35 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { get } from '#lib/api.ts';
+	import { categories } from '#lib/categories.svelte.ts';
 	import ExpenseRow from '#lib/components/ExpenseRow.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import ExpensesHeader from '#lib/components/ExpensesHeader.svelte';
+	import ExportButton from '#lib/components/ExportButton.svelte';
+	import FilterPanel from '#lib/components/FilterPanel.svelte';
+	import { activeCount, filterQuery, filterSearch, readFilters, type Filters } from '#lib/filters.ts';
 	import { convert, rates } from '#lib/rates.svelte.ts';
 	import { viewCurrency } from '#lib/view.svelte.ts';
-	import { money, monthKey, monthLabel } from '#lib/format.ts';
+	import { count, money, monthKey, monthLabel } from '#lib/format.ts';
 	import { message } from '#lib/messages.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import type { Expense, PageMeta } from '#lib/types.ts';
 
 	const PAGE = 20;
 
-	// The member and the page live in the URL, so they survive a reload
-	// and the back button.
-	const owner = $derived(page.url.searchParams.get('owner') ?? '');
+	// The filters (shared with Stavke) and the page live in the URL, so
+	// they survive a reload and the back button.
+	const applied = $derived(readFilters(page.url.searchParams));
 	const offset = $derived(Math.max(0, Number(page.url.searchParams.get('offset')) || 0));
 
 	let expenses = $state<Expense[]>([]);
 	let meta = $state<PageMeta | null>(null);
 	let loading = $state(true);
 	let error = $state('');
+	let showFilters = $state(false);
 
 	$effect(() => {
-		const query = { owner_id: owner || undefined, limit: PAGE, offset: offset || undefined };
+		const query = { ...filterQuery(applied, categories.list), limit: PAGE, offset: offset || undefined };
 		loading = true;
 		error = '';
 
@@ -48,27 +53,28 @@
 		return () => (cancelled = true);
 	});
 
-	function go(o: string, off = 0) {
-		const sp = new URLSearchParams();
-		if (o) sp.set('owner', o);
-		if (off) sp.set('offset', String(off));
-		const qs = sp.toString();
-		goto(qs ? `?${qs}` : page.url.pathname, { reset: off !== offset });
+	function go(f: Filters, off = 0) {
+		goto(filterSearch(f, off) || page.url.pathname, { reset: off !== offset });
 	}
+
+	const active = $derived(activeCount(applied));
+	// Sorted by amount, the list isn't in months.
+	const byTime = $derived(!applied.sort || applied.sort === 'oldest');
 
 	const total = $derived(meta?.total ?? 0);
 	const pages = $derived(Math.max(1, Math.ceil(total / PAGE)));
 	const current = $derived(Math.floor(offset / PAGE) + 1);
 
-	// Months, newest first, each with its expenses and totals per currency.
-	// A month cut by the page's edge has no total: it would be part of one.
+	// Months in the list's order, each with its expenses and totals per
+	// currency; one group without a name when sorted by amount. A month
+	// cut by the page's edge has no total: it would be part of one.
 	const months = $derived.by(() => {
 		const out: { key: string; label: string; expenses: Expense[]; totals: Map<string, number>; partial: boolean }[] = [];
 		for (const e of expenses) {
-			const key = monthKey(e.issued_at);
+			const key = byTime ? monthKey(e.issued_at) : 'all';
 			let m = out.at(-1);
 			if (!m || m.key !== key) {
-				m = { key, label: monthLabel(e.issued_at), expenses: [], totals: new Map(), partial: false };
+				m = { key, label: byTime ? monthLabel(e.issued_at) : '', expenses: [], totals: new Map(), partial: false };
 				out.push(m);
 			}
 
@@ -104,24 +110,21 @@
 		return { main: rest.length < totals.size ? { amount: sum, currency: target, converted } : null, rest };
 	}
 
-	const members = $derived(session.household?.members ?? []);
-	const shared = $derived(members.length > 1);
+	const shared = $derived((session.household?.members.length ?? 0) > 1);
 </script>
 
 <svelte:head><title>Troškovi · Sitniš</title></svelte:head>
 
 <ExpensesHeader view="expenses">
 	{#snippet extra()}
-		{#if shared}
-			<select class="owner" aria-label="Član domaćinstva" value={owner} onchange={(e) => go((e.currentTarget as HTMLSelectElement).value)}>
-				<option value="">Svi članovi</option>
-				{#each members as mb (mb.user_id)}
-					<option value={mb.user_id}>{mb.you ? `${mb.display_name} (ti)` : mb.display_name}</option>
-				{/each}
-			</select>
-		{/if}
+		<button class="btn small filters-toggle" onclick={() => (showFilters = !showFilters)} aria-expanded={showFilters}>
+			Filteri{#if active}&nbsp;<span class="badge">{active}</span>{/if}
+		</button>
+		<ExportButton {applied} onerror={(m) => (error = m)} />
 	{/snippet}
 </ExpensesHeader>
+
+<FilterPanel view="expenses" {applied} open={showFilters} onapply={(f) => go(f)} />
 
 {#if error}<div class="alert" role="alert">{error}</div>{/if}
 
@@ -129,8 +132,8 @@
 	<Skeleton count={6} />
 {:else if !expenses.length && !error}
 	<div class="card">
-		{#if owner}
-			<EmptyState title="Nema troškova">Ovaj član još nije dodao nijedan trošak.</EmptyState>
+		{#if active}
+			<EmptyState title="Nema računa za ove filtere">Probajte šire filtere.</EmptyState>
 		{:else}
 			<EmptyState title="Još nema troškova">
 				Skenirajte QR kod sa fiskalnog računa ili <a href="/expenses/new">dodajte trošak ručno</a>.
@@ -138,12 +141,18 @@
 		{/if}
 	</div>
 {:else}
+	{#if active}
+		<p class="small muted count">
+			{count(total, 'račun', 'računa', 'računa')}
+			{#if loading}<span class="spinner"></span>{/if}
+		</p>
+	{/if}
 	<div class="stack" class:dim={loading}>
 		{#each months as m (m.key)}
 			<section>
-				<div class="spread month">
-					<h2>{m.label}</h2>
-					{#if !m.partial}
+				<div class="spread month" class:bare={!m.label}>
+					{#if m.label}<h2>{m.label}</h2>{/if}
+					{#if m.label && !m.partial}
 						{@const t = monthTotal(m.totals)}
 						<span
 							class="num muted"
@@ -165,9 +174,9 @@
 
 		{#if pages > 1}
 			<nav class="row pager" aria-label="Strane">
-				<button class="btn small" disabled={current <= 1 || loading} onclick={() => go(owner, offset - PAGE)}>← Novije</button>
+				<button class="btn small" disabled={current <= 1 || loading} onclick={() => go(applied, offset - PAGE)}>← Novije</button>
 				<span class="small muted">Strana {current} od {pages}</span>
-				<button class="btn small" disabled={current >= pages || loading} onclick={() => go(owner, offset + PAGE)}>Starije →</button>
+				<button class="btn small" disabled={current >= pages || loading} onclick={() => go(applied, offset + PAGE)}>Starije →</button>
 			</nav>
 		{/if}
 	</div>
@@ -178,20 +187,22 @@
 		margin-bottom: 8px;
 	}
 
-	/* The member filter takes the rest of the row beside the switch. */
-	.owner {
-		flex: 1;
-		max-width: 320px;
-		min-width: 0;
+	.filters-toggle {
+		display: none;
+	}
+
+	.count {
+		margin: 0 0 var(--space);
+	}
+
+	.bare {
+		display: none;
 	}
 
 	@media (max-width: 720px) {
-		.owner {
-			max-width: none;
-			min-height: 32px;
-			padding-top: 0;
-			padding-bottom: 0;
-			font-size: 0.875rem;
+		.filters-toggle {
+			display: inline-flex;
+			justify-content: center;
 		}
 	}
 

@@ -524,26 +524,38 @@ textarea:focus,
 	clip: rect(0 0 0 0);
 }
 
-/* Two or more joined choices (buttons or links); the chosen one has .on. */
+/* Two or more joined choices (buttons or links); the chosen one has .on.
+   Shaped like a small button (.btn.small): its corners, surface and
+   height, the choices' corners following the outer ones. */
 .switch {
 	display: inline-flex;
 	border: 1px solid var(--border);
-	border-radius: 999px;
+	border-radius: var(--radius-sm);
 	padding: 2px;
-	background: var(--surface-2);
+	background: var(--surface);
 }
 
 .switch > button,
 .switch > a {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 26px;
 	border: 0;
-	border-radius: 999px;
-	padding: 4px 12px;
+	border-radius: calc(var(--radius-sm) - 2px);
+	padding: 0 12px;
 	background: transparent;
 	color: var(--muted);
 	font: inherit;
-	font-size: 0.9rem;
+	font-size: 0.875rem;
+	font-weight: 550;
 	text-decoration: none;
 	cursor: pointer;
+}
+
+.switch > :not(.on):hover {
+	background: var(--surface-2);
+	color: var(--text);
 }
 
 .switch > .on {

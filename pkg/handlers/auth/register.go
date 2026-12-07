@@ -13,7 +13,7 @@ import (
 // signs it in.
 //
 //	@Summary		Register
-//	@Description	Registration is by invitation: send the code from a registration link (POST /api/v1/invites makes one). Creates an account (with default categories) and signs it in. Passwords are 8 to 1024 bytes. The session records the User-Agent header as sent; Sitniš apps send "Sitnis/<version> (<OS> <version>; <device model>)". Sets the sitnis_device cookie (HttpOnly, 400 days): the device ID that interface settings are kept per; apps send X-Device-ID instead.
+//	@Description	Registration is by invitation: send the code from a registration link (/register?invite=<code>; POST /api/v1/invites makes one) or typed by hand; spaces around it are ignored. A missing, unknown, used or revoked code creates no account. Creates an account (with default categories) and signs it in. Passwords are 8 to 1024 bytes. The session records the User-Agent header as sent; Sitniš apps send "Sitnis/<version> (<OS> <version>; <device model>)". Sets the sitnis_device cookie (HttpOnly, 400 days): the device ID that interface settings are kept per; apps send X-Device-ID instead.
 //	@Tags			auth
 //	@Accept			json
 //	@Produce		json

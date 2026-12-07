@@ -147,6 +147,10 @@ func TestManageStatuses(t *testing.T) {
 		{"list bad from", http.MethodGet, "/api/v1/expenses?from=yesterday", "", nil, false, http.StatusUnprocessableEntity},
 		{"list limit too high", http.MethodGet, "/api/v1/expenses?limit=501", "", nil, false, http.StatusBadRequest},
 		{"list to before from", http.MethodGet, "/api/v1/expenses?from=2026-11-26T00:00:00Z&to=2026-11-25T00:00:00Z", "", nil, false, http.StatusUnprocessableEntity},
+		{"list bad sort", http.MethodGet, "/api/v1/expenses?sort=cheapest", "", nil, false, http.StatusUnprocessableEntity},
+		{"list bad category", http.MethodGet, "/api/v1/expenses?category_id=food", "", nil, false, http.StatusUnprocessableEntity},
+		{"list min above max", http.MethodGet, "/api/v1/expenses?min_total=500&max_total=100", "", nil, false, http.StatusUnprocessableEntity},
+		{"list item-only filter", http.MethodGet, "/api/v1/expenses?currency=EUR", "", nil, false, http.StatusUnprocessableEntity},
 		{"get", http.MethodGet, "/api/v1/expenses/" + id, "", nil, false, http.StatusOK},
 		{"get unknown", http.MethodGet, "/api/v1/expenses/" + models.NewID().String(), "", nil, false, http.StatusNotFound},
 		{"get malformed id", http.MethodGet, "/api/v1/expenses/nope", "", nil, false, http.StatusNotFound},
@@ -206,6 +210,27 @@ func TestListQuery(t *testing.T) {
 
 	if it := body.Data[0].Items[0]; it.CategoryID != s.stored.Items[0].CategoryID.String() || it.CategoryName != "Gorivo i održavanje vozila" || it.CategorySource != "shop" {
 		t.Fatalf("item category %+v", it)
+	}
+
+	// The filters shared with the items list.
+	cat := models.NewID()
+	rec = do(manageRouter(s, user), http.MethodGet, "/api/v1/expenses?merchant=+Maxi+&q=mleko&category_id="+cat.String()+"&uncategorized=true&min_total=100&max_total=5000&sort=total_desc&owner_id="+user.ID.String(), "")
+	f := s.gotFilter
+	if rec.Code != http.StatusOK || f.Merchant != "Maxi" || f.Query != "mleko" || len(f.CategoryIDs) != 1 || f.CategoryIDs[0] != cat || !f.Uncategorized ||
+		f.MinTotal == nil || *f.MinTotal != 100 || f.MaxTotal == nil || *f.MaxTotal != 5000 || f.Sort != models.ItemsTotalDesc || f.OwnerID != user.ID {
+		t.Fatalf("filters %d %+v", rec.Code, f)
+	}
+
+	// matched_total only when the service set Matched.
+	if strings.Contains(rec.Body.String(), "matched_total") {
+		t.Fatalf("matched_total without Matched: %s", rec.Body.String())
+	}
+
+	m := models.Amount(1234)
+	s.stored.Matched = &m
+	rec = do(manageRouter(s, user), http.MethodGet, "/api/v1/expenses?q=mleko", "")
+	if !strings.Contains(rec.Body.String(), `"matched_total":1234`) {
+		t.Fatalf("no matched_total: %s", rec.Body.String())
 	}
 
 	// No limit: the default.
