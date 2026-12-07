@@ -231,14 +231,22 @@ CREATE TABLE expenses (
     location        text,
     -- Verification link from the QR code; items are fetched from it.
     url             text,
+    -- The group a receipt without items (a lost one, entered by its total)
+    -- is counted in, of the same household; NULL when it has items or
+    -- nobody has chosen one. Checked at the end of the transaction, like
+    -- categories.group_id, so a household move can remap it.
+    category_group_id uuid,
     -- Unique per owner, so joining a household never conflicts; imports
     -- also refuse an invoice the household already has.
     UNIQUE (owner_id, invoice_number),
     UNIQUE (id, owner_id),
-    UNIQUE (id, household_id)
+    UNIQUE (id, household_id),
+    FOREIGN KEY (category_group_id, household_id) REFERENCES category_groups (id, household_id)
+        DEFERRABLE INITIALLY DEFERRED
 );
 CREATE INDEX expenses_household_issued_idx ON expenses (household_id, issued_at DESC);
 CREATE INDEX expenses_owner_idx ON expenses (owner_id);
+CREATE INDEX expenses_category_group_idx ON expenses (category_group_id) WHERE category_group_id IS NOT NULL;
 
 -- invoiceRequest.items. owner_id and household_id are repeated so sync
 -- rules can select a household's items without a join; household_id

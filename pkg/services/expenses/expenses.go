@@ -21,6 +21,14 @@ var (
 	// household's.
 	ErrCategoryNotOwned = errors.New("category does not belong to the user")
 
+	// ErrGroupNotOwned means a referenced category group isn't the
+	// household's.
+	ErrGroupNotOwned = errors.New("category group does not belong to the household")
+
+	// ErrHasItems means an expense with items can't be put in a group:
+	// its items' categories say what it was spent on.
+	ErrHasItems = errors.New("expense has items")
+
 	// ErrDuplicateInvoice means a receipt with this invoice number was
 	// already imported.
 	ErrDuplicateInvoice = errors.New("receipt already imported")
@@ -44,15 +52,17 @@ type Store interface {
 	Update(ctx context.Context, householdID pgtype.UUID, e models.Expense) error
 	ReplaceItems(ctx context.Context, householdID, expenseID pgtype.UUID, items []models.Item) error
 	SetItemCategory(ctx context.Context, householdID, itemID, categoryID pgtype.UUID) error
+	SetGroup(ctx context.Context, householdID, id, groupID pgtype.UUID) error
 	Delete(ctx context.Context, householdID, id pgtype.UUID) error
 	ListItems(ctx context.Context, householdID pgtype.UUID, f models.ItemFilter, limit, offset int) ([]models.ListedItem, models.Totals, error)
 	GetItem(ctx context.Context, householdID, id pgtype.UUID) (models.ListedItem, error)
 }
 
-// Categories checks that a category is the household's;
+// Categories checks that a category or group is the household's;
 // *repositories/categories.Repository implements it.
 type Categories interface {
 	Exists(ctx context.Context, householdID, id pgtype.UUID) (bool, error)
+	GroupExists(ctx context.Context, householdID, id pgtype.UUID) (bool, error)
 }
 
 // Learner learns from members' category choices on receipt items;
@@ -83,7 +93,7 @@ func New(store Store, categories Categories) *Service {
 // services/receipts instead, so an invoice number or link here is
 // dropped.
 func (s *Service) Create(ctx context.Context, sc models.Scope, e models.Expense) (models.Expense, error) {
-	if err := s.checkCategories(ctx, sc.HouseholdID, e.Items); err != nil {
+	if err := s.check(ctx, sc.HouseholdID, e); err != nil {
 		return models.Expense{}, err
 	}
 
@@ -109,10 +119,11 @@ func (s *Service) List(ctx context.Context, sc models.Scope, f models.ExpenseFil
 }
 
 // Update replaces an expense entered by hand, whoever added it: its time,
-// total, currency, merchant and items (item IDs kept where given). A
+// total, currency, merchant and items (item IDs kept where given), or
+// without items its group. A
 // receipt expense is ErrReceiptReadOnly. Returns the stored expense.
 func (s *Service) Update(ctx context.Context, sc models.Scope, e models.Expense) (models.Expense, error) {
-	if err := s.checkCategories(ctx, sc.HouseholdID, e.Items); err != nil {
+	if err := s.check(ctx, sc.HouseholdID, e); err != nil {
 		return models.Expense{}, err
 	}
 
@@ -132,6 +143,17 @@ func (s *Service) ReplaceItems(ctx context.Context, sc models.Scope, expenseID p
 	}
 
 	return translate(s.store.ReplaceItems(ctx, sc.HouseholdID, expenseID, userCategories(items)))
+}
+
+// SetGroup puts an expense without items in one of the household's
+// category groups, or takes it out of any (invalid groupID); it works on
+// receipt expenses too. An expense with items is ErrHasItems.
+func (s *Service) SetGroup(ctx context.Context, sc models.Scope, id, groupID pgtype.UUID) error {
+	if err := s.checkGroup(ctx, sc.HouseholdID, groupID); err != nil {
+		return err
+	}
+
+	return translate(s.store.SetGroup(ctx, sc.HouseholdID, id, groupID))
 }
 
 // SetItemCategory sets or clears (invalid categoryID) an item's category;
@@ -215,6 +237,37 @@ func userCategories(items []models.Item) []models.Item {
 }
 
 // checkCategories checks each distinct category the items name.
+// check checks that what e refers to is the household's: its items'
+// categories, or its group.
+func (s *Service) check(ctx context.Context, householdID pgtype.UUID, e models.Expense) error {
+	if err := s.checkCategories(ctx, householdID, e.Items); err != nil {
+		return err
+	}
+
+	if len(e.Items) > 0 {
+		return nil
+	}
+
+	return s.checkGroup(ctx, householdID, e.GroupID)
+}
+
+func (s *Service) checkGroup(ctx context.Context, householdID, id pgtype.UUID) error {
+	if !id.Valid {
+		return nil
+	}
+
+	ok, err := s.categories.GroupExists(ctx, householdID, id)
+	if err != nil {
+		return err
+	}
+
+	if !ok {
+		return ErrGroupNotOwned
+	}
+
+	return nil
+}
+
 func (s *Service) checkCategories(ctx context.Context, householdID pgtype.UUID, items []models.Item) error {
 	seen := map[pgtype.UUID]bool{}
 	for _, it := range items {
@@ -259,6 +312,8 @@ func translate(err error) error {
 		return ErrReceiptReadOnly
 	case errors.Is(err, expensesrepo.ErrIDTaken):
 		return ErrIDTaken
+	case errors.Is(err, expensesrepo.ErrHasItems):
+		return ErrHasItems
 	}
 
 	return err

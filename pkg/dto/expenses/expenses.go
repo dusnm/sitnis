@@ -31,8 +31,12 @@ type CreateRequest struct {
 	// Currency is one of the display currencies; optional, RSD by default.
 	Currency string `json:"currency" enums:"RSD,EUR,USD,CHF,GBP" example:"RSD" default:"RSD"`
 	Merchant string `json:"merchant" validate:"required" example:"NIS A.D. NOVI SAD"`
-	// Items must add up to Total; an expense without details is one item.
-	Items []ItemRequest `json:"items" validate:"required"`
+	// Items must add up to Total. Empty for a receipt without items (a lost
+	// one, entered by its total), which CategoryGroupID may put in a group.
+	Items []ItemRequest `json:"items"`
+	// CategoryGroupID is the category group of a receipt without items;
+	// not allowed with items.
+	CategoryGroupID string `json:"category_group_id,omitempty" format:"uuid"`
 } //	@name	CreateExpenseRequest
 
 // ItemRequest is one line of a CreateRequest.
@@ -70,11 +74,13 @@ func (r CreateRequest) Validate() error {
 		v.Add("/merchant", "is required")
 	}
 
-	switch {
-	case len(r.Items) == 0:
-		v.Add("/items", "must have at least one item")
-	case len(r.Items) > MaxItems:
+	if len(r.Items) > MaxItems {
 		v.Add("/items", fmt.Sprintf("must have at most %d items", MaxItems))
+	}
+
+	checkID(&v, "/category_group_id", r.CategoryGroupID)
+	if r.CategoryGroupID != "" && len(r.Items) > 0 {
+		v.Add("/category_group_id", "is only for an expense without items")
 	}
 
 	var sum int64
@@ -142,6 +148,11 @@ func (r CreateRequest) ToModel(ownerID pgtype.UUID) (models.Expense, error) {
 		currency = models.DefaultCurrency
 	}
 
+	groupID, err := dto.ParseID(r.CategoryGroupID)
+	if err != nil {
+		return models.Expense{}, err
+	}
+
 	e := models.Expense{
 		ID:       id,
 		OwnerID:  ownerID,
@@ -149,6 +160,7 @@ func (r CreateRequest) ToModel(ownerID pgtype.UUID) (models.Expense, error) {
 		Total:    models.Amount(r.Total),
 		Currency: currency,
 		Merchant: strings.TrimSpace(r.Merchant),
+		GroupID:  groupID,
 	}
 
 	for _, it := range r.Items {
@@ -194,9 +206,13 @@ type Expense struct {
 	Location      string `json:"location,omitempty"`
 	URL           string `json:"url,omitempty"`
 	Items         []Item `json:"items"`
+	// CategoryGroupID is the category group of an expense without items;
+	// absent when it has items or none was chosen.
+	CategoryGroupID string `json:"category_group_id,omitempty" format:"uuid"`
 	// MatchedTotal is the sum of the items that match the list's item
-	// filters (q, category_id, uncategorized), in minor units of
-	// Currency; absent without them.
+	// filters (q, category_id, category_group_id, uncategorized), in minor
+	// units of Currency, an expense without items counting as one; absent
+	// without them.
 	MatchedTotal *int64 `json:"matched_total,omitempty"`
 } //	@name	Expense
 
@@ -225,17 +241,18 @@ type Item struct {
 // FromModel converts an expense for an API response.
 func FromModel(e models.Expense) Expense {
 	out := Expense{
-		ID:            dto.FormatID(e.ID),
-		OwnerID:       dto.FormatID(e.OwnerID),
-		InvoiceNumber: e.InvoiceNumber,
-		IssuedAt:      e.IssuedAt.UTC().Format(time.RFC3339),
-		Total:         int64(e.Total),
-		Currency:      e.Currency,
-		TaxID:         e.TaxID,
-		Merchant:      e.Merchant,
-		Location:      e.Location,
-		URL:           e.URL,
-		Items:         make([]Item, 0, len(e.Items)),
+		ID:              dto.FormatID(e.ID),
+		OwnerID:         dto.FormatID(e.OwnerID),
+		InvoiceNumber:   e.InvoiceNumber,
+		IssuedAt:        e.IssuedAt.UTC().Format(time.RFC3339),
+		Total:           int64(e.Total),
+		Currency:        e.Currency,
+		TaxID:           e.TaxID,
+		Merchant:        e.Merchant,
+		Location:        e.Location,
+		URL:             e.URL,
+		Items:           make([]Item, 0, len(e.Items)),
+		CategoryGroupID: dto.FormatID(e.GroupID),
 	}
 
 	if e.Matched != nil {
@@ -268,11 +285,13 @@ type UpdateRequest struct {
 	// Currency is an ISO 4217 code; optional, RSD by default.
 	Currency string        `json:"currency" example:"RSD" default:"RSD"`
 	Merchant string        `json:"merchant" validate:"required" example:"NIS A.D. NOVI SAD"`
-	Items    []ItemRequest `json:"items" validate:"required"`
+	Items    []ItemRequest `json:"items"`
+	// CategoryGroupID as in CreateExpenseRequest.
+	CategoryGroupID string `json:"category_group_id,omitempty" format:"uuid"`
 } //	@name	UpdateExpenseRequest
 
 func (r UpdateRequest) create() CreateRequest {
-	return CreateRequest{IssuedAt: r.IssuedAt, Total: r.Total, Currency: r.Currency, Merchant: r.Merchant, Items: r.Items}
+	return CreateRequest{IssuedAt: r.IssuedAt, Total: r.Total, Currency: r.Currency, Merchant: r.Merchant, Items: r.Items, CategoryGroupID: r.CategoryGroupID}
 }
 
 // Validate implements sienna.Validator, with the same rules as a create.
@@ -303,6 +322,21 @@ func (r SetCategoryRequest) Validate() error {
 	return v.Err()
 }
 
+// SetGroupRequest is the body of PUT /api/v1/expenses/{id}/group.
+type SetGroupRequest struct {
+	// CategoryGroupID is the group to put the expense in; "" or null
+	// takes it out of any.
+	CategoryGroupID string `json:"category_group_id" format:"uuid"`
+} //	@name	SetExpenseGroupRequest
+
+// Validate implements sienna.Validator.
+func (r SetGroupRequest) Validate() error {
+	var v sienna.ValidationError
+	checkID(&v, "/category_group_id", r.CategoryGroupID)
+
+	return v.Err()
+}
+
 // List limits for GET /api/v1/expenses.
 const (
 	DefaultListLimit = 20
@@ -313,7 +347,7 @@ const (
 // offset are sienna.ParsePage's), named and checked as GET /api/v1/items'
 // (see ParseItemQuery): from and to, owner_id, merchant, min_total and
 // max_total (the expense's total), sort (by time or total), and the item
-// filters q, category_id and uncategorized.
+// filters q, category_id, category_group_id and uncategorized.
 func ParseListQuery(q url.Values) (models.ExpenseFilter, error) {
 	var v sienna.ValidationError
 	for _, name := range []string{"category_source", "tax_id", "expense_id", "currency"} {
@@ -336,6 +370,7 @@ func ParseListQuery(q url.Values) (models.ExpenseFilter, error) {
 		MaxTotal:      it.MaxTotal,
 		Query:         it.Query,
 		CategoryIDs:   it.CategoryIDs,
+		GroupIDs:      it.GroupIDs,
 		Uncategorized: it.Uncategorized,
 		Sort:          it.Sort,
 	}

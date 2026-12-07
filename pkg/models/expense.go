@@ -36,9 +36,14 @@ type Expense struct {
 	// URL is the receipt's verification link; items are fetched from it.
 	URL   string
 	Items []Item
+	// GroupID is the category group of an expense without items (a lost
+	// receipt, entered by its total): what statistics count it in.
+	// Invalid when it has items or nobody chose a group.
+	GroupID pgtype.UUID
 	// Matched is the sum of the items that matched a list's item filters
-	// (ExpenseFilter.Query, CategoryIDs, Uncategorized); nil when the list
-	// had none.
+	// (ExpenseFilter.Query, CategoryIDs, GroupIDs, Uncategorized); nil
+	// when the list had none. An expense without items counts as one item
+	// of its whole total, in its group.
 	Matched *Amount
 }
 
@@ -159,10 +164,12 @@ type ExpenseFilter struct {
 	Merchant string
 	// MinTotal and MaxTotal bound the expense's total, inclusive.
 	MinTotal, MaxTotal *Amount
-	// Query, CategoryIDs and Uncategorized are item filters, as in
-	// ItemFilter: they keep expenses with at least one such item.
+	// Query, CategoryIDs, GroupIDs and Uncategorized are item filters, as
+	// in ItemFilter: they keep expenses with at least one such item, an
+	// expense without items standing as one.
 	Query         string
 	CategoryIDs   []pgtype.UUID
+	GroupIDs      []pgtype.UUID
 	Uncategorized bool
 	// Sort orders by IssuedAt (newest by default) or by Total.
 	Sort ItemSort
@@ -186,7 +193,7 @@ type CurrencySum struct {
 
 // ItemFilters reports whether f filters by items.
 func (f ExpenseFilter) ItemFilters() bool {
-	return f.Query != "" || len(f.CategoryIDs) > 0 || f.Uncategorized
+	return f.Query != "" || len(f.CategoryIDs) > 0 || len(f.GroupIDs) > 0 || f.Uncategorized
 }
 
 // Scope is who acts on a household's data: a user and their household.
@@ -205,13 +212,19 @@ type Merchant struct {
 	Location string
 }
 
-// ListedItem is an item with what its expense says about it.
+// ListedItem is an item with what its expense says about it. An expense
+// without items is listed as one, Missing: its whole total, no name or
+// category, its expense's group (GroupID, GroupName), and the expense's
+// ID as its own.
 type ListedItem struct {
 	Item
 	IssuedAt      time.Time
 	Currency      string
 	InvoiceNumber string
 	Merchant      Merchant
+	Missing       bool
+	GroupID       pgtype.UUID
+	GroupName     string
 }
 
 // ItemSort orders listed items; ties are broken by item ID.
@@ -230,9 +243,12 @@ const (
 
 // ItemFilter selects listed items; zero fields don't filter.
 type ItemFilter struct {
-	// CategoryIDs keeps items in any of these categories; with
-	// Uncategorized, items without a category too.
+	// CategoryIDs keeps items in any of these categories, GroupIDs those
+	// in these groups' categories and expenses without items in these
+	// groups, and Uncategorized items without a category and expenses
+	// without items or a group; together, any of them.
 	CategoryIDs   []pgtype.UUID
+	GroupIDs      []pgtype.UUID
 	Uncategorized bool
 	// Sources keeps items whose category was set this way.
 	Sources []CategorySource

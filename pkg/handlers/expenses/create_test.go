@@ -15,6 +15,7 @@ import (
 	"sitnis/pkg/handlers/expenses"
 	"sitnis/pkg/identity"
 	"sitnis/pkg/models"
+	expensessvc "sitnis/pkg/services/expenses"
 )
 
 type fakeCreator struct {
@@ -83,7 +84,12 @@ func TestCreate(t *testing.T) {
 		{"franc", user, nil, `{"total": 1250, "currency": "CHF", "issued_at": "2026-11-25T10:00:00Z", "merchant": "Café", "items": [{"name": "Kafa", "quantity_milli": 1000, "total": 1250}]}`, http.StatusCreated},
 		{"unsupported currency", user, nil, `{"total": 100, "currency": "JPY", "issued_at": "2026-11-25T10:00:00Z", "merchant": "x", "items": [{"name": "x", "quantity_milli": 1000, "total": 100}]}`, http.StatusUnprocessableEntity},
 		{"numeric currency", user, nil, `{"total": 100, "currency": "941", "issued_at": "2026-11-25T10:00:00Z", "merchant": "x", "items": [{"name": "x", "quantity_milli": 1000, "total": 100}]}`, http.StatusUnprocessableEntity},
-		{"no items", user, nil, `{"total": 100, "issued_at": "2026-11-25T10:00:00Z", "merchant": "x", "items": []}`, http.StatusUnprocessableEntity},
+		// A lost receipt: its total, maybe in a group, without items.
+		{"no items", user, nil, `{"total": 100, "issued_at": "2026-11-25T10:00:00Z", "merchant": "x", "items": []}`, http.StatusCreated},
+		{"no items in a group", user, nil, `{"total": 100, "issued_at": "2026-11-25T10:00:00Z", "merchant": "x", "category_group_id": "01a2524e-aa6f-7eb0-8a82-1720d2d6c6fd"}`, http.StatusCreated},
+		{"group with items", user, nil, `{"total": 100, "issued_at": "2026-11-25T10:00:00Z", "merchant": "x", "category_group_id": "01a2524e-aa6f-7eb0-8a82-1720d2d6c6fd", "items": [{"name": "x", "quantity_milli": 1000, "total": 100}]}`, http.StatusUnprocessableEntity},
+		{"invalid group", user, nil, `{"total": 100, "issued_at": "2026-11-25T10:00:00Z", "merchant": "x", "category_group_id": "nope"}`, http.StatusUnprocessableEntity},
+		{"unknown group", user, expensessvc.ErrGroupNotOwned, `{"total": 100, "issued_at": "2026-11-25T10:00:00Z", "merchant": "x", "category_group_id": "01a2524e-aa6f-7eb0-8a82-1720d2d6c6fd"}`, http.StatusUnprocessableEntity},
 		{"anonymous", nil, nil, valid, http.StatusUnauthorized},
 	}
 

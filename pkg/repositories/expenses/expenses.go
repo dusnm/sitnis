@@ -72,10 +72,11 @@ func (r *Repository) Insert(ctx context.Context, s models.Scope, e models.Expens
 		}
 
 		tag, err := tx.Exec(ctx, `
-			INSERT INTO expenses (id, owner_id, household_id, invoice_number, issued_at, total, currency, tax_id, merchant, location, url)
-			VALUES ($1, $2, $3, NULLIF($4, ''), $5, $6, $7, NULLIF($8, ''), $9, NULLIF($10, ''), NULLIF($11, ''))
+			INSERT INTO expenses (id, owner_id, household_id, invoice_number, issued_at, total, currency, tax_id, merchant, location, url, category_group_id)
+			VALUES ($1, $2, $3, NULLIF($4, ''), $5, $6, $7, NULLIF($8, ''), $9, NULLIF($10, ''), NULLIF($11, ''), $12)
 			ON CONFLICT (id) DO NOTHING`,
-			e.ID, s.UserID, s.HouseholdID, e.InvoiceNumber, e.IssuedAt, e.Total, e.Currency, e.TaxID, e.Merchant, e.Location, e.URL)
+			e.ID, s.UserID, s.HouseholdID, e.InvoiceNumber, e.IssuedAt, e.Total, e.Currency, e.TaxID, e.Merchant, e.Location, e.URL,
+			wholeBillGroup(e))
 		if repositories.IsUniqueViolation(err, "expenses_owner_id_invoice_number_key") {
 			return ErrDuplicateInvoice
 		}
@@ -104,14 +105,24 @@ func (r *Repository) Insert(ctx context.Context, s models.Scope, e models.Expens
 
 // columns selects an expense row; optional text columns read as "".
 const columns = `e.id, e.owner_id, e.household_id, COALESCE(e.invoice_number, ''), e.issued_at, e.total, e.currency,
-	COALESCE(e.tax_id, ''), e.merchant, COALESCE(e.location, ''), COALESCE(e.url, '')`
+	COALESCE(e.tax_id, ''), e.merchant, COALESCE(e.location, ''), COALESCE(e.url, ''), e.category_group_id`
 
 func scanExpense(row pgx.Row) (models.Expense, error) {
 	var e models.Expense
 	err := row.Scan(&e.ID, &e.OwnerID, &e.HouseholdID, &e.InvoiceNumber, &e.IssuedAt, &e.Total, &e.Currency,
-		&e.TaxID, &e.Merchant, &e.Location, &e.URL)
+		&e.TaxID, &e.Merchant, &e.Location, &e.URL, &e.GroupID)
 
 	return e, err
+}
+
+// wholeBillGroup is the group to store for e: its GroupID when it has no
+// items, else none.
+func wholeBillGroup(e models.Expense) pgtype.UUID {
+	if len(e.Items) > 0 {
+		return pgtype.UUID{}
+	}
+
+	return e.GroupID
 }
 
 // Get returns one of the household's expenses with its items, or
@@ -142,8 +153,9 @@ var expenseOrders = map[models.ItemSort]string{
 }
 
 // expenseConditions is the WHERE clause for f, and, when f filters by
-// items, the condition an item of e must meet (with i for the item), to
-// use again in the same query: its parameters are among c's.
+// items, the condition an item of e must meet (with i for its itemRows
+// line, so an expense without items stands as one), to use again in the
+// same query: its parameters are among c's.
 func expenseConditions(householdID pgtype.UUID, f models.ExpenseFilter) (c *conditions, item string) {
 	c = &conditions{}
 	c.add("e.household_id = ?", householdID)
@@ -180,15 +192,7 @@ func expenseConditions(householdID pgtype.UUID, f models.ExpenseFilter) (c *cond
 	// their parameter numbers follow c's.
 	ic := &conditions{args: c.args}
 	ic.add("i.expense_id = e.id AND i.household_id = e.household_id")
-
-	switch {
-	case len(f.CategoryIDs) > 0 && f.Uncategorized:
-		ic.add("(i.category_id = ANY(?) OR i.category_id IS NULL)", f.CategoryIDs)
-	case len(f.CategoryIDs) > 0:
-		ic.add("i.category_id = ANY(?)", f.CategoryIDs)
-	case f.Uncategorized:
-		ic.add("i.category_id IS NULL")
-	}
+	categorized(ic, f.CategoryIDs, f.GroupIDs, f.Uncategorized)
 
 	if f.Query != "" {
 		ic.add(`i.name ILIKE ? ESCAPE '\'`, likePattern(f.Query))
@@ -196,7 +200,7 @@ func expenseConditions(householdID pgtype.UUID, f models.ExpenseFilter) (c *cond
 
 	c.args = ic.args
 	item = strings.Join(ic.parts, " AND ")
-	c.parts = append(c.parts, "EXISTS (SELECT 1 FROM expense_items i WHERE "+item+")")
+	c.parts = append(c.parts, "EXISTS (SELECT 1 FROM "+itemRows+" i WHERE "+item+")")
 
 	return c, item
 }
@@ -215,7 +219,7 @@ func (r *Repository) List(ctx context.Context, householdID pgtype.UUID, f models
 
 	matched := "NULL::bigint"
 	if item != "" {
-		matched = "(SELECT COALESCE(sum(i.total), 0) FROM expense_items i WHERE " + item + ")"
+		matched = "(SELECT COALESCE(sum(i.total), 0) FROM " + itemRows + " i WHERE " + item + ")"
 	}
 
 	totals, err := sums(ctx, r.db, `SELECT e.currency, count(*), sum(e.total)::bigint, sum(`+matched+`)::bigint
@@ -245,7 +249,7 @@ func (r *Repository) List(ctx context.Context, householdID pgtype.UUID, f models
 		var e models.Expense
 		var m pgtype.Int8
 		err := row.Scan(&e.ID, &e.OwnerID, &e.HouseholdID, &e.InvoiceNumber, &e.IssuedAt, &e.Total, &e.Currency,
-			&e.TaxID, &e.Merchant, &e.Location, &e.URL, &m)
+			&e.TaxID, &e.Merchant, &e.Location, &e.URL, &e.GroupID, &m)
 		if m.Valid {
 			a := models.Amount(m.Int64)
 			e.Matched = &a
@@ -338,7 +342,7 @@ func (r *Repository) items(ctx context.Context, householdID pgtype.UUID, expense
 }
 
 // Update replaces a manual expense's fields (time, total, currency,
-// merchant) and items; any member may. A receipt expense returns
+// merchant, and without items its group) and items; any member may. A receipt expense returns
 // ErrReceiptReadOnly: its details come from the receipt. Unknown expenses
 // give repositories.ErrNotFound.
 func (r *Repository) Update(ctx context.Context, householdID pgtype.UUID, e models.Expense) error {
@@ -357,13 +361,41 @@ func (r *Repository) Update(ctx context.Context, householdID pgtype.UUID, e mode
 		}
 
 		if _, err := tx.Exec(ctx, `
-			UPDATE expenses SET issued_at = $3, total = $4, currency = $5, merchant = $6
+			UPDATE expenses SET issued_at = $3, total = $4, currency = $5, merchant = $6, category_group_id = $7
 			WHERE id = $1 AND household_id = $2`,
-			e.ID, householdID, e.IssuedAt, e.Total, e.Currency, e.Merchant); err != nil {
+			e.ID, householdID, e.IssuedAt, e.Total, e.Currency, e.Merchant, wholeBillGroup(e)); err != nil {
 			return err
 		}
 
 		return replaceItems(ctx, tx, owner, householdID, e.ID, e.Items)
+	})
+}
+
+// ErrHasItems means an expense with items can't have a group: its items'
+// categories say what it was spent on.
+var ErrHasItems = errors.New("expense has items")
+
+// SetGroup puts one of the household's expenses without items in a
+// category group (invalid: none). An expense with items is ErrHasItems,
+// an unknown one repositories.ErrNotFound. The group must be the
+// household's; the service checks.
+func (r *Repository) SetGroup(ctx context.Context, householdID, id, groupID pgtype.UUID) error {
+	return repositories.InTx(ctx, r.db, func(tx pgx.Tx) error {
+		var items bool
+		err := tx.QueryRow(ctx, `
+			SELECT EXISTS (SELECT 1 FROM expense_items i WHERE i.expense_id = e.id)
+			FROM expenses e WHERE e.id = $1 AND e.household_id = $2 FOR UPDATE`, id, householdID).Scan(&items)
+		if err != nil {
+			return repositories.NotFound(err)
+		}
+
+		if items {
+			return ErrHasItems
+		}
+
+		_, err = tx.Exec(ctx, `UPDATE expenses SET category_group_id = $3 WHERE id = $1 AND household_id = $2`, id, householdID, groupID)
+
+		return err
 	})
 }
 
@@ -393,6 +425,15 @@ func expenseOwner(ctx context.Context, tx pgx.Tx, householdID, expenseID pgtype.
 func replaceItems(ctx context.Context, tx pgx.Tx, ownerID, householdID, expenseID pgtype.UUID, items []models.Item) error {
 	if _, err := tx.Exec(ctx, `DELETE FROM expense_items WHERE expense_id = $1 AND household_id = $2`, expenseID, householdID); err != nil {
 		return err
+	}
+
+	if len(items) > 0 {
+		// Its items now say what it was spent on.
+		if _, err := tx.Exec(ctx, `
+			UPDATE expenses SET category_group_id = NULL
+			WHERE id = $1 AND household_id = $2 AND category_group_id IS NOT NULL`, expenseID, householdID); err != nil {
+			return err
+		}
 	}
 
 	return insertItems(ctx, tx, ownerID, householdID, expenseID, items)
@@ -556,10 +597,11 @@ func (r *Repository) ApplyReceipt(ctx context.Context, householdID, id pgtype.UU
 	return repositories.InTx(ctx, r.db, func(tx pgx.Tx) error {
 		var owner pgtype.UUID
 		err := tx.QueryRow(ctx, `
-			UPDATE expenses SET tax_id = NULLIF($3, ''), merchant = $4, location = NULLIF($5, '')
+			UPDATE expenses SET tax_id = NULLIF($3, ''), merchant = $4, location = NULLIF($5, ''),
+				category_group_id = CASE WHEN $6 THEN NULL ELSE category_group_id END
 			WHERE id = $1 AND household_id = $2
 			RETURNING owner_id`,
-			id, householdID, rc.TaxID, rc.Merchant, rc.Location).Scan(&owner)
+			id, householdID, rc.TaxID, rc.Merchant, rc.Location, len(rc.Items) > 0).Scan(&owner)
 		if err != nil {
 			return repositories.NotFound(err)
 		}

@@ -243,6 +243,10 @@ func (s *Service) make(ctx context.Context, c repo.Candidate, month time.Time, o
 // uncategorized names spending without a category.
 const uncategorized = "Nekategorizovano"
 
+// wholeBill follows a group's name on the line of its receipts without
+// items.
+const wholeBill = "računi bez stavki"
+
 // build gathers a user's report; false when it would be empty.
 func (s *Service) build(ctx context.Context, c repo.Candidate, month time.Time, offset int) (pdfreport.Data, bool, error) {
 	h, err := s.d.Households.Get(ctx, c.HouseholdID)
@@ -303,7 +307,10 @@ func (s *Service) build(ctx context.Context, c repo.Candidate, month time.Time, 
 		}
 
 		name := cat.Name
-		if !cat.ID.Valid || name == "" {
+		switch {
+		case cat.WholeBill:
+			name += " · " + wholeBill
+		case !cat.ID.Valid || name == "":
 			name = uncategorized
 		}
 

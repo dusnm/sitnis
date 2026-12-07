@@ -1623,6 +1623,71 @@
                 }
             }
         },
+        "/api/v1/expenses/{id}/group": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Sets or clears (empty category_group_id) the category group of an expense without items, such as a lost receipt entered by its total, receipt or manual; statistics count it in that group. An expense with items is 409 (code has_items): categorize its items instead.",
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "expenses"
+                ],
+                "summary": "Put an expense without items in a group",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Expense ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Group",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/SetExpenseGroupRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "404": {
+                        "description": "No such expense",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "409": {
+                        "description": "The expense has items (code has_items)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid or unknown group (code group_not_found)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/household": {
             "get": {
                 "security": [
@@ -3717,11 +3782,15 @@
             "type": "object",
             "required": [
                 "issued_at",
-                "items",
                 "merchant",
                 "total"
             ],
             "properties": {
+                "category_group_id": {
+                    "description": "CategoryGroupID is the category group of a receipt without items;\nnot allowed with items.",
+                    "type": "string",
+                    "format": "uuid"
+                },
                 "currency": {
                     "description": "Currency is one of the display currencies; optional, RSD by default.",
                     "type": "string",
@@ -3746,7 +3815,7 @@
                     "example": "2026-11-25T18:30:52Z"
                 },
                 "items": {
-                    "description": "Items must add up to Total; an expense without details is one item.",
+                    "description": "Items must add up to Total. Empty for a receipt without items (a lost\none, entered by its total), which CategoryGroupID may put in a group.",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/CreateExpenseItem"
@@ -3819,6 +3888,11 @@
         "Expense": {
             "type": "object",
             "properties": {
+                "category_group_id": {
+                    "description": "CategoryGroupID is the category group of an expense without items;\nabsent when it has items or none was chosen.",
+                    "type": "string",
+                    "format": "uuid"
+                },
                 "currency": {
                     "type": "string"
                 },
@@ -3841,7 +3915,7 @@
                     "type": "string"
                 },
                 "matched_total": {
-                    "description": "MatchedTotal is the sum of the items that match the list's item\nfilters (q, category_id, uncategorized), in minor units of\nCurrency; absent without them.",
+                    "description": "MatchedTotal is the sum of the items that match the list's item\nfilters (q, category_id, category_group_id, uncategorized), in minor\nunits of Currency, an expense without items counting as one; absent\nwithout them.",
                     "type": "integer"
                 },
                 "merchant": {
@@ -4002,6 +4076,14 @@
         "ItemDetails": {
             "type": "object",
             "properties": {
+                "category_group_id": {
+                    "description": "CategoryGroupID and CategoryGroupName are that expense's group;\nabsent without one.",
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "category_group_name": {
+                    "type": "string"
+                },
                 "category_id": {
                     "description": "CategoryID, CategoryName and CategorySource as in ExpenseItem.",
                     "type": "string"
@@ -4039,6 +4121,10 @@
                 },
                 "merchant": {
                     "$ref": "#/definitions/Merchant"
+                },
+                "missing_items": {
+                    "description": "MissingItems marks the line of an expense without items.",
+                    "type": "boolean"
                 },
                 "name": {
                     "type": "string"
@@ -4552,6 +4638,16 @@
                 }
             }
         },
+        "SetExpenseGroupRequest": {
+            "type": "object",
+            "properties": {
+                "category_group_id": {
+                    "description": "CategoryGroupID is the group to put the expense in; \"\" or null\ntakes it out of any.",
+                    "type": "string",
+                    "format": "uuid"
+                }
+            }
+        },
         "SetItemCategoryRequest": {
             "type": "object",
             "properties": {
@@ -4741,6 +4837,10 @@
                 "category_id": {
                     "type": "string"
                 },
+                "group_id": {
+                    "description": "GroupID, with WholeBill, is the group whose receipts without items\nthis line is; Name is then the group's.",
+                    "type": "string"
+                },
                 "name": {
                     "type": "string"
                 },
@@ -4749,6 +4849,9 @@
                 },
                 "total": {
                     "type": "integer"
+                },
+                "whole_bill": {
+                    "type": "boolean"
                 }
             }
         },
@@ -5061,11 +5164,15 @@
             "type": "object",
             "required": [
                 "issued_at",
-                "items",
                 "merchant",
                 "total"
             ],
             "properties": {
+                "category_group_id": {
+                    "description": "CategoryGroupID as in CreateExpenseRequest.",
+                    "type": "string",
+                    "format": "uuid"
+                },
                 "currency": {
                     "description": "Currency is an ISO 4217 code; optional, RSD by default.",
                     "type": "string",

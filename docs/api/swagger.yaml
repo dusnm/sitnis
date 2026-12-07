@@ -94,6 +94,12 @@ definitions:
     type: object
   CreateExpenseRequest:
     properties:
+      category_group_id:
+        description: |-
+          CategoryGroupID is the category group of a receipt without items;
+          not allowed with items.
+        format: uuid
+        type: string
       currency:
         default: RSD
         description: Currency is one of the display currencies; optional, RSD by default.
@@ -116,8 +122,9 @@ definitions:
         format: date-time
         type: string
       items:
-        description: Items must add up to Total; an expense without details is one
-          item.
+        description: |-
+          Items must add up to Total. Empty for a receipt without items (a lost
+          one, entered by its total), which CategoryGroupID may put in a group.
         items:
           $ref: '#/definitions/CreateExpenseItem'
         type: array
@@ -129,7 +136,6 @@ definitions:
         type: integer
     required:
     - issued_at
-    - items
     - merchant
     - total
     type: object
@@ -174,6 +180,12 @@ definitions:
     type: object
   Expense:
     properties:
+      category_group_id:
+        description: |-
+          CategoryGroupID is the category group of an expense without items;
+          absent when it has items or none was chosen.
+        format: uuid
+        type: string
       currency:
         type: string
       id:
@@ -191,8 +203,9 @@ definitions:
       matched_total:
         description: |-
           MatchedTotal is the sum of the items that match the list's item
-          filters (q, category_id, uncategorized), in minor units of
-          Currency; absent without them.
+          filters (q, category_id, category_group_id, uncategorized), in minor
+          units of Currency, an expense without items counting as one; absent
+          without them.
         type: integer
       merchant:
         type: string
@@ -316,6 +329,14 @@ definitions:
     type: object
   ItemDetails:
     properties:
+      category_group_id:
+        description: |-
+          CategoryGroupID and CategoryGroupName are that expense's group;
+          absent without one.
+        format: uuid
+        type: string
+      category_group_name:
+        type: string
       category_id:
         description: CategoryID, CategoryName and CategorySource as in ExpenseItem.
         type: string
@@ -343,6 +364,9 @@ definitions:
         type: string
       merchant:
         $ref: '#/definitions/Merchant'
+      missing_items:
+        description: MissingItems marks the line of an expense without items.
+        type: boolean
       name:
         type: string
       owner_id:
@@ -722,6 +746,15 @@ definitions:
       user_agent:
         type: string
     type: object
+  SetExpenseGroupRequest:
+    properties:
+      category_group_id:
+        description: |-
+          CategoryGroupID is the group to put the expense in; "" or null
+          takes it out of any.
+        format: uuid
+        type: string
+    type: object
   SetItemCategoryRequest:
     properties:
       category_id:
@@ -865,12 +898,19 @@ definitions:
     properties:
       category_id:
         type: string
+      group_id:
+        description: |-
+          GroupID, with WholeBill, is the group whose receipts without items
+          this line is; Name is then the group's.
+        type: string
       name:
         type: string
       previous_total:
         type: integer
       total:
         type: integer
+      whole_bill:
+        type: boolean
     type: object
   StatsCurrency:
     properties:
@@ -1086,6 +1126,10 @@ definitions:
     type: object
   UpdateExpenseRequest:
     properties:
+      category_group_id:
+        description: CategoryGroupID as in CreateExpenseRequest.
+        format: uuid
+        type: string
       currency:
         default: RSD
         description: Currency is an ISO 4217 code; optional, RSD by default.
@@ -1107,7 +1151,6 @@ definitions:
         type: integer
     required:
     - issued_at
-    - items
     - merchant
     - total
     type: object
@@ -2235,6 +2278,51 @@ paths:
       security:
       - BearerAuth: []
       summary: Replace an expense
+      tags:
+      - expenses
+  /api/v1/expenses/{id}/group:
+    put:
+      consumes:
+      - application/json
+      description: 'Sets or clears (empty category_group_id) the category group of
+        an expense without items, such as a lost receipt entered by its total, receipt
+        or manual; statistics count it in that group. An expense with items is 409
+        (code has_items): categorize its items instead.'
+      parameters:
+      - description: Expense ID
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Group
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/SetExpenseGroupRequest'
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "404":
+          description: No such expense
+          schema:
+            $ref: '#/definitions/Problem'
+        "409":
+          description: The expense has items (code has_items)
+          schema:
+            $ref: '#/definitions/Problem'
+        "422":
+          description: Invalid or unknown group (code group_not_found)
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: Put an expense without items in a group
       tags:
       - expenses
   /api/v1/household:

@@ -31,6 +31,9 @@ const MaxRows = 100_000
 // page is how many items are read at a time.
 const page = 1000
 
+// MissingItems names the row of a receipt without items.
+const MissingItems = "Stavke nedostaju"
+
 // ErrTooMany means more than MaxRows items match: narrow the filters.
 var ErrTooMany = errors.New("too many items to export")
 
@@ -229,16 +232,23 @@ func (b *builder) items(items []models.ListedItem) spreadsheet.Sheet {
 		at := it.IssuedAt.In(b.loc)
 		amount := major(int64(it.Total), it.Currency)
 
-		var unit any
+		var quantity, unit any
 		if it.Quantity > 0 {
+			quantity = float64(it.Quantity) / 1000
 			unit = math.Round(amount/(float64(it.Quantity)/1000)*10000) / 10000
 		}
 
-		category, group := b.categoryOf(it.Item)
+		name, category, group := it.Name, "", ""
+		if it.Missing {
+			// A receipt without items: its whole total, in its group.
+			name, group = MissingItems, it.GroupName
+		} else {
+			category, group = b.categoryOf(it.Item)
+		}
 
 		row := []any{
 			at, at, text(it.Merchant.Name), text(it.Merchant.TaxID), text(it.Merchant.Location),
-			text(it.Name), text(it.GTIN), float64(it.Quantity) / 1000, unit, amount, it.Currency,
+			text(name), text(it.GTIN), quantity, unit, amount, it.Currency,
 			b.convert(int64(it.Total), it.Currency), text(category), text(group),
 		}
 		if b.shared {
@@ -367,7 +377,7 @@ func (b *builder) filters(f models.ItemFilter, cats []models.Category, groups []
 		add("PIB", f.TaxID)
 	}
 
-	if len(f.CategoryIDs) > 0 || f.Uncategorized {
+	if len(f.CategoryIDs) > 0 || len(f.GroupIDs) > 0 || f.Uncategorized {
 		add("Kategorije", b.categoryFilter(f, cats, groups))
 	}
 
@@ -424,6 +434,12 @@ func (b *builder) categoryFilter(f models.ItemFilter, cats []models.Category, gr
 	for _, c := range cats {
 		if asked[c.ID] {
 			parts = append(parts, c.Name)
+		}
+	}
+
+	for _, g := range groups {
+		if slices.Contains(f.GroupIDs, g.ID) {
+			parts = append(parts, "grupa "+g.Name)
 		}
 	}
 

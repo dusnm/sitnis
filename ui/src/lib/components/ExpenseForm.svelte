@@ -4,6 +4,7 @@
 	import CategorySelect from '#lib/components/CategorySelect.svelte';
 	import DateField from '#lib/components/DateField.svelte';
 	import Field from '#lib/components/Field.svelte';
+	import GroupSelect from '#lib/components/GroupSelect.svelte';
 	import TimeField from '#lib/components/TimeField.svelte';
 	import { currencyName, DISPLAY_CURRENCIES, fromLocalInput, money, parseMoney, toLocalInput } from '#lib/format.ts';
 	import { fieldMessage, message } from '#lib/messages.ts';
@@ -53,11 +54,16 @@
 				}))
 			: [{ name: '', quantity: '1', total: '' }]
 	);
+	// Without items: a lost receipt, known by its total, which counts
+	// whole toward a group. An edited expense keeps its kind.
+	let whole = $state(seed ? !seed.items.length : false);
+	let wholeTotal = $state(seed && !seed.items.length ? fmt(seed.total) : '');
+	let groupID = $state(seed?.category_group_id ?? '');
 	let error = $state('');
 	let fields = $state<Record<string, string>>({});
 	let busy = $state(false);
 
-	const sum = $derived(rows.reduce((s, r) => s + (parseMoney(r.total) ?? 0), 0));
+	const sum = $derived(whole ? (parseMoney(wholeTotal) ?? 0) : rows.reduce((s, r) => s + (parseMoney(r.total) ?? 0), 0));
 
 	function quantityMilli(s: string): number | null {
 		const n = Number(s.trim().replace(',', '.'));
@@ -70,7 +76,7 @@
 		fields = {};
 
 		const items = [];
-		for (const [i, r] of rows.entries()) {
+		for (const [i, r] of (whole ? [] : rows).entries()) {
 			const total = parseMoney(r.total);
 			const q = quantityMilli(r.quantity);
 			if (!r.name.trim() || total === null || q === null) {
@@ -87,7 +93,7 @@
 		}
 
 		if (sum <= 0) {
-			error = 'Ukupan iznos mora biti veći od nule.';
+			error = whole ? 'Unesite ukupan iznos, npr. 450 ili 1.234,50.' : 'Ukupan iznos mora biti veći od nule.';
 			return;
 		}
 
@@ -98,7 +104,8 @@
 				total: sum,
 				currency,
 				merchant: merchant.trim(),
-				items
+				items,
+				category_group_id: whole ? groupID || undefined : undefined
 			});
 		} catch (err) {
 			error = message(err);
@@ -136,7 +143,27 @@
 	</div>
 
 	<div class="card stack">
-		<h2>Stavke</h2>
+		<div class="spread">
+			<h2>{whole ? 'Iznos' : 'Stavke'}</h2>
+			<div class="switch" role="group" aria-label="Šta je poznato">
+				<button type="button" class:on={!whole} aria-pressed={!whole} onclick={() => (whole = false)}>Sa stavkama</button>
+				<button type="button" class:on={whole} aria-pressed={whole} onclick={() => (whole = true)}>Samo ukupan iznos</button>
+			</div>
+		</div>
+		{#if whole}
+			<p class="small muted">
+				Za izgubljen račun: unesite ukupan iznos i izaberite grupu kategorija u koju se ceo račun računa. U Stavkama se prikazuje
+				kao „Stavke nedostaju”.
+			</p>
+			<div class="two">
+				<Field label="Ukupan iznos" error={fields.total}>
+					<input bind:value={wholeTotal} inputmode="decimal" placeholder="npr. 1.234,50" required />
+				</Field>
+				<Field label="Grupa" error={fields.category_group_id}>
+					<GroupSelect value={groupID} onchange={(g) => (groupID = g)} />
+				</Field>
+			</div>
+		{:else}
 		{#each rows as r, i (i)}
 			<div class="item">
 				<input class="name" bind:value={r.name} placeholder="Naziv" aria-label="Naziv stavke" required />
@@ -160,6 +187,7 @@
 			</button>
 			<div>Ukupno: <strong class="num">{money(sum, currency)}</strong></div>
 		</div>
+		{/if}
 	</div>
 
 	<div class="row">

@@ -44,6 +44,7 @@ func (f fakeStore) Categories(_ context.Context, fl stats.Filter) ([]stats.Categ
 		{Category: drinks, Name: "Sokovi", Currency: "RSD", Total: 5000, Group: groceries, GroupName: "Namirnice"},
 		{Name: "", Currency: "RSD", Total: 20000},
 		{Name: "", Currency: "GBP", Total: 999},
+		{Currency: "RSD", Total: 4000, Group: groceries, GroupName: "Namirnice", WholeBill: true},
 	}, nil
 }
 
@@ -131,13 +132,15 @@ func TestReport(t *testing.T) {
 		t.Fatalf("rates used %v", r.RatesUsed)
 	}
 
-	if len(r.Categories) != 3 || r.Categories[0].Name != "Hrana" || r.Categories[0].Total != 30000+147063 || r.Categories[0].Previous != 100000 ||
-		r.Categories[1].ID.Valid || r.Categories[1].Total != 20000 || r.Categories[2].Total != 5000 {
+	// Receipts without items in a group are a line of their own.
+	if len(r.Categories) != 4 || r.Categories[0].Name != "Hrana" || r.Categories[0].Total != 30000+147063 || r.Categories[0].Previous != 100000 ||
+		r.Categories[1].ID.Valid || r.Categories[1].Total != 20000 || r.Categories[2].Total != 5000 ||
+		!r.Categories[3].WholeBill || r.Categories[3].Name != "Namirnice" || r.Categories[3].Total != 4000 {
 		t.Fatalf("categories %+v", r.Categories)
 	}
 
-	// Groups sum their categories; uncategorized spending stays apart.
-	if len(r.Groups) != 2 || r.Groups[0].Name != "Namirnice" || r.Groups[0].Total != 30000+147063+5000 || r.Groups[0].Previous != 100000 ||
+	// Groups sum their categories and receipts; uncategorized spending stays apart.
+	if len(r.Groups) != 2 || r.Groups[0].Name != "Namirnice" || r.Groups[0].Total != 30000+147063+5000+4000 || r.Groups[0].Previous != 100000 ||
 		r.Groups[1].ID.Valid || r.Groups[1].Total != 20000 {
 		t.Fatalf("groups %+v", r.Groups)
 	}

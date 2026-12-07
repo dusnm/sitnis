@@ -93,6 +93,9 @@ type CategoryLine struct {
 	ID              pgtype.UUID
 	Name            string
 	Total, Previous int64
+	// WholeBill marks receipts without items in a group: ID and Name are
+	// then the group's.
+	WholeBill bool
 }
 
 // Point is spending in the bucket starting on Start (a date).
@@ -248,15 +251,16 @@ func (s *Service) Report(ctx context.Context, sc models.Scope, q Query) (Report,
 
 	// Categories, now and before.
 	type catKey struct {
-		id   pgtype.UUID
-		name string
+		id    pgtype.UUID
+		name  string
+		whole bool
 	}
 
 	cats, groups := map[catKey]*CategoryLine{}, map[catKey]*CategoryLine{}
 	add := func(m map[catKey]*CategoryLine, k catKey, v int64, previous bool) {
 		line := m[k]
 		if line == nil {
-			line = &CategoryLine{ID: k.id, Name: k.name}
+			line = &CategoryLine{ID: k.id, Name: k.name, WholeBill: k.whole}
 			m[k] = line
 		}
 
@@ -274,8 +278,14 @@ func (s *Service) Report(ctx context.Context, sc models.Scope, q Query) (Report,
 				continue
 			}
 
-			add(cats, catKey{c.Category, c.Name}, v, previous)
-			add(groups, catKey{c.Group, c.GroupName}, v, previous)
+			// By category, a group's receipts without items are a line of
+			// their own; by group, they're the group's like its categories.
+			if c.WholeBill {
+				add(cats, catKey{c.Group, c.GroupName, true}, v, previous)
+			} else {
+				add(cats, catKey{c.Category, c.Name, false}, v, previous)
+			}
+			add(groups, catKey{c.Group, c.GroupName, false}, v, previous)
 		}
 	}
 

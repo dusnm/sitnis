@@ -70,6 +70,7 @@ var rules = []rule{
 	{expensesrepo.ErrDuplicateInvoice, http.StatusConflict, "This receipt was already imported.", "duplicate_receipt"},
 	{expenses.ErrReceiptReadOnly, http.StatusConflict, "Receipt expenses can't be edited; their details come from the receipt.", "receipt_read_only"},
 	{expenses.ErrIDTaken, http.StatusConflict, "An expense or item with this ID already exists.", "id_taken"},
+	{expenses.ErrHasItems, http.StatusConflict, "An expense with items can't be put in a group; categorize its items instead.", "has_items"},
 	{expensesrepo.ErrIDTaken, http.StatusConflict, "An expense with this ID already exists.", "id_taken"},
 	{auth.ErrEmailTaken, http.StatusConflict, "An account with this email already exists.", "email_taken"},
 
@@ -86,6 +87,7 @@ var rules = []rule{
 	{auth.ErrPasswordLength, http.StatusUnprocessableEntity, "The password must be 8 to 1024 bytes long.", "password_length"},
 
 	{expenses.ErrCategoryNotOwned, http.StatusUnprocessableEntity, "The category does not exist.", "category_not_found"},
+	{expenses.ErrGroupNotOwned, http.StatusUnprocessableEntity, "The category group does not exist.", "group_not_found"},
 	{users.ErrSameCurrency, http.StatusUnprocessableEntity, "The secondary currency must differ from the display currency.", "same_currency"},
 	{users.ErrInvalidPhoto, http.StatusUnprocessableEntity, "The photo must be a JPEG, PNG, WebP or HEIF (HEIC) image.", "invalid_photo"},
 	{users.ErrPhotoTooLarge, http.StatusRequestEntityTooLarge, "The photo must be at most 15 MiB and 40 megapixels.", "photo_too_large"},

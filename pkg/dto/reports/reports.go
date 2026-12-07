@@ -39,8 +39,12 @@ type RatesInfo struct {
 // uncategorized spending (items without a category, and amounts not
 // itemized yet).
 type Category struct {
-	CategoryID    string `json:"category_id,omitempty"`
-	Name          string `json:"name,omitempty"`
+	CategoryID string `json:"category_id,omitempty"`
+	Name       string `json:"name,omitempty"`
+	// GroupID, with WholeBill, is the group whose receipts without items
+	// this line is; Name is then the group's.
+	GroupID       string `json:"group_id,omitempty"`
+	WholeBill     bool   `json:"whole_bill,omitempty"`
 	Total         int64  `json:"total"`
 	PreviousTotal int64  `json:"previous_total"`
 } //	@name	StatsCategory
@@ -150,7 +154,10 @@ func FromReport(r svc.Report) Stats {
 
 	for _, c := range r.Categories {
 		line := Category{Name: c.Name, Total: c.Total, PreviousTotal: c.Previous}
-		if c.ID.Valid {
+		switch {
+		case c.WholeBill:
+			line.GroupID, line.WholeBill = dto.FormatID(c.ID), true
+		case c.ID.Valid:
 			line.CategoryID = dto.FormatID(c.ID)
 		}
 		out.ByCategory = append(out.ByCategory, line)

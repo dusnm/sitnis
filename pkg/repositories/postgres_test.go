@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"math/big"
 	"math/rand/v2"
 	"net/netip"
@@ -2355,6 +2356,16 @@ func TestJoinKeepsGroups(t *testing.T) {
 			t.Fatal(err)
 		}
 
+		// Receipts without items, one in each of those groups.
+		lost := map[string]pgtype.UUID{}
+		for name, g := range map[string]pgtype.UUID{"Vozila": vozila.ID, "Sport": sport.ID, "Životinje": gg["Ljubimci"]} {
+			x := models.Expense{ID: models.NewID(), IssuedAt: time.Now(), Total: 100, Currency: "RSD", Merchant: name, GroupID: g}
+			if err := expenses.New(tx).Insert(ctx, sc(guest), x); err != nil {
+				t.Fatal(err)
+			}
+			lost[name] = x.ID
+		}
+
 		code := []byte("join-keeps-groups-0123456789abcd")
 		hh := households.New(tx)
 		if err := hh.CreateInvite(ctx, host.ID, host.ID, code, time.Now().Add(time.Hour)); err != nil {
@@ -2372,6 +2383,13 @@ func TestJoinKeepsGroups(t *testing.T) {
 		}
 		if got["Auto"] != hg["Vozila"] || got["Bicikl"] != hg["Ostalo"] || got["Mačke"] != hg["Ljubimci"] {
 			t.Fatalf("groups after joining: Auto %v, Bicikl %v, Mačke %v; host's %v", got["Auto"], got["Bicikl"], got["Mačke"], hg)
+		}
+
+		// The same code, else the same name, else Ostalo.
+		for name, want := range map[string]string{"Vozila": "Vozila", "Sport": "Ostalo", "Životinje": "Ljubimci"} {
+			if x, _ := expenses.New(tx).Get(ctx, host.ID, lost[name]); x.GroupID != hg[want] {
+				t.Errorf("receipt in %s after joining: group %v, want %s %v", name, x.GroupID, want, hg[want])
+			}
 		}
 
 		if _, err := tx.Exec(ctx, `SET CONSTRAINTS ALL IMMEDIATE`); err != nil {
@@ -2598,4 +2616,198 @@ func (f fakePriceList) Codes(_ context.Context, _, names []string) (map[string]i
 
 func (f fakePriceList) SimilarCodes(context.Context, []string) (map[string]int, error) {
 	return map[string]int{}, nil
+}
+
+// A receipt without items (a lost one, entered by its total) is listed as
+// one item row, counts in its group, and moves with group changes.
+func TestWholeBills(t *testing.T) {
+	withTx(t, func(ctx context.Context, tx pgx.Tx) {
+		cats, repo := categories.New(tx), expenses.New(tx)
+		u := newUser(t, ctx, tx, "whole-bills")
+		if err := cats.InsertDefaults(ctx, u.ID); err != nil {
+			t.Fatal(err)
+		}
+
+		byCode, _ := cats.ByCode(ctx, u.ID)
+		list, _ := cats.List(ctx, u.ID)
+		groupOf := map[pgtype.UUID]pgtype.UUID{}
+		for _, c := range list {
+			groupOf[c.ID] = c.GroupID
+		}
+
+		dairy := byCode[1]
+		food := groupOf[dairy]
+		day := func(d int) time.Time { return time.Date(2026, 12, d, 10, 0, 0, 0, time.UTC) }
+
+		shop := models.Expense{ID: models.NewID(), IssuedAt: day(2), Total: 30000, Currency: "RSD", Merchant: "Maxi",
+			Items: []models.Item{
+				{ID: models.NewID(), Name: "Jogurt", Quantity: 1000, Total: 20000, CategoryID: dairy, CategorySource: models.CategoryByUser},
+				{ID: models.NewID(), Name: "Kesa", Quantity: 1000, Total: 10000},
+			}}
+		lost := models.Expense{ID: models.NewID(), IssuedAt: day(3), Total: 50000, Currency: "RSD", Merchant: "Lidl", GroupID: food}
+		unsorted := models.Expense{ID: models.NewID(), IssuedAt: day(4), Total: 7000, Currency: "RSD", Merchant: "Pijaca"}
+		pending := models.Expense{ID: models.NewID(), InvoiceNumber: "INV-" + models.NewID().String(), IssuedAt: day(5), Total: 9900,
+			Currency: "RSD", Merchant: "", URL: "https://suf.purs.gov.rs/v/?vl=W"}
+		// A group with items is dropped: the items say what it was.
+		withItems := models.Expense{ID: models.NewID(), IssuedAt: day(6), Total: 100, Currency: "RSD", Merchant: "x", GroupID: food,
+			Items: []models.Item{{ID: models.NewID(), Name: "x", Quantity: 1000, Total: 100}}}
+		for _, e := range []models.Expense{shop, lost, unsorted, pending, withItems} {
+			if err := repo.Insert(ctx, sc(u), e); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		if got, _ := repo.Get(ctx, u.ID, lost.ID); got.GroupID != food {
+			t.Fatalf("lost receipt's group %v, want %v", got.GroupID, food)
+		}
+		if got, _ := repo.Get(ctx, u.ID, withItems.ID); got.GroupID.Valid {
+			t.Fatalf("an expense with items has group %v", got.GroupID)
+		}
+
+		// Items: one row for each receipt without items, its whole total.
+		items := func(f models.ItemFilter) map[string]models.ListedItem {
+			t.Helper()
+			list, totals, err := repo.ListItems(ctx, u.ID, f, 0, 0)
+			if err != nil || totals.Count != len(list) {
+				t.Fatalf("%+v: %v (count %d), %v", f, list, totals.Count, err)
+			}
+
+			out := map[string]models.ListedItem{}
+			for _, it := range list {
+				key := it.Name
+				if it.Missing {
+					key = "missing " + it.Merchant.Name
+				}
+				out[key] = it
+			}
+
+			return out
+		}
+
+		all := items(models.ItemFilter{})
+		if len(all) != 6 {
+			t.Fatalf("all rows: %v", slices.Collect(maps.Keys(all)))
+		}
+		if m := all["missing Lidl"]; m.ExpenseID != lost.ID || m.ID != lost.ID || m.Total != 50000 || m.GroupID != food ||
+			m.GroupName != "Namirnice" || m.CategoryID.Valid || m.Name != "" {
+			t.Fatalf("lost receipt's row %+v", m)
+		}
+		if _, err := repo.GetItem(ctx, u.ID, lost.ID); !errors.Is(err, repositories.ErrNotFound) {
+			t.Fatalf("GetItem(receipt without items) = %v", err)
+		}
+
+		keys := func(m map[string]models.ListedItem) []string {
+			out := slices.Collect(maps.Keys(m))
+			slices.Sort(out)
+			return out
+		}
+		for name, c := range map[string]struct {
+			f    models.ItemFilter
+			want []string
+		}{
+			"group":         {models.ItemFilter{GroupIDs: []pgtype.UUID{food}}, []string{"Jogurt", "missing Lidl"}},
+			"category":      {models.ItemFilter{CategoryIDs: []pgtype.UUID{dairy}}, []string{"Jogurt"}},
+			"uncategorized": {models.ItemFilter{Uncategorized: true}, []string{"Kesa", "missing ", "missing Pijaca", "x"}},
+			"group or none": {models.ItemFilter{GroupIDs: []pgtype.UUID{food}, Uncategorized: true}, []string{"Jogurt", "Kesa", "missing ", "missing Lidl", "missing Pijaca", "x"}},
+			"name":          {models.ItemFilter{Query: "i"}, []string{}},
+			"merchant":      {models.ItemFilter{Merchant: "lidl"}, []string{"missing Lidl"}},
+			"amount":        {models.ItemFilter{MinTotal: &[]models.Amount{40000}[0]}, []string{"missing Lidl"}},
+			"one receipt":   {models.ItemFilter{ExpenseID: unsorted.ID}, []string{"missing Pijaca"}},
+		} {
+			if got := keys(items(c.f)); !slices.Equal(got, c.want) {
+				t.Errorf("%s: %v, want %v", name, got, c.want)
+			}
+		}
+
+		// Receipts: a whole receipt matches as one item of its total.
+		receipts := func(f models.ExpenseFilter) map[string]models.Amount {
+			t.Helper()
+			list, _, err := repo.List(ctx, u.ID, f)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			out := map[string]models.Amount{}
+			for _, e := range list {
+				out[e.Merchant] = *e.Matched
+			}
+
+			return out
+		}
+		if got := receipts(models.ExpenseFilter{GroupIDs: []pgtype.UUID{food}}); !maps.Equal(got, map[string]models.Amount{"Maxi": 20000, "Lidl": 50000}) {
+			t.Errorf("receipts in the group: %v", got)
+		}
+		if got := receipts(models.ExpenseFilter{Uncategorized: true}); !maps.Equal(got, map[string]models.Amount{"Maxi": 10000, "Pijaca": 7000, "": 9900, "x": 100}) {
+			t.Errorf("uncategorized receipts: %v", got)
+		}
+
+		// Statistics: the lost receipt in its group, the rest uncategorized.
+		f := stats.Filter{HouseholdID: u.ID, From: day(1), To: day(10)}
+		lines, err := stats.New(tx).Categories(ctx, f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var whole, none int64
+		for _, l := range lines {
+			switch {
+			case l.WholeBill:
+				if l.Group != food || l.GroupName != "Namirnice" || l.Category.Valid {
+					t.Errorf("whole receipts' line %+v", l)
+				}
+				whole += l.Total
+			case !l.Category.Valid:
+				none += l.Total
+			}
+		}
+		if whole != 50000 || none != 10000+7000+9900+100 {
+			t.Errorf("whole receipts %d, uncategorized %d", whole, none)
+		}
+
+		// The group of a receipt without items can change; with items, not.
+		if err := repo.SetGroup(ctx, u.ID, shop.ID, food); !errors.Is(err, expenses.ErrHasItems) {
+			t.Fatalf("SetGroup(with items) = %v", err)
+		}
+		if err := repo.SetGroup(ctx, u.ID, models.NewID(), food); !errors.Is(err, repositories.ErrNotFound) {
+			t.Fatalf("SetGroup(unknown) = %v", err)
+		}
+		gifts, err := cats.CreateGroup(ctx, u.ID, "Pokloni")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, id := range []pgtype.UUID{unsorted.ID, pending.ID} {
+			if err := repo.SetGroup(ctx, u.ID, id, gifts.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		// Deleting the group moves its receipts to Ostalo.
+		if err := cats.DeleteGroup(ctx, u.ID, gifts.ID); err != nil {
+			t.Fatal(err)
+		}
+		var other pgtype.UUID
+		if err := tx.QueryRow(ctx, `SELECT id FROM category_groups WHERE household_id = $1 AND code = 13`, u.ID).Scan(&other); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := repo.Get(ctx, u.ID, unsorted.ID); got.GroupID != other {
+			t.Fatalf("after deleting its group: %v, want Ostalo %v", got.GroupID, other)
+		}
+
+		// Items arriving take over from the group: from the portal, or
+		// typed in.
+		if err := repo.ApplyReceipt(ctx, u.ID, pending.ID, models.Receipt{Merchant: "Maxi", Items: []models.Item{{Name: "Hleb", Quantity: 1000, Total: 9900}}}); err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.ReplaceItems(ctx, u.ID, lost.ID, []models.Item{{Name: "Mleko", Quantity: 1000, Total: 50000}}); err != nil {
+			t.Fatal(err)
+		}
+		for _, id := range []pgtype.UUID{pending.ID, lost.ID} {
+			if got, _ := repo.Get(ctx, u.ID, id); got.GroupID.Valid {
+				t.Errorf("%v still in group %v after getting items", id, got.GroupID)
+			}
+		}
+
+		if _, err := tx.Exec(ctx, `SET CONSTRAINTS ALL IMMEDIATE`); err != nil {
+			t.Fatalf("constraints: %v", err)
+		}
+	})
 }

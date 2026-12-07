@@ -5,6 +5,7 @@
 	import { onDestroy } from 'svelte';
 	import { del, get, put } from '#lib/api.ts';
 	import CategorySelect from '#lib/components/CategorySelect.svelte';
+	import GroupSelect from '#lib/components/GroupSelect.svelte';
 	import Money from '#lib/components/Money.svelte';
 	import { dateTime, money, quantity } from '#lib/format.ts';
 	import { memberName } from '#lib/members.ts';
@@ -73,6 +74,20 @@
 		}
 	}
 
+	// A receipt without items counts whole toward its group.
+	async function setGroup(groupID: string) {
+		if (!expense) return;
+		saving = expense.id;
+		try {
+			await put(`/expenses/${expense.id}/group`, { category_group_id: groupID || null });
+			expense.category_group_id = groupID || undefined;
+		} catch (err) {
+			error = message(err);
+		} finally {
+			saving = null;
+		}
+	}
+
 	async function remove() {
 		if (!expense || !confirm('Obrisati ovaj trošak sa svim stavkama?')) return;
 		try {
@@ -124,11 +139,17 @@
 				: 'Stavke se učitavaju sa portala Poreske uprave…'}
 		</div>
 	{:else if !expense.items.length}
-		<p class="muted">
-			{expense.url
-				? 'Poreska uprava još nije objavila stavke ovog računa. Sitniš će ih preuzeti sam čim budu dostupne.'
-				: 'Ovaj trošak nema stavke.'}
-		</p>
+		<div class="card stack">
+			<p class="muted">
+				{expense.url
+					? 'Poreska uprava još nije objavila stavke ovog računa. Sitniš će ih preuzeti sam čim budu dostupne.'
+					: 'Stavke nedostaju: ovaj trošak je unet samo sa ukupnim iznosom.'}
+			</p>
+			<div class="spread whole">
+				<span class="small muted">Ceo račun se računa u grupu</span>
+				<GroupSelect value={expense.category_group_id} disabled={saving === expense.id} onchange={setGroup} />
+			</div>
+		</div>
 	{:else}
 		<ul class="list card flush">
 			{#each expense.items as it (it.id)}
@@ -169,6 +190,11 @@
 	.total {
 		font-size: 1.4rem;
 		font-weight: 700;
+	}
+
+	.whole {
+		flex-wrap: wrap;
+		gap: 8px;
 	}
 
 	.items-title {

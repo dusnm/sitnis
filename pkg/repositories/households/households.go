@@ -238,8 +238,9 @@ func householdOf(ctx context.Context, tx pgx.Tx, userID pgtype.UUID) (pgtype.UUI
 }
 
 // move puts the user in household to, with their expenses (their items
-// follow by ON UPDATE CASCADE), and remaps those items' categories to
-// to's: by code for coded ones, else by name, copying any to lacks. The
+// follow by ON UPDATE CASCADE; a receipt without items gets to's group of
+// the same code or name, else Ostalo), and remaps those items' categories
+// to to's: by code for coded ones, else by name, copying any to lacks. The
 // household left behind is deleted when it has no members. The items'
 // category foreign key is deferred, so it holds again by commit.
 func move(ctx context.Context, tx pgx.Tx, userID, from, to pgtype.UUID) error {
@@ -305,7 +306,16 @@ func move(ctx context.Context, tx pgx.Tx, userID, from, to pgtype.UUID) error {
 		olds, news = append(olds, c.id), append(news, target)
 	}
 
-	if _, err := tx.Exec(ctx, `UPDATE expenses SET household_id = $3 WHERE owner_id = $1 AND household_id = $2`, userID, from, to); err != nil {
+	// Receipts without items keep their group: to's with the same code,
+	// else the same name, else Ostalo.
+	if _, err := tx.Exec(ctx, `
+		UPDATE expenses e SET household_id = $3, category_group_id = (
+			SELECT t.id FROM category_groups g, category_groups t
+			WHERE g.id = e.category_group_id AND t.household_id = $3
+			  AND ((g.code IS NOT NULL AND t.code = g.code) OR t.name = g.name OR t.code = $4)
+			ORDER BY (t.code = g.code) IS TRUE DESC, (t.name = g.name) DESC
+			LIMIT 1)
+		WHERE e.owner_id = $1 AND e.household_id = $2`, userID, from, to, taxonomy.Other); err != nil {
 		return err
 	}
 

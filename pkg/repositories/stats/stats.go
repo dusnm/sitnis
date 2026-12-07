@@ -32,16 +32,17 @@ type CurrencyTotal struct {
 // CategoryTotal is spending in one category and currency. Category is
 // invalid for uncategorized spending: items without a category, and what
 // an expense's items don't account for (no items yet, or totals that
-// don't add up).
+// don't add up); and for WholeBill, receipts without items in Group.
 type CategoryTotal struct {
 	Category pgtype.UUID
 	Name     string
 	Currency string
 	Total    int64
-	// Group is the category's group (invalid when Category is), with its
-	// name.
+	// Group is the category's group, or the receipts' for WholeBill
+	// (invalid for uncategorized spending), with its name.
 	Group     pgtype.UUID
 	GroupName string
+	WholeBill bool
 }
 
 // BucketTotal is spending in one time bucket and currency.
@@ -92,7 +93,7 @@ func New(db repositories.DBTX) *Repository {
 
 // scoped are the filtered expenses, as a CTE named e.
 const scoped = `e AS (
-	SELECT id, owner_id, total, currency, issued_at, tax_id, merchant FROM expenses
+	SELECT id, owner_id, total, currency, issued_at, tax_id, merchant, category_group_id FROM expenses
 	WHERE household_id = $1 AND issued_at >= $2 AND issued_at < $3 AND ($4::uuid IS NULL OR owner_id = $4)
 )`
 
@@ -117,8 +118,9 @@ func (r *Repository) Totals(ctx context.Context, f Filter) ([]CurrencyTotal, err
 }
 
 // Categories sums spending per category and currency, from item line
-// totals; what items don't account for is uncategorized, so the sums
-// match Totals.
+// totals; a receipt without items counts in its group (WholeBill), and
+// what items don't account for is uncategorized, so the sums match
+// Totals.
 func (r *Repository) Categories(ctx context.Context, f Filter) ([]CategoryTotal, error) {
 	rows, err := r.db.Query(ctx, `WITH `+scoped+`,
 		lines AS (
@@ -129,17 +131,18 @@ func (r *Repository) Categories(ctx context.Context, f Filter) ([]CategoryTotal,
 		),
 		covered AS (SELECT expense_id, sum(total) AS total FROM lines GROUP BY 1),
 		parts AS (
-			SELECT e.currency, l.category_id, l.total FROM e JOIN lines l ON l.expense_id = e.id
+			SELECT e.currency, l.category_id, NULL::uuid AS bill_group, l.total FROM e JOIN lines l ON l.expense_id = e.id
 			UNION ALL
-			SELECT e.currency, NULL, e.total - COALESCE(c.total, 0)
+			SELECT e.currency, NULL, CASE WHEN c.total IS NULL THEN e.category_group_id END, e.total - COALESCE(c.total, 0)
 			FROM e LEFT JOIN covered c ON c.expense_id = e.id
 			WHERE e.total <> COALESCE(c.total, 0)
 		)
-		SELECT p.category_id, COALESCE(c.name, ''), p.currency, sum(p.total)::bigint, g.id, COALESCE(g.name, '')
+		SELECT p.category_id, COALESCE(c.name, ''), p.currency, sum(p.total)::bigint, g.id, COALESCE(g.name, ''),
+			p.bill_group IS NOT NULL
 		FROM parts p
 		LEFT JOIN categories c ON c.id = p.category_id AND c.household_id = $1
-		LEFT JOIN category_groups g ON g.id = c.group_id AND g.household_id = $1
-		GROUP BY 1, 2, 3, 5, 6
+		LEFT JOIN category_groups g ON g.id = COALESCE(c.group_id, p.bill_group) AND g.household_id = $1
+		GROUP BY 1, 2, 3, 5, 6, 7
 		HAVING sum(p.total) <> 0`, args(f)...)
 	if err != nil {
 		return nil, err

@@ -43,6 +43,16 @@ func ParseItemQuery(q url.Values) (models.ItemFilter, error) {
 		f.CategoryIDs = append(f.CategoryIDs, id)
 	}
 
+	for _, s := range q["category_group_id"] {
+		id, err := dto.ParseID(s)
+		if err != nil || !id.Valid {
+			v.AddParam("category_group_id", "must be a UUID")
+			continue
+		}
+
+		f.GroupIDs = append(f.GroupIDs, id)
+	}
+
 	if s := q.Get("uncategorized"); s != "" {
 		b, err := strconv.ParseBool(s)
 		if err != nil {
@@ -144,9 +154,11 @@ func ParseItemQuery(q url.Values) (models.ItemFilter, error) {
 }
 
 // ItemDetails is an expense item in the item routes' responses, with what
-// its expense says about it.
+// its expense says about it. In lists, an expense without items is one
+// MissingItems line: its whole total, no ID, name or category, and the
+// expense's group.
 type ItemDetails struct {
-	ID        string `json:"id"`
+	ID        string `json:"id,omitempty"`
 	ExpenseID string `json:"expense_id"`
 	// OwnerID is the household member who added its expense.
 	OwnerID string `json:"owner_id"`
@@ -166,6 +178,12 @@ type ItemDetails struct {
 	IssuedAt      string   `json:"issued_at"`
 	InvoiceNumber string   `json:"invoice_number,omitempty"`
 	Merchant      Merchant `json:"merchant"`
+	// MissingItems marks the line of an expense without items.
+	MissingItems bool `json:"missing_items,omitempty"`
+	// CategoryGroupID and CategoryGroupName are that expense's group;
+	// absent without one.
+	CategoryGroupID   string `json:"category_group_id,omitempty" format:"uuid"`
+	CategoryGroupName string `json:"category_group_name,omitempty"`
 } //	@name	ItemDetails
 
 // Merchant is who an expense was paid to; an expense entered by hand has a
@@ -179,6 +197,21 @@ type Merchant struct {
 
 // FromListedItem converts a listed item for an API response.
 func FromListedItem(it models.ListedItem) ItemDetails {
+	if it.Missing {
+		return ItemDetails{
+			ExpenseID:         dto.FormatID(it.ExpenseID),
+			OwnerID:           dto.FormatID(it.OwnerID),
+			Total:             int64(it.Total),
+			Currency:          it.Currency,
+			IssuedAt:          it.IssuedAt.UTC().Format(time.RFC3339),
+			InvoiceNumber:     it.InvoiceNumber,
+			Merchant:          Merchant{Name: it.Merchant.Name, TaxID: it.Merchant.TaxID, Location: it.Merchant.Location},
+			MissingItems:      true,
+			CategoryGroupID:   dto.FormatID(it.GroupID),
+			CategoryGroupName: it.GroupName,
+		}
+	}
+
 	return ItemDetails{
 		ID:             dto.FormatID(it.ID),
 		ExpenseID:      dto.FormatID(it.ExpenseID),

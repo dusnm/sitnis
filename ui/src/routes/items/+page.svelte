@@ -5,6 +5,7 @@
 	import { get, put } from '#lib/api.ts';
 	import { categories } from '#lib/categories.svelte.ts';
 	import CategorySelect from '#lib/components/CategorySelect.svelte';
+	import GroupSelect from '#lib/components/GroupSelect.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import ExpensesHeader from '#lib/components/ExpensesHeader.svelte';
 	import ExportButton from '#lib/components/ExportButton.svelte';
@@ -36,7 +37,7 @@
 		loading = true;
 		error = '';
 
-		const query = { ...filterQuery(f, categories.list), limit: PAGE, offset: off || undefined };
+		const query = { ...filterQuery(f), limit: PAGE, offset: off || undefined };
 
 		let cancelled = false;
 		get<ItemDetails[]>('/items', { query })
@@ -68,6 +69,20 @@
 			it.category_id = categoryID || undefined;
 			it.category_name = categories.list.find((c) => c.id === categoryID)?.name;
 			it.category_source = 'user';
+		} catch (err) {
+			error = message(err);
+		} finally {
+			saving = null;
+		}
+	}
+
+	// A receipt without items is one row; its group is the receipt's.
+	async function setGroup(it: ItemDetails, groupID: string) {
+		saving = it.expense_id;
+		try {
+			await put(`/expenses/${it.expense_id}/group`, { category_group_id: groupID || null });
+			it.category_group_id = groupID || undefined;
+			it.category_group_name = categories.groups.find((g) => g.id === groupID)?.name;
 		} catch (err) {
 			error = message(err);
 		} finally {
@@ -114,23 +129,27 @@
 		</p>
 	{/if}
 	<ul class="list card flush" class:dim={loading}>
-		{#each items as it (it.id)}
+		{#each items as it (it.id || it.expense_id)}
 			<li class="item">
 				<div class="what">
-					<div class="name">{it.name}</div>
+					<div class="name" class:missing={it.missing_items}>{it.missing_items ? 'Stavke nedostaju' : it.name}</div>
 					<div class="small muted">
 						<a href={`/expenses/${it.expense_id}`}>{it.merchant.name || 'Račun'}</a>
 						· {date(it.issued_at)}
-						· {quantity(it.quantity_milli)} ×
+						{#if !it.missing_items}· {quantity(it.quantity_milli)} ×{/if}
 						{#if shared}· {memberName(session.household, it.owner_id)}{/if}
 					</div>
 				</div>
-				<CategorySelect
-					value={it.category_id}
-					source={it.category_source}
-					disabled={saving === it.id}
-					onchange={(c) => setCategory(it, c)}
-				/>
+				{#if it.missing_items}
+					<GroupSelect value={it.category_group_id} badge disabled={saving === it.expense_id} onchange={(g) => setGroup(it, g)} />
+				{:else}
+					<CategorySelect
+						value={it.category_id}
+						source={it.category_source}
+						disabled={saving === it.id}
+						onchange={(c) => setCategory(it, c)}
+					/>
+				{/if}
 				<div class="num amount"><Money amount={it.total} currency={it.currency} /></div>
 			</li>
 		{/each}
@@ -179,6 +198,12 @@
 		overflow-wrap: anywhere;
 	}
 
+	.missing {
+		font-style: italic;
+		font-weight: 400;
+		color: var(--muted);
+	}
+
 	.amount {
 		font-weight: 600;
 		text-align: right;
@@ -200,7 +225,8 @@
 			grid-template-columns: 1fr auto;
 		}
 
-		.item :global(.cat) {
+		.item :global(.cat),
+		.item :global(.group) {
 			grid-column: 1 / -1;
 			order: 3;
 		}

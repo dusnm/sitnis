@@ -12,16 +12,33 @@ import (
 	"sitnis/pkg/repositories"
 )
 
+// itemRows are the item lines, and for each expense without items one
+// line standing for its whole total (missing): the expense's ID, owner
+// and group, no name, quantity or category.
+const itemRows = `(
+	SELECT i.id, i.expense_id, i.owner_id, i.household_id, i.category_id, i.name, i.quantity, i.total,
+		i.gtin, i.category_source, NULL::uuid AS group_id, false AS missing
+	FROM expense_items i
+	UNION ALL
+	SELECT x.id, x.id, x.owner_id, x.household_id, NULL, '', 0, x.total,
+		NULL, NULL, x.category_group_id, true
+	FROM expenses x
+	WHERE NOT EXISTS (SELECT 1 FROM expense_items y WHERE y.expense_id = x.id)
+)`
+
 // listedColumns selects a listed item: the item, its category's name and
-// what its expense says.
+// what its expense says; then whether it stands for a whole expense, and
+// that expense's group.
 const listedColumns = `i.id, i.expense_id, i.owner_id, i.household_id, i.category_id, i.name, i.quantity, i.total,
 	COALESCE(i.gtin, ''), COALESCE(i.category_source, ''), COALESCE(c.name, ''),
 	e.issued_at, e.currency, COALESCE(e.invoice_number, ''),
-	e.merchant, COALESCE(e.tax_id, ''), COALESCE(e.location, '')`
+	e.merchant, COALESCE(e.tax_id, ''), COALESCE(e.location, ''),
+	i.missing, i.group_id, COALESCE(g.name, '')`
 
-const listedFrom = `FROM expense_items i
+const listedFrom = `FROM ` + itemRows + ` i
 	JOIN expenses e ON e.id = i.expense_id AND e.household_id = i.household_id
-	LEFT JOIN categories c ON c.id = i.category_id AND c.household_id = i.household_id`
+	LEFT JOIN categories c ON c.id = i.category_id AND c.household_id = i.household_id
+	LEFT JOIN category_groups g ON g.id = i.group_id AND g.household_id = i.household_id`
 
 // itemOrders are the ORDER BY clauses of the sorts; item ID breaks ties
 // so pages are stable.
@@ -37,7 +54,8 @@ func scanListed(row pgx.Row) (models.ListedItem, error) {
 	err := row.Scan(&it.ID, &it.ExpenseID, &it.OwnerID, &it.HouseholdID, &it.CategoryID, &it.Name, &it.Quantity, &it.Total,
 		&it.GTIN, &it.CategorySource, &it.CategoryName,
 		&it.IssuedAt, &it.Currency, &it.InvoiceNumber,
-		&it.Merchant.Name, &it.Merchant.TaxID, &it.Merchant.Location)
+		&it.Merchant.Name, &it.Merchant.TaxID, &it.Merchant.Location,
+		&it.Missing, &it.GroupID, &it.GroupName)
 
 	return it, err
 }
@@ -71,18 +89,34 @@ func likePattern(s string) string {
 	return "%" + s + "%"
 }
 
+// categorized adds the category filter on item rows i (itemRows): in any
+// of the categories, in any of the groups (by an item's category or a
+// whole expense's group), or without a category or group; any of them.
+func categorized(c *conditions, categoryIDs, groupIDs []pgtype.UUID, uncategorized bool) {
+	or := &conditions{args: c.args}
+	if len(categoryIDs) > 0 {
+		or.add("i.category_id = ANY(?)", categoryIDs)
+	}
+
+	if len(groupIDs) > 0 {
+		or.add(`(i.group_id = ANY(?) OR i.category_id IN (
+			SELECT g.id FROM categories g WHERE g.household_id = i.household_id AND g.group_id = ANY(?)))`, groupIDs, groupIDs)
+	}
+
+	if uncategorized {
+		or.add("(i.category_id IS NULL AND i.group_id IS NULL)")
+	}
+
+	if len(or.parts) > 0 {
+		c.args = or.args
+		c.parts = append(c.parts, "("+strings.Join(or.parts, " OR ")+")")
+	}
+}
+
 func itemConditions(householdID pgtype.UUID, f models.ItemFilter) *conditions {
 	c := &conditions{}
 	c.add("i.household_id = ?", householdID)
-
-	switch {
-	case len(f.CategoryIDs) > 0 && f.Uncategorized:
-		c.add("(i.category_id = ANY(?) OR i.category_id IS NULL)", f.CategoryIDs)
-	case len(f.CategoryIDs) > 0:
-		c.add("i.category_id = ANY(?)", f.CategoryIDs)
-	case f.Uncategorized:
-		c.add("i.category_id IS NULL")
-	}
+	categorized(c, f.CategoryIDs, f.GroupIDs, f.Uncategorized)
 
 	if len(f.Sources) > 0 {
 		sources := make([]string, len(f.Sources))
@@ -180,7 +214,7 @@ func (r *Repository) ListItems(ctx context.Context, householdID pgtype.UUID, f m
 // repositories.ErrNotFound.
 func (r *Repository) GetItem(ctx context.Context, householdID, id pgtype.UUID) (models.ListedItem, error) {
 	it, err := scanListed(r.db.QueryRow(ctx, `SELECT `+listedColumns+` `+listedFrom+`
-		WHERE i.id = $1 AND i.household_id = $2`, id, householdID))
+		WHERE i.id = $1 AND i.household_id = $2 AND NOT i.missing`, id, householdID))
 	if err != nil {
 		return models.ListedItem{}, repositories.NotFound(err)
 	}

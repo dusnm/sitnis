@@ -22,6 +22,7 @@ type Service interface {
 	List(ctx context.Context, s models.Scope, f models.ExpenseFilter) ([]models.Expense, models.Totals, error)
 	Update(ctx context.Context, s models.Scope, e models.Expense) (models.Expense, error)
 	SetItemCategory(ctx context.Context, s models.Scope, itemID, categoryID pgtype.UUID) error
+	SetGroup(ctx context.Context, s models.Scope, id, groupID pgtype.UUID) error
 	Delete(ctx context.Context, s models.Scope, id pgtype.UUID) error
 	ListItems(ctx context.Context, s models.Scope, f models.ItemFilter, limit, offset int) ([]models.ListedItem, models.Totals, error)
 	GetItem(ctx context.Context, s models.Scope, id pgtype.UUID) (models.ListedItem, error)
@@ -250,6 +251,51 @@ func SetItemCategory(svc Service) sienna.HandlerFunc {
 		}
 
 		if err := svc.SetItemCategory(r.Context(), sc, id, categoryID); err != nil {
+			return handlererrors.Map(err)
+		}
+
+		return sienna.NoContent(w)
+	}
+}
+
+// SetGroup handles PUT /api/v1/expenses/{id}/group.
+//
+//	@Summary		Put an expense without items in a group
+//	@Description	Sets or clears (empty category_group_id) the category group of an expense without items, such as a lost receipt entered by its total, receipt or manual; statistics count it in that group. An expense with items is 409 (code has_items): categorize its items instead.
+//	@Tags			expenses
+//	@Accept			json
+//	@Security		BearerAuth
+//	@Param			id		path	string						true	"Expense ID"	format(uuid)
+//	@Param			body	body	dtoexpenses.SetGroupRequest	true	"Group"
+//	@Success		204
+//	@Failure		401	{object}	apidoc.Problem	"Not signed in"
+//	@Failure		404	{object}	apidoc.Problem	"No such expense"
+//	@Failure		409	{object}	apidoc.Problem	"The expense has items (code has_items)"
+//	@Failure		422	{object}	apidoc.Problem	"Invalid or unknown group (code group_not_found)"
+//	@Router			/api/v1/expenses/{id}/group [put]
+func SetGroup(svc Service) sienna.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		sc, err := scope(r)
+		if err != nil {
+			return err
+		}
+
+		id, err := pathID(r, "The expense was not found.")
+		if err != nil {
+			return err
+		}
+
+		in, err := sienna.DecodeJSON[dtoexpenses.SetGroupRequest](r, 4<<10)
+		if err != nil {
+			return err
+		}
+
+		groupID, err := dto.ParseID(in.CategoryGroupID)
+		if err != nil {
+			return sienna.BadRequest("The request could not be read.")
+		}
+
+		if err := svc.SetGroup(r.Context(), sc, id, groupID); err != nil {
 			return handlererrors.Map(err)
 		}
 

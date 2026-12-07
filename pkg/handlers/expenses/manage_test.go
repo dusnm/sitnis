@@ -14,6 +14,7 @@ import (
 	"github.com/dusnm/sienna/auth"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	dtoexpenses "sitnis/pkg/dto/expenses"
 	"sitnis/pkg/handlers/expenses"
 	"sitnis/pkg/models"
 	svc "sitnis/pkg/services/expenses"
@@ -27,9 +28,15 @@ type fakeService struct {
 	gotFilter   models.ExpenseFilter
 	gotUpdate   models.Expense
 	gotCategory pgtype.UUID
+	gotGroup    pgtype.UUID
 
 	gotItemFilter       models.ItemFilter
 	gotLimit, gotOffset int
+}
+
+func (f *fakeService) SetGroup(_ context.Context, _ models.Scope, _, groupID pgtype.UUID) error {
+	f.gotGroup = groupID
+	return f.err
 }
 
 func (f *fakeService) Get(_ context.Context, _ models.Scope, id pgtype.UUID) (models.Expense, error) {
@@ -118,6 +125,7 @@ func manageRouter(s expenses.Service, p auth.Principal) *sienna.Router {
 		api.Get("/items", expenses.ListItems(s))
 		api.Get("/items/{id}", expenses.GetItem(s))
 		api.Put("/items/{id}/category", expenses.SetItemCategory(s))
+		api.Put("/expenses/{id}/group", expenses.SetGroup(s))
 	})
 
 	return r
@@ -175,6 +183,14 @@ func TestManageStatuses(t *testing.T) {
 		{"clear category", http.MethodPut, "/api/v1/items/" + item + "/category", `{"category_id": null}`, nil, false, http.StatusNoContent},
 		{"bad category", http.MethodPut, "/api/v1/items/" + item + "/category", `{"category_id": "food"}`, nil, false, http.StatusUnprocessableEntity},
 		{"unknown item", http.MethodPut, "/api/v1/items/" + item + "/category", `{"category_id": ""}`, svc.ErrNotFound, false, http.StatusNotFound},
+		{"group", http.MethodPut, "/api/v1/expenses/" + id + "/group", `{"category_group_id": "` + models.NewID().String() + `"}`, nil, false, http.StatusNoContent},
+		{"clear group", http.MethodPut, "/api/v1/expenses/" + id + "/group", `{"category_group_id": null}`, nil, false, http.StatusNoContent},
+		{"bad group", http.MethodPut, "/api/v1/expenses/" + id + "/group", `{"category_group_id": "food"}`, nil, false, http.StatusUnprocessableEntity},
+		{"unknown group", http.MethodPut, "/api/v1/expenses/" + id + "/group", `{"category_group_id": ""}`, svc.ErrGroupNotOwned, false, http.StatusUnprocessableEntity},
+		{"group with items", http.MethodPut, "/api/v1/expenses/" + id + "/group", `{"category_group_id": ""}`, svc.ErrHasItems, false, http.StatusConflict},
+		{"group anonymous", http.MethodPut, "/api/v1/expenses/" + id + "/group", `{"category_group_id": ""}`, nil, true, http.StatusUnauthorized},
+		{"list by group", http.MethodGet, "/api/v1/expenses?category_group_id=" + id, "", nil, false, http.StatusOK},
+		{"list bad group", http.MethodGet, "/api/v1/items?category_group_id=food", "", nil, false, http.StatusUnprocessableEntity},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			var p auth.Principal = user
@@ -348,5 +364,34 @@ func TestListItemsResponse(t *testing.T) {
 	link := rec.Header().Get("Link")
 	if !strings.Contains(link, `rel="next"`) || !strings.Contains(link, "offset=30") || !strings.Contains(link, "category_source=shop") {
 		t.Fatalf("Link %q", link)
+	}
+}
+
+// A group filter reaches the service; an expense without items is listed
+// as one row marked missing_items, without an item ID.
+func TestGroupFilterAndMissingItems(t *testing.T) {
+	group := models.NewID()
+	s := &fakeService{stored: storedExpense()}
+	do(manageRouter(s, user), http.MethodGet, "/api/v1/expenses?category_group_id="+group.String()+"&uncategorized=true", "")
+	if len(s.gotFilter.GroupIDs) != 1 || s.gotFilter.GroupIDs[0] != group || !s.gotFilter.Uncategorized {
+		t.Fatalf("expense filter %+v", s.gotFilter)
+	}
+
+	do(manageRouter(s, user), http.MethodGet, "/api/v1/items?category_group_id="+group.String(), "")
+	if len(s.gotItemFilter.GroupIDs) != 1 || s.gotItemFilter.GroupIDs[0] != group {
+		t.Fatalf("item filter %+v", s.gotItemFilter)
+	}
+
+	expense := models.NewID()
+	got, _ := json.Marshal(dtoexpenses.FromListedItem(models.ListedItem{
+		Item:     models.Item{ID: expense, ExpenseID: expense, Total: 50000},
+		IssuedAt: time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC), Currency: "RSD", Merchant: models.Merchant{Name: "Lidl"},
+		Missing: true, GroupID: group, GroupName: "Namirnice",
+	}))
+	var row map[string]any
+	_ = json.Unmarshal(got, &row)
+	if row["missing_items"] != true || row["id"] != nil || row["expense_id"] != expense.String() || row["total"] != 50000.0 ||
+		row["category_group_id"] != group.String() || row["category_group_name"] != "Namirnice" || row["name"] != "" {
+		t.Fatalf("missing items row %s", got)
 	}
 }

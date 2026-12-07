@@ -204,13 +204,16 @@
 			<section class="card stack">
 				<h2>Po kategorijama</h2>
 				<ul class="list rows">
-					{#each stats.by_category as c (c.category_id ?? '')}
+					{#each stats.by_category as c (c.whole_bill ? `whole:${c.group_id}` : (c.category_id ?? ''))}
 						{@const ch = change(c.total, c.previous_total)}
 						<li>
-							<a href={itemsLink({ category: c.category_id ?? 'none' })} class="row-link">
-								<span class="name">{c.name || 'Bez kategorije'}</span>
+							<!-- A group's receipts without items: a line of their own, listed with the group's items. -->
+							<a href={itemsLink({ category: c.whole_bill ? `group:${c.group_id}` : (c.category_id ?? 'none') })} class="row-link">
+								<span class="name">
+									{#if c.whole_bill}{c.name}<span class="small muted"> · računi bez stavki</span>{:else}{c.name || 'Bez kategorije'}{/if}
+								</span>
 								<span class="num">{m(c.total)}</span>
-								<span class="track" aria-hidden="true"><span class="fill" style:width="{(Math.max(0, c.total) / maxCategory) * 100}%" style:background={colorOf(c.category_id)}></span></span>
+								<span class="track" aria-hidden="true"><span class="fill" style:width="{(Math.max(0, c.total) / maxCategory) * 100}%" style:background={c.whole_bill ? groupColorOf(c.group_id) : colorOf(c.category_id)}></span></span>
 								<span class="small muted meta">
 									{pct(c.total)} %
 									{#if ch !== null}· <span class:up={ch > 0} class:down={ch < 0}>{ch > 0 ? '+' : ''}{ch} %</span>{:else if c.previous_total === 0 && c.total > 0}· novo{/if}

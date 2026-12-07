@@ -84,6 +84,10 @@ func items() []models.ListedItem {
 			Item:     models.Item{ID: models.NewID(), OwnerID: marko, Name: "Noćenje", Quantity: 1000, Total: 24100},
 			IssuedAt: at, Currency: "EUR", Merchant: models.Merchant{Name: "Hotel"},
 		},
+		{
+			Item:     models.Item{ID: models.NewID(), OwnerID: ana, Total: 150000},
+			IssuedAt: at, Currency: "RSD", Merchant: models.Merchant{Name: "Pijaca"}, Missing: true, GroupID: groceries, GroupName: "Namirnice",
+		},
 	}
 }
 
@@ -128,7 +132,7 @@ func TestExport(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if file.Name != "sitnis-stavke-2026-12-07.xlsx" || file.Rows != 2 || !strings.Contains(file.ContentType, "spreadsheetml") {
+	if file.Name != "sitnis-stavke-2026-12-07.xlsx" || file.Rows != 3 || !strings.Contains(file.ContentType, "spreadsheetml") {
 		t.Fatalf("file %s, %d rows, %s", file.Name, file.Rows, file.ContentType)
 	}
 	if it.got.Merchant != "maxi" {
@@ -152,12 +156,18 @@ func TestExport(t *testing.T) {
 		t.Fatalf("EUR row %v", r[2])
 	}
 
+	// A receipt without items: one row, in its group, without a quantity.
+	if cell(r[3], 5) != MissingItems || cell(r[3], 7) != "" || cell(r[3], 8) != "" || cell(r[3], 9) != "1,500.00" ||
+		cell(r[3], 12) != "" || cell(r[3], 13) != "Namirnice" {
+		t.Fatalf("missing items row %v", r[3])
+	}
+
 	info := map[string]string{}
 	for _, row := range rows(t, file.Data, "O izvozu")[1:] {
 		info[row[0]] = row[1]
 	}
 	for k, v := range map[string]string{
-		"Izvezeno": "7.12.2026. u 10:00", "Domaćinstvo": "Kod kuće", "Stavki": "2", "Period": "1.12.2026. – 31.12.2026.",
+		"Izvezeno": "7.12.2026. u 10:00", "Domaćinstvo": "Kod kuće", "Stavki": "3", "Period": "1.12.2026. – 31.12.2026.",
 		"Prodavac sadrži": "maxi", "Kategorije": "grupa Namirnice", "Preračunato u": "RSD",
 		"Kursna lista": "NBS br. 230 od 4.12.2026., srednji kurs", "Kursevi": "1 EUR = 117,2000 RSD",
 	} {

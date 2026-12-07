@@ -22,6 +22,23 @@ type fakeStore struct {
 
 func newStore() *fakeStore { return &fakeStore{stored: map[pgtype.UUID]models.Expense{}} }
 
+func (f *fakeStore) SetGroup(_ context.Context, _, id, groupID pgtype.UUID) error {
+	e, ok := f.stored[id]
+	switch {
+	case f.err != nil:
+		return f.err
+	case !ok:
+		return repositories.ErrNotFound
+	case len(e.Items) > 0:
+		return expensesrepo.ErrHasItems
+	}
+
+	e.GroupID = groupID
+	f.stored[id] = e
+
+	return nil
+}
+
 func (f *fakeStore) Insert(_ context.Context, _ models.Scope, e models.Expense) error {
 	if f.err != nil {
 		return f.err
@@ -99,6 +116,11 @@ func (f *fakeCategories) List(context.Context, pgtype.UUID) ([]models.Category, 
 }
 
 func (f *fakeCategories) Exists(_ context.Context, _, id pgtype.UUID) (bool, error) {
+	f.calls++
+	return f.owned[id], nil
+}
+
+func (f *fakeCategories) GroupExists(_ context.Context, _, id pgtype.UUID) (bool, error) {
 	f.calls++
 	return f.owned[id], nil
 }
@@ -220,5 +242,50 @@ func TestSetItemCategoryLearns(t *testing.T) {
 
 	if len(l.learned) != 1 || l.learned[0].ID != receipt || l.learned[0].CategoryID != food {
 		t.Fatalf("learned %+v", l.learned)
+	}
+}
+
+// An expense without items may be put in a group the household owns; one
+// with items may not.
+func TestWholeBillGroup(t *testing.T) {
+	ctx := t.Context()
+	group := models.NewID()
+	store, cats := newStore(), &fakeCategories{owned: map[pgtype.UUID]bool{food: true, group: true}}
+	svc := New(store, cats)
+
+	bill := expense()
+	bill.GroupID = group
+	got, err := svc.Create(ctx, owner, bill)
+	if err != nil || got.GroupID != group {
+		t.Fatalf("created %+v, %v", got, err)
+	}
+
+	bill = expense()
+	bill.GroupID = unknown
+	if _, err := svc.Create(ctx, owner, bill); !errors.Is(err, ErrGroupNotOwned) {
+		t.Fatalf("unknown group: %v", err)
+	}
+
+	// The group isn't checked on an expense with items; the store drops it.
+	itemized := expense(food)
+	itemized.GroupID = unknown
+	if _, err := svc.Create(ctx, owner, itemized); err != nil {
+		t.Fatalf("itemized: %v", err)
+	}
+
+	if err := svc.SetGroup(ctx, owner, got.ID, pgtype.UUID{}); err != nil || store.stored[got.ID].GroupID.Valid {
+		t.Fatalf("cleared %+v, %v", store.stored[got.ID], err)
+	}
+
+	if err := svc.SetGroup(ctx, owner, got.ID, unknown); !errors.Is(err, ErrGroupNotOwned) {
+		t.Fatalf("unknown group: %v", err)
+	}
+
+	if err := svc.SetGroup(ctx, owner, itemized.ID, group); !errors.Is(err, ErrHasItems) {
+		t.Fatalf("with items: %v", err)
+	}
+
+	if err := svc.SetGroup(ctx, owner, models.NewID(), group); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unknown expense: %v", err)
 	}
 }

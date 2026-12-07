@@ -118,7 +118,8 @@ func (r *Repository) RenameGroup(ctx context.Context, householdID, id pgtype.UUI
 }
 
 // DeleteGroup removes one of the household's groups, moving its
-// categories to Ostalo; Ostalo itself is ErrGroupDefault.
+// categories and receipts without items to Ostalo; Ostalo itself is
+// ErrGroupDefault.
 func (r *Repository) DeleteGroup(ctx context.Context, householdID, id pgtype.UUID) error {
 	return repositories.InTx(ctx, r.db, func(tx pgx.Tx) error {
 		var code pgtype.Int2
@@ -135,6 +136,13 @@ func (r *Repository) DeleteGroup(ctx context.Context, householdID, id pgtype.UUI
 			UPDATE categories SET group_id = (
 				SELECT id FROM category_groups WHERE household_id = $2 AND code = $3)
 			WHERE group_id = $1 AND household_id = $2`, id, householdID, taxonomy.Other); err != nil {
+			return err
+		}
+
+		if _, err := tx.Exec(ctx, `
+			UPDATE expenses SET category_group_id = (
+				SELECT id FROM category_groups WHERE household_id = $2 AND code = $3)
+			WHERE category_group_id = $1 AND household_id = $2`, id, householdID, taxonomy.Other); err != nil {
 			return err
 		}
 

@@ -4,7 +4,6 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { get } from '#lib/api.ts';
-	import { categories } from '#lib/categories.svelte.ts';
 	import ExpenseRow from '#lib/components/ExpenseRow.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import ExpensesHeader from '#lib/components/ExpensesHeader.svelte';
@@ -33,7 +32,7 @@
 	let showFilters = $state(false);
 
 	$effect(() => {
-		const query = { ...filterQuery(applied, categories.list), limit: PAGE, offset: offset || undefined };
+		const query = { ...filterQuery(applied), limit: PAGE, offset: offset || undefined };
 		loading = true;
 		error = '';
 

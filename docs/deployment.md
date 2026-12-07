@@ -177,8 +177,9 @@ Upgrading from 0.0.4 needs `docs/upgrade/0.0.5.sql` (monthly reports,
 notifications and push). Upgrading to 0.0.8 or later from an older
 version needs `docs/upgrade/0.0.8.sql` (the secondary currency), and to
 0.0.12 or later `docs/upgrade/0.0.12.sql` (category groups, and
-learning categories from your choices). Run the
-files in order, skipping those for versions you already have.
+learning categories from your choices), and to 0.0.17 or later
+`docs/upgrade/0.0.17.sql` (a category group for receipts without items).
+Run the files in order, skipping those for versions you already have.
 
 ## Backups
 

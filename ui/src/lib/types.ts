@@ -34,12 +34,19 @@ export interface Expense {
 	location?: string;
 	url?: string;
 	items: Item[];
+	// A receipt without items may count whole toward a category group.
+	category_group_id?: string;
 	// In a list filtered by item name or category: the sum of the items
 	// that match.
 	matched_total?: number;
 }
 
+// A listed item; a receipt without items is listed as one row with
+// missing_items, no id or name, the receipt's total and its group.
 export interface ItemDetails extends Item {
+	missing_items?: boolean;
+	category_group_id?: string;
+	category_group_name?: string;
 	expense_id: string;
 	owner_id: string;
 	currency: string;
@@ -202,7 +209,8 @@ export interface Stats {
 	total: number;
 	previous_total: number;
 	count: number;
-	by_category: { category_id?: string; name?: string; total: number; previous_total: number }[];
+	/** whole_bill lines are a group's (group_id) receipts without items. */
+	by_category: { category_id?: string; group_id?: string; whole_bill?: boolean; name?: string; total: number; previous_total: number }[];
 	/** by_category summed by the categories' groups (absent from an older server). */
 	by_group?: { group_id?: string; name?: string; total: number; previous_total: number }[];
 	over_time: { start: string; total: number }[];

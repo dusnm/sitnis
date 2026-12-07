@@ -5,7 +5,6 @@
 	// items. On phones it fills the width it's given. The same on Računi and
 	// Stavke: it always exports the items.
 	import { get } from '#lib/api.ts';
-	import { categories } from '#lib/categories.svelte.ts';
 	import { canShareFiles, saveFile, shareFile } from '#lib/files.ts';
 	import { activeCount, filterQuery, type Filters } from '#lib/filters.ts';
 	import { message } from '#lib/messages.ts';
@@ -53,7 +52,7 @@
 	async function download(f: Format) {
 		exporting = f;
 		try {
-			const query = { ...filterQuery(applied, categories.list), format: f, convert_to: reportCurrency() };
+			const query = { ...filterQuery(applied), format: f, convert_to: reportCurrency() };
 			const { data } = await get<Blob>('/items/export', { query, blob: true });
 			const day = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Belgrade' });
 			const file = new File([data], `sitnis-stavke-${day}.${f}`, { type: FORMATS[f].type });

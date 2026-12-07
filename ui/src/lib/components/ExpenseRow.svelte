@@ -1,10 +1,10 @@
 <script lang="ts">
 	// One expense in a list (Troškovi, Početna): the shop's initial in the
-	// colour of the receipt's main category, with who added it on its
-	// corner in a shared household; the shop, date and item count; the
-	// amount, and in a filtered list the part of it that matches. Goes in
-	// a <li> of a .list.
-	import { colorOf } from '#lib/categories.svelte.ts';
+	// colour of the receipt's main category (its group's without items),
+	// with who added it on its corner in a shared household; the shop,
+	// date and item count; the amount, and in a filtered list the part of
+	// it that matches. Goes in a <li> of a .list.
+	import { colorOf, groupColorOf } from '#lib/categories.svelte.ts';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import Money from '#lib/components/Money.svelte';
 	import { count, date } from '#lib/format.ts';
@@ -31,13 +31,16 @@
 		return best;
 	});
 
+	// A receipt without items takes its group's colour.
+	const color = $derived(main ? colorOf(main) : e.category_group_id ? groupColorOf(e.category_group_id) : undefined);
+
 	// The shop's first letter ("Lidl Srbija KD" → "L"), or of the
 	// description for one entered by hand.
 	const initial = $derived((e.merchant.trim().match(/\p{L}|\p{N}/u)?.[0] ?? '·').toLocaleUpperCase('sr-Latn'));
 </script>
 
 <a class="expense" href={`/expenses/${e.id}`}>
-	<span class="shop" class:none={!main} aria-hidden="true" style:background={main ? colorOf(main) : undefined}>
+	<span class="shop" class:none={!color} aria-hidden="true" style:background={color}>
 		{initial}
 		{#if shared}
 			<span class="who">
@@ -55,7 +58,7 @@
 		<span class="merchant">{e.merchant || 'Račun se učitava…'}</span>
 		<span class="small muted">
 			{date(e.issued_at)}
-			{#if e.items.length}· {count(e.items.length, 'stavka', 'stavke', 'stavki')}{/if}
+			{#if e.items.length}· {count(e.items.length, 'stavka', 'stavke', 'stavki')}{:else if !e.invoice_number}· stavke nedostaju{/if}
 			{#if !e.invoice_number}· ručno{/if}
 		</span>
 	</span>

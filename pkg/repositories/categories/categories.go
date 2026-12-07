@@ -43,6 +43,15 @@ func (r *Repository) Exists(ctx context.Context, householdID, id pgtype.UUID) (b
 	return found, err
 }
 
+// GroupExists reports whether id is one of the household's category
+// groups.
+func (r *Repository) GroupExists(ctx context.Context, householdID, id pgtype.UUID) (bool, error) {
+	var found bool
+	err := r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM category_groups WHERE id = $1 AND household_id = $2)`, id, householdID).Scan(&found)
+
+	return found, err
+}
+
 // List returns the household's categories with how many items each
 // has: the coded ones in code order, then the household's own by name.
 func (r *Repository) List(ctx context.Context, householdID pgtype.UUID) ([]models.Category, error) {

@@ -30,13 +30,11 @@ export const KEYS: Record<keyof Filters, string> = {
 	sort: 'sort'
 };
 
-// The category filter's value for items without a category, and the
-// prefix of one for every category in a group ("group:<id>").
+// The category filter's value for items without a category (and
+// receipts without items or a group), and the prefix of a group
+// ("group:<id>"): its categories' items and its receipts without items.
 export const UNCATEGORIZED = 'none';
 export const GROUP = 'group:';
-
-// A category ID nothing has: an empty group matches no item.
-const NO_MATCH = '00000000-0000-0000-0000-000000000000';
 
 export function readFilters(sp: { get(name: string): string | null }): Filters {
 	const f = {} as Filters;
@@ -66,13 +64,14 @@ export function filterSearch(f: Filters, offset = 0): string {
 	return qs ? `?${qs}` : '';
 }
 
-// The category IDs of a category filter: one category, or a group's.
-export function categoryIDs(category: string, list: { id: string; group_id?: string }[]): string[] | undefined {
-	if (!category || category === UNCATEGORIZED) return undefined;
-	if (!category.startsWith(GROUP)) return [category];
-	const group = category.slice(GROUP.length);
-	const ids = list.filter((c) => c.group_id === group).map((c) => c.id);
-	return ids.length ? ids : [NO_MATCH];
+// The API's parameters of a category filter: one category, a group, or
+// none.
+export function categoryQuery(category: string) {
+	return {
+		category_id: category && category !== UNCATEGORIZED && !category.startsWith(GROUP) ? [category] : undefined,
+		category_group_id: category.startsWith(GROUP) ? [category.slice(GROUP.length)] : undefined,
+		uncategorized: category === UNCATEGORIZED ? true : undefined
+	};
 }
 
 // Days are Belgrade days, like the dates shown in the lists.
@@ -96,12 +95,11 @@ function toPara(s: string): number | undefined {
 // /items/export. On /expenses the amounts bound a receipt's total and the
 // name and category keep receipts with such an item; on /items they're
 // the item's own.
-export function filterQuery(f: Filters, categories: { id: string; group_id?: string }[]) {
+export function filterQuery(f: Filters) {
 	return {
 		q: f.q || undefined,
 		merchant: f.merchant || undefined,
-		category_id: categoryIDs(f.category, categories),
-		uncategorized: f.category === UNCATEGORIZED ? true : undefined,
+		...categoryQuery(f.category),
 		owner_id: f.owner || undefined,
 		min_total: toPara(f.min),
 		max_total: toPara(f.max),
