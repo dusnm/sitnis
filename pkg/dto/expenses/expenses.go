@@ -352,3 +352,47 @@ func FromModels(list []models.Expense) []Expense {
 
 	return out
 }
+
+// Sum is the sum of a list's matching rows in one currency, over every
+// page.
+type Sum struct {
+	Currency string `json:"currency" example:"RSD"`
+	// Count is how many rows are in this currency.
+	Count int `json:"count" example:"12"`
+	// Total is their sum, in minor units of Currency.
+	Total int64 `json:"total" example:"4523097"`
+	// MatchedTotal, on expenses filtered by items, is the sum of the
+	// matching items.
+	MatchedTotal *int64 `json:"matched_total,omitempty" example:"812300"`
+} //	@name	Sum
+
+// ListMeta is what the expense and item lists add to their page's meta:
+// the sums of all matching rows by currency, the largest first.
+type ListMeta struct {
+	Sums []Sum `json:"sums"`
+}
+
+// SummedPageMeta documents a list's meta: the page and the sums. Mirrors
+// sienna.Meta with ListMeta as its Extra.
+type SummedPageMeta struct {
+	Total  int   `json:"total" example:"137"`
+	Limit  int   `json:"limit" example:"20"`
+	Offset int   `json:"offset" example:"0"`
+	Sums   []Sum `json:"sums"`
+} //	@name	SummedPageMeta
+
+// FromTotals converts a list's sums for its page's meta.
+func FromTotals(t models.Totals) ListMeta {
+	out := ListMeta{Sums: make([]Sum, 0, len(t.Sums))}
+	for _, s := range t.Sums {
+		sum := Sum{Currency: s.Currency, Count: s.Count, Total: int64(s.Total)}
+		if s.Matched != nil {
+			m := int64(*s.Matched)
+			sum.MatchedTotal = &m
+		}
+
+		out.Sums = append(out.Sums, sum)
+	}
+
+	return out
+}

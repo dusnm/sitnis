@@ -137,6 +137,17 @@ export interface PageMeta {
 	total: number;
 	limit: number;
 	offset: number;
+	/** On Računi and Stavke: every match's sum by currency, largest first. */
+	sums?: Sum[];
+}
+
+/** The sum of a list's matches in one currency, over every page. */
+export interface Sum {
+	currency: string;
+	count: number;
+	total: number;
+	/** Računi filtered by items: the sum of the matching items. */
+	matched_total?: number;
 }
 
 export interface ClientInfo {

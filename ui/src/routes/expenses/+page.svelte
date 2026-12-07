@@ -10,10 +10,11 @@
 	import ExpensesHeader from '#lib/components/ExpensesHeader.svelte';
 	import ExportButton from '#lib/components/ExportButton.svelte';
 	import FilterPanel from '#lib/components/FilterPanel.svelte';
+	import ListTotal from '#lib/components/ListTotal.svelte';
 	import { activeCount, filterQuery, filterSearch, readFilters, type Filters } from '#lib/filters.ts';
-	import { convert, rates } from '#lib/rates.svelte.ts';
+	import { rates, sumIn } from '#lib/rates.svelte.ts';
 	import { viewCurrency } from '#lib/view.svelte.ts';
-	import { count, money, monthKey, monthLabel } from '#lib/format.ts';
+	import { count, monthKey, monthLabel } from '#lib/format.ts';
 	import { message } from '#lib/messages.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import type { Expense, PageMeta } from '#lib/types.ts';
@@ -88,27 +89,9 @@
 		return out;
 	});
 
-	// A month's total in the user's currency (main, null when nothing could
-	// be converted); amounts without a rate follow in their own currency.
-	function monthTotal(totals: Map<string, number>): {
-		main: { amount: number; currency: string; converted: boolean } | null;
-		rest: string[];
-	} {
-		const target = viewCurrency();
-		let sum = 0;
-		let converted = false;
-		const rest: string[] = [];
-		for (const [cur, t] of totals) {
-			const v = convert(rates.list, t, cur, target);
-			if (v === null) rest.push(money(t, cur));
-			else {
-				sum += v;
-				converted ||= cur !== target;
-			}
-		}
-
-		return { main: rest.length < totals.size ? { amount: sum, currency: target, converted } : null, rest };
-	}
+	// A month's total in the user's currency; amounts without a rate follow
+	// in their own currency.
+	const monthTotal = (totals: Map<string, number>) => sumIn(rates.list, totals, viewCurrency());
 
 	const shared = $derived((session.household?.members.length ?? 0) > 1);
 </script>
@@ -142,10 +125,7 @@
 	</div>
 {:else}
 	{#if active}
-		<p class="small muted count">
-			{count(total, 'račun', 'računa', 'računa')}
-			{#if loading}<span class="spinner"></span>{/if}
-		</p>
+		<ListTotal label={count(total, 'račun', 'računa', 'računa')} sums={meta?.sums ?? []} {loading} />
 	{/if}
 	<div class="stack" class:dim={loading}>
 		{#each months as m (m.key)}
@@ -189,10 +169,6 @@
 
 	.filters-toggle {
 		display: none;
-	}
-
-	.count {
-		margin: 0 0 var(--space);
 	}
 
 	.bare {

@@ -40,12 +40,12 @@ var (
 type Store interface {
 	Insert(ctx context.Context, s models.Scope, e models.Expense) error
 	Get(ctx context.Context, householdID, id pgtype.UUID) (models.Expense, error)
-	List(ctx context.Context, householdID pgtype.UUID, f models.ExpenseFilter) ([]models.Expense, int, error)
+	List(ctx context.Context, householdID pgtype.UUID, f models.ExpenseFilter) ([]models.Expense, models.Totals, error)
 	Update(ctx context.Context, householdID pgtype.UUID, e models.Expense) error
 	ReplaceItems(ctx context.Context, householdID, expenseID pgtype.UUID, items []models.Item) error
 	SetItemCategory(ctx context.Context, householdID, itemID, categoryID pgtype.UUID) error
 	Delete(ctx context.Context, householdID, id pgtype.UUID) error
-	ListItems(ctx context.Context, householdID pgtype.UUID, f models.ItemFilter, limit, offset int) ([]models.ListedItem, int, error)
+	ListItems(ctx context.Context, householdID pgtype.UUID, f models.ItemFilter, limit, offset int) ([]models.ListedItem, models.Totals, error)
 	GetItem(ctx context.Context, householdID, id pgtype.UUID) (models.ListedItem, error)
 }
 
@@ -104,7 +104,7 @@ func (s *Service) Get(ctx context.Context, sc models.Scope, id pgtype.UUID) (mod
 
 // List returns a page of the household's expenses, newest first, and how
 // many match in all.
-func (s *Service) List(ctx context.Context, sc models.Scope, f models.ExpenseFilter) ([]models.Expense, int, error) {
+func (s *Service) List(ctx context.Context, sc models.Scope, f models.ExpenseFilter) ([]models.Expense, models.Totals, error) {
 	return s.store.List(ctx, sc.HouseholdID, f)
 }
 
@@ -170,7 +170,7 @@ func (s *Service) Delete(ctx context.Context, sc models.Scope, id pgtype.UUID) e
 
 // ListItems returns one page of the household's items matching f, with
 // their expense's date, currency and merchant, and how many match in all.
-func (s *Service) ListItems(ctx context.Context, sc models.Scope, f models.ItemFilter, limit, offset int) ([]models.ListedItem, int, error) {
+func (s *Service) ListItems(ctx context.Context, sc models.Scope, f models.ItemFilter, limit, offset int) ([]models.ListedItem, models.Totals, error) {
 	return s.store.ListItems(ctx, sc.HouseholdID, f, limit, offset)
 }
 

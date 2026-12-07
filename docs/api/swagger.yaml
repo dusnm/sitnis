@@ -983,6 +983,42 @@ definitions:
           $ref: '#/definitions/StatsRateUsed'
         type: array
     type: object
+  Sum:
+    properties:
+      count:
+        description: Count is how many rows are in this currency.
+        example: 12
+        type: integer
+      currency:
+        example: RSD
+        type: string
+      matched_total:
+        description: |-
+          MatchedTotal, on expenses filtered by items, is the sum of the
+          matching items.
+        example: 812300
+        type: integer
+      total:
+        description: Total is their sum, in minor units of Currency.
+        example: 4523097
+        type: integer
+    type: object
+  SummedPageMeta:
+    properties:
+      limit:
+        example: 20
+        type: integer
+      offset:
+        example: 0
+        type: integer
+      sums:
+        items:
+          $ref: '#/definitions/Sum'
+        type: array
+      total:
+        example: 137
+        type: integer
+    type: object
   TOTPConfirmRequest:
     properties:
       algorithm:
@@ -1943,7 +1979,8 @@ paths:
         with AND and are named as GET /api/v1/items' filters; min_total and max_total
         bound the expense's total. The item filters (q, category_id, uncategorized)
         keep expenses with at least one such item, and matched_total on each is the
-        sum of those items. meta.total is how many match.
+        sum of those items. meta.total is how many match, and meta.sums their totals
+        by currency over every page (with item filters, matched_total too).
       parameters:
       - description: Issued at or after (RFC 3339)
         format: date-time
@@ -2024,6 +2061,8 @@ paths:
                   items:
                     $ref: '#/definitions/Expense'
                   type: array
+                meta:
+                  $ref: '#/definitions/SummedPageMeta'
               type: object
         "400":
           description: Invalid limit or offset
@@ -2483,8 +2522,9 @@ paths:
       description: The user's items across all expenses, each with its expense's id,
         time, currency and merchant. Filters combine with AND; category_id and category_source
         repeat (any of), and uncategorized=true with category_id means those categories
-        or none. Paged by limit and offset (meta and a Link header); an invalid limit
-        or offset is 400, invalid filters 422.
+        or none. Paged by limit and offset (meta and a Link header); meta.sums is
+        the matching items' totals by currency over every page; an invalid limit or
+        offset is 400, invalid filters 422.
       parameters:
       - collectionFormat: multi
         description: In any of these categories
@@ -2590,6 +2630,8 @@ paths:
                   items:
                     $ref: '#/definitions/ItemDetails'
                   type: array
+                meta:
+                  $ref: '#/definitions/SummedPageMeta'
               type: object
         "400":
           description: Invalid limit or offset

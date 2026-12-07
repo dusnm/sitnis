@@ -37,7 +37,7 @@ var ErrTooMany = errors.New("too many items to export")
 // Items lists the household's items; *repositories/expenses.Repository
 // implements it.
 type Items interface {
-	ListItems(ctx context.Context, householdID pgtype.UUID, f models.ItemFilter, limit, offset int) ([]models.ListedItem, int, error)
+	ListItems(ctx context.Context, householdID pgtype.UUID, f models.ItemFilter, limit, offset int) ([]models.ListedItem, models.Totals, error)
 }
 
 // Categories lists the household's categories and their groups;
@@ -160,10 +160,12 @@ func (s *Service) Export(ctx context.Context, sc models.Scope, f models.ItemFilt
 func (s *Service) list(ctx context.Context, householdID pgtype.UUID, f models.ItemFilter) ([]models.ListedItem, error) {
 	var out []models.ListedItem
 	for {
-		batch, total, err := s.items.ListItems(ctx, householdID, f, page, len(out))
+		batch, totals, err := s.items.ListItems(ctx, householdID, f, page, len(out))
 		if err != nil {
 			return nil, err
 		}
+
+		total := totals.Count
 
 		if total > MaxRows {
 			return nil, ErrTooMany

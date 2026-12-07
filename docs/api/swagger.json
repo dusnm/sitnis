@@ -1229,7 +1229,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "A page of your household's expenses with their items, newest first unless sorted otherwise; owner_id on each is who added it. Filters combine with AND and are named as GET /api/v1/items' filters; min_total and max_total bound the expense's total. The item filters (q, category_id, uncategorized) keep expenses with at least one such item, and matched_total on each is the sum of those items. meta.total is how many match.",
+                "description": "A page of your household's expenses with their items, newest first unless sorted otherwise; owner_id on each is who added it. Filters combine with AND and are named as GET /api/v1/items' filters; min_total and max_total bound the expense's total. The item filters (q, category_id, uncategorized) keep expenses with at least one such item, and matched_total on each is the sum of those items. meta.total is how many match, and meta.sums their totals by currency over every page (with item filters, matched_total too).",
                 "produces": [
                     "application/json"
                 ],
@@ -1347,6 +1347,9 @@
                                             "items": {
                                                 "$ref": "#/definitions/Expense"
                                             }
+                                        },
+                                        "meta": {
+                                            "$ref": "#/definitions/SummedPageMeta"
                                         }
                                     }
                                 }
@@ -2082,7 +2085,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "The user's items across all expenses, each with its expense's id, time, currency and merchant. Filters combine with AND; category_id and category_source repeat (any of), and uncategorized=true with category_id means those categories or none. Paged by limit and offset (meta and a Link header); an invalid limit or offset is 400, invalid filters 422.",
+                "description": "The user's items across all expenses, each with its expense's id, time, currency and merchant. Filters combine with AND; category_id and category_source repeat (any of), and uncategorized=true with category_id means those categories or none. Paged by limit and offset (meta and a Link header); meta.sums is the matching items' totals by currency over every page; an invalid limit or offset is 400, invalid filters 422.",
                 "produces": [
                     "application/json"
                 ],
@@ -2235,6 +2238,9 @@
                                             "items": {
                                                 "$ref": "#/definitions/ItemDetails"
                                             }
+                                        },
+                                        "meta": {
+                                            "$ref": "#/definitions/SummedPageMeta"
                                         }
                                     }
                                 }
@@ -4906,6 +4912,53 @@
                     "items": {
                         "$ref": "#/definitions/StatsRateUsed"
                     }
+                }
+            }
+        },
+        "Sum": {
+            "type": "object",
+            "properties": {
+                "count": {
+                    "description": "Count is how many rows are in this currency.",
+                    "type": "integer",
+                    "example": 12
+                },
+                "currency": {
+                    "type": "string",
+                    "example": "RSD"
+                },
+                "matched_total": {
+                    "description": "MatchedTotal, on expenses filtered by items, is the sum of the\nmatching items.",
+                    "type": "integer",
+                    "example": 812300
+                },
+                "total": {
+                    "description": "Total is their sum, in minor units of Currency.",
+                    "type": "integer",
+                    "example": 4523097
+                }
+            }
+        },
+        "SummedPageMeta": {
+            "type": "object",
+            "properties": {
+                "limit": {
+                    "type": "integer",
+                    "example": 20
+                },
+                "offset": {
+                    "type": "integer",
+                    "example": 0
+                },
+                "sums": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/Sum"
+                    }
+                },
+                "total": {
+                    "type": "integer",
+                    "example": 137
                 }
             }
         },

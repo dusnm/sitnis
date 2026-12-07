@@ -120,16 +120,16 @@ type expenses struct {
 	filters   *[]models.ExpenseFilter
 }
 
-func (e expenses) List(_ context.Context, household pgtype.UUID, f models.ExpenseFilter) ([]models.Expense, int, error) {
+func (e expenses) List(_ context.Context, household pgtype.UUID, f models.ExpenseFilter) ([]models.Expense, models.Totals, error) {
 	*e.filters = append(*e.filters, f)
 	if household != e.household || (f.OwnerID.Valid && f.OwnerID != e.owner) {
-		return nil, 0, nil
+		return nil, models.Totals{}, nil
 	}
 
 	return []models.Expense{{
 		OwnerID: e.owner, IssuedAt: f.From.Add(time.Hour), Merchant: "Maxi", Total: 10000, Currency: "RSD",
 		Items: []models.Item{{Name: "Hleb", Quantity: 1000, Total: 10000, CategoryName: "Hrana i piće"}},
-	}}, 1, nil
+	}}, models.Totals{Count: 1}, nil
 }
 
 type households struct{ h models.Household }

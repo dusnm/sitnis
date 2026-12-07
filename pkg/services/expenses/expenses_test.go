@@ -43,8 +43,8 @@ func (f *fakeStore) Get(_ context.Context, householdID, id pgtype.UUID) (models.
 	return e, nil
 }
 
-func (f *fakeStore) List(context.Context, pgtype.UUID, models.ExpenseFilter) ([]models.Expense, int, error) {
-	return nil, 0, nil
+func (f *fakeStore) List(context.Context, pgtype.UUID, models.ExpenseFilter) ([]models.Expense, models.Totals, error) {
+	return nil, models.Totals{}, nil
 }
 
 func (f *fakeStore) Update(_ context.Context, _ pgtype.UUID, e models.Expense) error {
@@ -72,8 +72,8 @@ func (f *fakeStore) SetItemCategory(_ context.Context, _, id, category pgtype.UU
 
 func (f *fakeStore) Delete(context.Context, pgtype.UUID, pgtype.UUID) error { return f.err }
 
-func (f *fakeStore) ListItems(context.Context, pgtype.UUID, models.ItemFilter, int, int) ([]models.ListedItem, int, error) {
-	return nil, 0, f.err
+func (f *fakeStore) ListItems(context.Context, pgtype.UUID, models.ItemFilter, int, int) ([]models.ListedItem, models.Totals, error) {
+	return nil, models.Totals{}, f.err
 }
 
 func (f *fakeStore) GetItem(_ context.Context, _, id pgtype.UUID) (models.ListedItem, error) {

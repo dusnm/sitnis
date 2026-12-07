@@ -33,10 +33,10 @@ type fakeItems struct {
 	pages  int
 }
 
-func (f *fakeItems) ListItems(_ context.Context, _ pgtype.UUID, fl models.ItemFilter, limit, offset int) ([]models.ListedItem, int, error) {
+func (f *fakeItems) ListItems(_ context.Context, _ pgtype.UUID, fl models.ItemFilter, limit, offset int) ([]models.ListedItem, models.Totals, error) {
 	f.got, f.pages = fl, f.pages+1
 	end := min(offset+limit, len(f.stored))
-	return f.stored[offset:end], max(f.total, len(f.stored)), nil
+	return f.stored[offset:end], models.Totals{Count: max(f.total, len(f.stored))}, nil
 }
 
 type fakeCats struct{}

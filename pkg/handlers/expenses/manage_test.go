@@ -3,6 +3,7 @@ package expenses_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -43,9 +44,9 @@ func (f *fakeService) Get(_ context.Context, _ models.Scope, id pgtype.UUID) (mo
 	return f.stored, nil
 }
 
-func (f *fakeService) List(_ context.Context, _ models.Scope, filter models.ExpenseFilter) ([]models.Expense, int, error) {
+func (f *fakeService) List(_ context.Context, _ models.Scope, filter models.ExpenseFilter) ([]models.Expense, models.Totals, error) {
 	f.gotFilter = filter
-	return []models.Expense{f.stored}, 41, f.err
+	return []models.Expense{f.stored}, testTotals(41), f.err
 }
 
 func (f *fakeService) Update(_ context.Context, _ models.Scope, e models.Expense) (models.Expense, error) {
@@ -60,13 +61,23 @@ func (f *fakeService) SetItemCategory(_ context.Context, _ models.Scope, _, cate
 
 func (f *fakeService) Delete(context.Context, models.Scope, pgtype.UUID) error { return f.err }
 
-func (f *fakeService) ListItems(_ context.Context, _ models.Scope, filter models.ItemFilter, limit, offset int) ([]models.ListedItem, int, error) {
+func (f *fakeService) ListItems(_ context.Context, _ models.Scope, filter models.ItemFilter, limit, offset int) ([]models.ListedItem, models.Totals, error) {
 	f.gotItemFilter, f.gotLimit, f.gotOffset = filter, limit, offset
 	if f.err != nil {
-		return nil, 0, f.err
+		return nil, models.Totals{}, f.err
 	}
 
-	return []models.ListedItem{listedItem(f.stored)}, 120, nil
+	return []models.ListedItem{listedItem(f.stored)}, testTotals(120), nil
+}
+
+// testTotals is count rows: all but one in RSD, with matched items, and
+// one in EUR.
+func testTotals(count int) models.Totals {
+	m := models.Amount(5000)
+	return models.Totals{Count: count, Sums: []models.CurrencySum{
+		{Currency: "RSD", Count: count - 1, Total: 1234500, Matched: &m},
+		{Currency: "EUR", Count: 1, Total: 1999},
+	}}
 }
 
 func (f *fakeService) GetItem(_ context.Context, _ models.Scope, id pgtype.UUID) (models.ListedItem, error) {
@@ -201,11 +212,16 @@ func TestListQuery(t *testing.T) {
 		} `json:"data"`
 		Meta struct {
 			Total, Limit, Offset int
+			Sums                 []map[string]any
 		} `json:"meta"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || len(body.Data) != 1 || body.Data[0].ID != s.stored.ID.String() || len(body.Data[0].Items) != 1 ||
 		body.Meta.Total != 41 || body.Meta.Limit != 10 || body.Meta.Offset != 20 {
 		t.Fatalf("body %s, %v", rec.Body.String(), err)
+	}
+
+	if sums := fmt.Sprint(body.Meta.Sums); sums != "[map[count:40 currency:RSD matched_total:5000 total:1.2345e+06] map[count:1 currency:EUR total:1999]]" {
+		t.Fatalf("sums %s", sums)
 	}
 
 	if it := body.Data[0].Items[0]; it.CategoryID != s.stored.Items[0].CategoryID.String() || it.CategoryName != "Gorivo i održavanje vozila" || it.CategorySource != "shop" {
@@ -221,8 +237,8 @@ func TestListQuery(t *testing.T) {
 		t.Fatalf("filters %d %+v", rec.Code, f)
 	}
 
-	// matched_total only when the service set Matched.
-	if strings.Contains(rec.Body.String(), "matched_total") {
+	// matched_total on an expense only when the service set Matched.
+	if strings.Contains(rec.Body.String(), `"total":45000,"currency":"RSD","matched_total"`) || strings.Contains(rec.Body.String(), `}],"matched_total"`) {
 		t.Fatalf("matched_total without Matched: %s", rec.Body.String())
 	}
 
@@ -312,6 +328,7 @@ func TestListItemsResponse(t *testing.T) {
 		} `json:"data"`
 		Meta struct {
 			Total, Limit, Offset int
+			Sums                 []map[string]any
 		} `json:"meta"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || len(body.Data) != 1 {
@@ -324,7 +341,7 @@ func TestListItemsResponse(t *testing.T) {
 		t.Fatalf("item %+v", d)
 	}
 
-	if body.Meta.Total != 120 || body.Meta.Limit != 10 || body.Meta.Offset != 20 {
+	if body.Meta.Total != 120 || body.Meta.Limit != 10 || body.Meta.Offset != 20 || len(body.Meta.Sums) != 2 || body.Meta.Sums[0]["count"] != 119.0 {
 		t.Fatalf("meta %+v", body.Meta)
 	}
 

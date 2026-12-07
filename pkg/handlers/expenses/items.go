@@ -12,7 +12,7 @@ import (
 // ListItems handles GET /api/v1/items.
 //
 //	@Summary		List expense items
-//	@Description	The user's items across all expenses, each with its expense's id, time, currency and merchant. Filters combine with AND; category_id and category_source repeat (any of), and uncategorized=true with category_id means those categories or none. Paged by limit and offset (meta and a Link header); an invalid limit or offset is 400, invalid filters 422.
+//	@Description	The user's items across all expenses, each with its expense's id, time, currency and merchant. Filters combine with AND; category_id and category_source repeat (any of), and uncategorized=true with category_id means those categories or none. Paged by limit and offset (meta and a Link header); meta.sums is the matching items' totals by currency over every page; an invalid limit or offset is 400, invalid filters 422.
 //	@Tags			items
 //	@Produce		json
 //	@Security		BearerAuth
@@ -32,7 +32,7 @@ import (
 //	@Param			sort			query		string		false	"Order"			Enums(newest, oldest, total_desc, total_asc)	default(newest)
 //	@Param			limit			query		int			false	"Page size"		minimum(1)										maximum(500)	default(20)
 //	@Param			offset			query		int			false	"Items to skip"	minimum(0)										default(0)
-//	@Success		200				{object}	apidoc.PaginatedEnvelope{data=[]dtoexpenses.ItemDetails}
+//	@Success		200				{object}	apidoc.PaginatedEnvelope{data=[]dtoexpenses.ItemDetails,meta=dtoexpenses.SummedPageMeta}
 //	@Failure		400				{object}	apidoc.Problem	"Invalid limit or offset"
 //	@Failure		401				{object}	apidoc.Problem	"Not signed in"
 //	@Failure		422				{object}	apidoc.Problem	"Invalid filter (code validation_error)"
@@ -59,7 +59,7 @@ func ListItems(svc Service) sienna.HandlerFunc {
 			return handlererrors.Map(err)
 		}
 
-		page.Total = total
+		page.Total, page.Extra = total.Count, dtoexpenses.FromTotals(total)
 
 		return sienna.Paginated(w, r, dtoexpenses.FromListedItems(items), page)
 	}

@@ -5,7 +5,7 @@ go 1.26.0
 require (
 	github.com/LumenResearch/uasurfer v0.3.1
 	github.com/SherClockHolmes/webpush-go v1.4.0
-	github.com/dusnm/sienna v0.0.3
+	github.com/dusnm/sienna v0.0.4
 	github.com/gen2brain/h265 v0.3.1
 	github.com/golang-jwt/jwt/v5 v5.3.1
 	github.com/jackc/pgx/v5 v5.13.0

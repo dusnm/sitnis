@@ -2,7 +2,7 @@
 // them (GET /exchange-rates), and exact conversion between currencies.
 
 import { get } from './api';
-import { minorUnits } from './format';
+import { minorUnits, money } from './format';
 
 export interface Rate {
 	currency: string;
@@ -84,6 +84,33 @@ export function convert(list: RateList | null, minor: number, from: string, to: 
 	const den = f[1] * t[0] * 10n ** BigInt(minorUnits(from));
 
 	return Number(roundDiv(num, den));
+}
+
+/** Amounts in several currencies, added up in one. */
+export interface SumIn {
+	/** The sum of those that could be converted; null when none could. */
+	main: { amount: number; currency: string; converted: boolean } | null;
+	/** The others, each as text in its own currency. */
+	rest: string[];
+}
+
+/** Adds up amounts (currency, minor units) in to, converting with list. */
+export function sumIn(list: RateList | null, amounts: Iterable<[string, number]>, to: string): SumIn {
+	let sum = 0;
+	let any = false;
+	let converted = false;
+	const rest: string[] = [];
+	for (const [cur, minor] of amounts) {
+		const v = convert(list, minor, cur, to);
+		if (v === null) rest.push(money(minor, cur));
+		else {
+			sum += v;
+			any = true;
+			converted ||= cur !== to;
+		}
+	}
+
+	return { main: any ? { amount: sum, currency: to, converted } : null, rest };
 }
 
 /** Whether the list has a rate for currency (RSD always has one). */

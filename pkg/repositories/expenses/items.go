@@ -139,7 +139,7 @@ func itemConditions(householdID pgtype.UUID, f models.ItemFilter) *conditions {
 // ListItems returns one page of the household's items matching f, sorted
 // by f.Sort (newest by default), and how many match in all. limit 0
 // means no limit.
-func (r *Repository) ListItems(ctx context.Context, householdID pgtype.UUID, f models.ItemFilter, limit, offset int) ([]models.ListedItem, int, error) {
+func (r *Repository) ListItems(ctx context.Context, householdID pgtype.UUID, f models.ItemFilter, limit, offset int) ([]models.ListedItem, models.Totals, error) {
 	order, ok := itemOrders[f.Sort]
 	if !ok {
 		order = itemOrders[models.ItemsNewest]
@@ -147,13 +147,14 @@ func (r *Repository) ListItems(ctx context.Context, householdID pgtype.UUID, f m
 
 	c := itemConditions(householdID, f)
 
-	var total int
-	if err := r.db.QueryRow(ctx, `SELECT count(*) `+listedFrom+` `+c.where(), c.args...).Scan(&total); err != nil {
-		return nil, 0, err
+	totals, err := sums(ctx, r.db, `SELECT e.currency, count(*), sum(i.total)::bigint, NULL::bigint `+listedFrom+` `+c.where()+
+		` GROUP BY e.currency`, c.args)
+	if err != nil {
+		return nil, models.Totals{}, err
 	}
 
-	if total == 0 || offset >= total {
-		return []models.ListedItem{}, total, nil
+	if totals.Count == 0 || offset >= totals.Count {
+		return []models.ListedItem{}, totals, nil
 	}
 
 	var lim pgtype.Int8
@@ -165,14 +166,14 @@ func (r *Repository) ListItems(ctx context.Context, householdID pgtype.UUID, f m
 	rows, err := r.db.Query(ctx, `SELECT `+listedColumns+` `+listedFrom+` `+c.where()+
 		fmt.Sprintf(` ORDER BY %s LIMIT $%d OFFSET $%d`, order, len(args)-1, len(args)), args...)
 	if err != nil {
-		return nil, 0, err
+		return nil, models.Totals{}, err
 	}
 
 	items, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (models.ListedItem, error) {
 		return scanListed(row)
 	})
 
-	return items, total, err
+	return items, totals, err
 }
 
 // GetItem returns one of the household's items, or

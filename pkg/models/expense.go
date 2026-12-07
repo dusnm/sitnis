@@ -168,6 +168,22 @@ type ExpenseFilter struct {
 	Sort ItemSort
 }
 
+// Totals is how many of a list's rows match in all, and their sums by
+// currency.
+type Totals struct {
+	Count int
+	Sums  []CurrencySum
+}
+
+// CurrencySum is the sum of the matching rows in one currency. Matched,
+// on expenses filtered by items, is the sum of their matching items.
+type CurrencySum struct {
+	Currency string
+	Count    int
+	Total    Amount
+	Matched  *Amount
+}
+
 // ItemFilters reports whether f filters by items.
 func (f ExpenseFilter) ItemFilters() bool {
 	return f.Query != "" || len(f.CategoryIDs) > 0 || f.Uncategorized

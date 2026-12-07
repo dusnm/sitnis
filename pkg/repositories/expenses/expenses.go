@@ -202,10 +202,10 @@ func expenseConditions(householdID pgtype.UUID, f models.ExpenseFilter) (c *cond
 }
 
 // List returns a page of the household's expenses matching f with their
-// items, sorted by f.Sort (newest by default), and how many match in all.
-// With item filters, each expense's Matched is the sum of its items that
-// meet them.
-func (r *Repository) List(ctx context.Context, householdID pgtype.UUID, f models.ExpenseFilter) ([]models.Expense, int, error) {
+// items, sorted by f.Sort (newest by default), and how many match in all
+// with their sums by currency. With item filters, each expense's Matched
+// is the sum of its items that meet them, and so is each sum's.
+func (r *Repository) List(ctx context.Context, householdID pgtype.UUID, f models.ExpenseFilter) ([]models.Expense, models.Totals, error) {
 	order, ok := expenseOrders[f.Sort]
 	if !ok {
 		order = expenseOrders[models.ItemsNewest]
@@ -213,13 +213,20 @@ func (r *Repository) List(ctx context.Context, householdID pgtype.UUID, f models
 
 	c, item := expenseConditions(householdID, f)
 
-	var total int
-	if err := r.db.QueryRow(ctx, `SELECT count(*) FROM expenses e `+c.where(), c.args...).Scan(&total); err != nil {
-		return nil, 0, err
+	matched := "NULL::bigint"
+	if item != "" {
+		matched = "(SELECT COALESCE(sum(i.total), 0) FROM expense_items i WHERE " + item + ")"
 	}
 
+	totals, err := sums(ctx, r.db, `SELECT e.currency, count(*), sum(e.total)::bigint, sum(`+matched+`)::bigint
+		FROM expenses e `+c.where()+` GROUP BY e.currency`, c.args)
+	if err != nil {
+		return nil, models.Totals{}, err
+	}
+
+	total := totals.Count
 	if total == 0 || f.Offset >= total {
-		return []models.Expense{}, total, nil
+		return []models.Expense{}, totals, nil
 	}
 
 	var limit pgtype.Int8
@@ -227,16 +234,11 @@ func (r *Repository) List(ctx context.Context, householdID pgtype.UUID, f models
 		limit = pgtype.Int8{Int64: int64(f.Limit), Valid: true}
 	}
 
-	matched := "NULL::bigint"
-	if item != "" {
-		matched = "(SELECT COALESCE(sum(i.total), 0) FROM expense_items i WHERE " + item + ")"
-	}
-
 	args := append(c.args, limit, max(f.Offset, 0))
 	rows, err := r.db.Query(ctx, `SELECT `+columns+`, `+matched+` FROM expenses e `+c.where()+
 		fmt.Sprintf(` ORDER BY %s LIMIT $%d OFFSET $%d`, order, len(args)-1, len(args)), args...)
 	if err != nil {
-		return nil, 0, err
+		return nil, models.Totals{}, err
 	}
 
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (models.Expense, error) {
@@ -252,7 +254,7 @@ func (r *Repository) List(ctx context.Context, householdID pgtype.UUID, f models
 		return e, err
 	})
 	if err != nil || len(list) == 0 {
-		return list, total, err
+		return list, totals, err
 	}
 
 	ids := make([]pgtype.UUID, len(list))
@@ -262,14 +264,45 @@ func (r *Repository) List(ctx context.Context, householdID pgtype.UUID, f models
 
 	items, err := r.items(ctx, householdID, ids)
 	if err != nil {
-		return nil, 0, err
+		return nil, models.Totals{}, err
 	}
 
 	for i := range list {
 		list[i].Items = items[list[i].ID]
 	}
 
-	return list, total, nil
+	return list, totals, nil
+}
+
+// sums runs a query grouped by currency (currency, count, total, matched
+// total or NULL) and adds up its counts, the largest sum first.
+func sums(ctx context.Context, db repositories.DBTX, query string, args []any) (models.Totals, error) {
+	rows, err := db.Query(ctx, query+` ORDER BY 3 DESC, 1`, args...)
+	if err != nil {
+		return models.Totals{}, err
+	}
+
+	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (models.CurrencySum, error) {
+		var s models.CurrencySum
+		var m pgtype.Int8
+		err := row.Scan(&s.Currency, &s.Count, &s.Total, &m)
+		if m.Valid {
+			a := models.Amount(m.Int64)
+			s.Matched = &a
+		}
+
+		return s, err
+	})
+	if err != nil {
+		return models.Totals{}, err
+	}
+
+	t := models.Totals{Sums: list}
+	for _, s := range list {
+		t.Count += s.Count
+	}
+
+	return t, nil
 }
 
 // items returns the items of the given expenses, by expense, in ID order.

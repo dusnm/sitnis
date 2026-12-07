@@ -19,11 +19,23 @@ export function canShareFiles(type = 'application/pdf'): boolean {
 	return navigator.canShare({ files: [new File([''], 'x', { type })] });
 }
 
-/** Opens the share sheet with the file; closing it is not an error. */
+/**
+ * Opens the share sheet with the file; closing it is not an error. When the
+ * browser refuses to open it (NotAllowedError: the tap that started a slow
+ * download counts as too long ago, or sharing files is blocked), the file
+ * is saved instead.
+ */
 export async function shareFile(file: File, title: string): Promise<void> {
 	try {
 		await navigator.share({ files: [file], title });
 	} catch (err) {
-		if ((err as DOMException)?.name !== 'AbortError') throw err;
+		const name = (err as DOMException)?.name;
+		if (name === 'AbortError') return;
+		if (name === 'NotAllowedError') {
+			saveFile(file);
+			return;
+		}
+
+		throw err;
 	}
 }

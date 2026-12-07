@@ -56,7 +56,7 @@ type Reporter interface {
 // Expenses lists expenses with their items;
 // *repositories/expenses.Repository implements it.
 type Expenses interface {
-	List(ctx context.Context, householdID pgtype.UUID, f models.ExpenseFilter) ([]models.Expense, int, error)
+	List(ctx context.Context, householdID pgtype.UUID, f models.ExpenseFilter) ([]models.Expense, models.Totals, error)
 }
 
 // Households gives a household's name and members;

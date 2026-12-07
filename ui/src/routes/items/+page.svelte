@@ -9,6 +9,7 @@
 	import ExpensesHeader from '#lib/components/ExpensesHeader.svelte';
 	import ExportButton from '#lib/components/ExportButton.svelte';
 	import FilterPanel from '#lib/components/FilterPanel.svelte';
+	import ListTotal from '#lib/components/ListTotal.svelte';
 	import Money from '#lib/components/Money.svelte';
 	import { activeCount, filterQuery, filterSearch, readFilters, type Filters } from '#lib/filters.ts';
 	import { count, date, quantity } from '#lib/format.ts';
@@ -104,10 +105,14 @@
 		</EmptyState>
 	</div>
 {:else}
-	<p class="small muted count">
-		{count(total, 'stavka', 'stavke', 'stavki')}
-		{#if loading}<span class="spinner"></span>{/if}
-	</p>
+	{#if active}
+		<ListTotal label={count(total, 'stavka', 'stavke', 'stavki')} sums={meta?.sums ?? []} {loading} />
+	{:else}
+		<p class="small muted count">
+			{count(total, 'stavka', 'stavke', 'stavki')}
+			{#if loading}<span class="spinner"></span>{/if}
+		</p>
+	{/if}
 	<ul class="list card flush" class:dim={loading}>
 		{#each items as it (it.id)}
 			<li class="item">

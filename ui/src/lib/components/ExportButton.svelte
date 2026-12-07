@@ -60,6 +60,7 @@
 			if (canShareFiles(file.type)) await shareFile(file, 'Sitniš: stavke');
 			else saveFile(file);
 		} catch (err) {
+			console.error('Preuzimanje stavki nije uspelo', err);
 			onerror(message(err));
 		} finally {
 			exporting = null;

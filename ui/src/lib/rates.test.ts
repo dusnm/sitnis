@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { money } from './format';
-import { convert, displayCurrency, hasRate, pickCurrency, type RateList } from './rates.svelte';
+import { convert, displayCurrency, hasRate, pickCurrency, sumIn, type RateList } from './rates.svelte';
 
 // The same cases as pkg/rates/convert_test.go: both sides must agree.
 const list: RateList = {
@@ -96,5 +96,23 @@ describe('pickCurrency', () => {
 	it('stays on the display currency when the secondary has no rate', () => {
 		expect(pickCurrency(list, 'EUR', 'CHF', true)).toBe('EUR');
 		expect(pickCurrency(null, 'RSD', 'EUR', true)).toBe('RSD');
+	});
+});
+
+describe('sumIn', () => {
+	it('adds up what converts and lists the rest in its own currency', () => {
+		expect(sumIn(list, [['RSD', 10000], ['EUR', 100], ['XYZ', 500]], 'RSD')).toEqual({
+			main: { amount: 21765, currency: 'RSD', converted: true },
+			rest: [money(500, 'XYZ')]
+		});
+	});
+
+	it('marks nothing as converted when every amount is in the target', () => {
+		expect(sumIn(list, [['RSD', 4200]], 'RSD')).toEqual({ main: { amount: 4200, currency: 'RSD', converted: false }, rest: [] });
+	});
+
+	it('has no main sum when nothing converts, nor for nothing', () => {
+		expect(sumIn(null, [['EUR', 100]], 'RSD')).toEqual({ main: null, rest: [money(100, 'EUR')] });
+		expect(sumIn(list, [], 'RSD')).toEqual({ main: null, rest: [] });
 	});
 });

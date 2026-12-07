@@ -589,7 +589,8 @@ func TestExpenseCRUD(t *testing.T) {
 			"owner":     {models.ExpenseFilter{OwnerID: u.ID}, []pgtype.UUID{newer.ID, middle.ID, older.ID}},
 			"no owner":  {models.ExpenseFilter{OwnerID: models.NewID()}, []pgtype.UUID{}},
 		} {
-			list, total, err := repo.List(ctx, u.ID, c.f)
+			list, totals, err := repo.List(ctx, u.ID, c.f)
+			total := totals.Count
 			if err != nil || !slices.Equal(ids(list), c.want) {
 				t.Errorf("%s: List = %v, %v; want %v", name, ids(list), err, c.want)
 			}
@@ -1387,7 +1388,8 @@ func TestListItems(t *testing.T) {
 			"one expense":                  {models.ItemFilter{ExpenseID: market.ID}, []pgtype.UUID{d}},
 			"combined":                     {models.ItemFilter{Merchant: "dm", MinTotal: amt(0), Uncategorized: true}, []pgtype.UUID{b}},
 		} {
-			list, total, err := repo.ListItems(ctx, u.ID, c2.f, 0, 0)
+			list, totals, err := repo.ListItems(ctx, u.ID, c2.f, 0, 0)
+			total := totals.Count
 			if err != nil || total != len(c2.want) || !slices.Equal(ids(list), c2.want) {
 				t.Errorf("%s: %v (total %d), %v; want %v", name, ids(list), total, err, c2.want)
 			}
@@ -1398,9 +1400,30 @@ func TestListItems(t *testing.T) {
 			limit, offset int
 			want          []pgtype.UUID
 		}{{2, 0, []pgtype.UUID{e, c}}, {2, 2, []pgtype.UUID{b, a}}, {2, 4, []pgtype.UUID{d}}, {2, 10, nil}} {
-			list, total, err := repo.ListItems(ctx, u.ID, models.ItemFilter{}, p.limit, p.offset)
+			list, totals, err := repo.ListItems(ctx, u.ID, models.ItemFilter{}, p.limit, p.offset)
+			total := totals.Count
 			if err != nil || total != 5 || len(list) != len(p.want) || (len(p.want) > 0 && !slices.Equal(ids(list), p.want)) {
 				t.Errorf("limit %d offset %d: %v (total %d), %v", p.limit, p.offset, ids(list), total, err)
+			}
+		}
+
+		// The sums cover every match by currency, whatever the page.
+		all, _, _ := repo.ListItems(ctx, u.ID, models.ItemFilter{}, 0, 0)
+		want := map[string]models.CurrencySum{}
+		for _, it := range all {
+			w := want[it.Currency]
+			w.Currency, w.Count, w.Total = it.Currency, w.Count+1, w.Total+it.Total
+			want[it.Currency] = w
+		}
+
+		_, totals, err := repo.ListItems(ctx, u.ID, models.ItemFilter{}, 1, 0)
+		if err != nil || len(totals.Sums) != len(want) || len(want) != 2 {
+			t.Fatalf("sums %+v, %v; want %v", totals.Sums, err, want)
+		}
+
+		for _, got := range totals.Sums {
+			if got != want[got.Currency] {
+				t.Errorf("sum %+v, want %+v", got, want[got.Currency])
 			}
 		}
 
@@ -1496,7 +1519,8 @@ func TestListExpensesFiltered(t *testing.T) {
 			"item filters on one item":   {models.ExpenseFilter{Query: "sok", CategoryIDs: []pgtype.UUID{cat[1]}}, nil},
 			"combined":                   {models.ExpenseFilter{Merchant: "dm", MaxTotal: amt(40000), Query: "jogurt"}, []pgtype.UUID{dm.ID}},
 		} {
-			list, total, err := repo.List(ctx, u.ID, c.f)
+			list, totals, err := repo.List(ctx, u.ID, c.f)
+			total := totals.Count
 			if err != nil || total != len(c.want) || !slices.Equal(ids(list), c.want) {
 				t.Errorf("%s: %v (total %d), %v; want %v", name, ids(list), total, err, c.want)
 			}
@@ -1520,14 +1544,21 @@ func TestListExpensesFiltered(t *testing.T) {
 			{models.ExpenseFilter{Uncategorized: true}, 10500},
 			{models.ExpenseFilter{CategoryIDs: []pgtype.UUID{cat[1]}, Uncategorized: true}, 34500},
 		} {
-			list, _, err := repo.List(ctx, u.ID, c.f)
+			list, totals, err := repo.List(ctx, u.ID, c.f)
 			if err != nil || len(list) != 1 || list[0].Matched == nil || *list[0].Matched != c.want || len(list[0].Items) != 4 {
 				t.Errorf("%+v: %v, %v", c.f, list, err)
+			}
+
+			// The sums add up the expense's total and its matching items.
+			if len(totals.Sums) != 1 || totals.Sums[0].Count != 1 || totals.Sums[0].Total != list[0].Total ||
+				totals.Sums[0].Matched == nil || *totals.Sums[0].Matched != c.want {
+				t.Errorf("%+v: sums %+v", c.f, totals.Sums)
 			}
 		}
 
 		// Paging with a filter: the total counts every match.
-		list, total, err := repo.List(ctx, u.ID, models.ExpenseFilter{MinTotal: amt(1), Sort: models.ItemsTotalAsc, Limit: 1, Offset: 1})
+		list, totals, err := repo.List(ctx, u.ID, models.ExpenseFilter{MinTotal: amt(1), Sort: models.ItemsTotalAsc, Limit: 1, Offset: 1})
+		total := totals.Count
 		if err != nil || total != 3 || len(list) != 1 || list[0].ID != dm.ID {
 			t.Fatalf("page: %v (total %d), %v", ids(list), total, err)
 		}
