@@ -86,7 +86,7 @@
 					come from the repository, at the release you install (see the list on
 					<a href="https://github.com/dusnm/sitnis/releases">GitHub</a>):
 				</p>
-				<pre><code>sudo git clone --branch v0.0.17 https://github.com/dusnm/sitnis.git /opt/sitnis
+				<pre><code>sudo git clone --branch v0.0.18 https://github.com/dusnm/sitnis.git /opt/sitnis
 cd /opt/sitnis</code></pre>
 
 				<h3>2. Set the secrets</h3>
@@ -103,7 +103,7 @@ sudo chmod 600 docker/prod/.env</code></pre>
 							<tr><td><code>POWERSYNC_DB_PASSWORD</code></td><td>The password of a role for the mobile app's future sync (PowerSync).</td><td>hex</td></tr>
 							<tr><td><code>APP_SIGNING_KEY</code></td><td>Signs sessions. Changing it signs everyone out.</td><td>base64</td></tr>
 							<tr><td><code>APP_TOTP_KEY</code></td><td>Encrypts two-factor secrets. <strong>Losing it disables everyone's two-factor sign-in</strong>, so keep a copy apart from the database backups.</td><td>base64</td></tr>
-							<tr><td><code>SITNIS_VERSION</code></td><td>The release to run, e.g. <code>0.0.17</code>.</td><td></td></tr>
+							<tr><td><code>SITNIS_VERSION</code></td><td>The release to run, e.g. <code>0.0.18</code>.</td><td></td></tr>
 						</tbody>
 					</table>
 				</div>
@@ -164,10 +164,10 @@ echo "$DB_PASSWORD"   # you need it for APP_DATABASE_URL</code></pre>
 
 				<h3>2. Build the program</h3>
 				<p>You need Go 1.26 and Node.js 22:</p>
-				<pre><code>git clone --branch v0.0.17 https://github.com/dusnm/sitnis.git
+				<pre><code>git clone --branch v0.0.18 https://github.com/dusnm/sitnis.git
 cd sitnis
 (cd ui &amp;&amp; npm ci &amp;&amp; npm run build)
-CGO_ENABLED=0 go build -ldflags="-s -w -X main.version=v0.0.17" -o sitnis ./main.go</code></pre>
+CGO_ENABLED=0 go build -ldflags="-s -w -X main.version=v0.0.18" -o sitnis ./main.go</code></pre>
 
 				<h3>3. The database schema</h3>
 				<p>
