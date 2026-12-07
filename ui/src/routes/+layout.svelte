@@ -15,6 +15,7 @@
 	import { apply, loadSettings } from '#lib/settings.svelte.ts';
 	import { clearPhotos } from '#lib/avatars.ts';
 	import Avatar from '#lib/components/Avatar.svelte';
+	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import { loadProfile, profile, setProfile } from '#lib/profile.svelte.ts';
 	import { loadRates, resetRates } from '#lib/rates.svelte.ts';
 	import { inbox, refreshUnread } from '#lib/inbox.svelte.ts';
@@ -235,6 +236,8 @@
 		{@render footer()}
 	</main>
 {/if}
+
+<ConfirmDialog />
 
 {#snippet footer()}
 	<footer class="foot small muted">

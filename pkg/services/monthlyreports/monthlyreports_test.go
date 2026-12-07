@@ -7,12 +7,14 @@ import (
 	"io"
 	"log/slog"
 	"math/big"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"sitnis/pkg/models"
+	"sitnis/pkg/pdfreport"
 	repo "sitnis/pkg/repositories/monthlyreports"
 	"sitnis/pkg/services/notifications"
 	"sitnis/pkg/services/reports"
@@ -115,6 +117,7 @@ func (r *reporter) Report(_ context.Context, _ models.Scope, q reports.Query) (r
 
 // expenses has one expense, by owner, for household.
 type expenses struct {
+	extra     *[]models.Expense // listed after the receipt from Maxi
 	owner     pgtype.UUID
 	household pgtype.UUID
 	filters   *[]models.ExpenseFilter
@@ -126,10 +129,25 @@ func (e expenses) List(_ context.Context, household pgtype.UUID, f models.Expens
 		return nil, models.Totals{}, nil
 	}
 
-	return []models.Expense{{
+	list := []models.Expense{{
 		OwnerID: e.owner, IssuedAt: f.From.Add(time.Hour), Merchant: "Maxi", Total: 10000, Currency: "RSD",
 		Items: []models.Item{{Name: "Hleb", Quantity: 1000, Total: 10000, CategoryName: "Hrana i piće"}},
-	}}, models.Totals{Count: 1}, nil
+	}}
+	if e.extra != nil {
+		list = append(list, *e.extra...)
+	}
+
+	return list, models.Totals{Count: len(list)}, nil
+}
+
+type groups struct {
+	list  []models.CategoryGroup
+	calls *int
+}
+
+func (g groups) Groups(context.Context, pgtype.UUID) ([]models.CategoryGroup, error) {
+	*g.calls++
+	return g.list, nil
 }
 
 type households struct{ h models.Household }
@@ -181,6 +199,9 @@ type fixture struct {
 	store          *store
 	reporter       *reporter
 	filters        []models.ExpenseFilter
+	extra          []models.Expense
+	groups         []models.CategoryGroup
+	groupCalls     int
 	files          *files
 	pusher         *pusher
 	lock           *locker
@@ -204,7 +225,8 @@ func newFixture() *fixture {
 	f.lock = &locker{}
 	f.svc = New(Deps{
 		Store: f.store, Reports: f.reporter,
-		Expenses:   expenses{owner: f.ana.UserID, household: shared, filters: &f.filters},
+		Expenses:   expenses{owner: f.ana.UserID, household: shared, filters: &f.filters, extra: &f.extra},
+		Groups:     groups{list: f.groups, calls: &f.groupCalls},
 		Households: households{models.Household{ID: shared, Name: "Kuća", Members: []models.Member{{UserID: f.ana.UserID, DisplayName: "Ana"}, {UserID: f.ivan.UserID, DisplayName: "Ivan"}}}},
 		Files:      f.files, Pusher: f.pusher, Locker: f.lock, Location: belgrade, Logger: slog.New(slog.DiscardHandler),
 	})
@@ -364,5 +386,64 @@ func TestBuildNotes(t *testing.T) {
 		if want := c.base.Currency; want != "" && d.Currency != want {
 			t.Errorf("%s: currency %s, want %s", c.name, d.Currency, want)
 		}
+	}
+}
+
+// The report lists spending by group and by category; uncategorized
+// spending and a group's receipts without items are named.
+func TestBuildShares(t *testing.T) {
+	groceries, food := models.NewID(), models.NewID()
+	f := newFixture()
+	f.reporter.base = reports.Report{
+		Groups: []reports.CategoryLine{
+			{ID: groceries, Name: "Namirnice", Total: 7000, Previous: 5000}, {Total: 3000}, {ID: models.NewID(), Name: "Prevoz"},
+		},
+		Categories: []reports.CategoryLine{
+			{ID: food, Name: "Hleb", Total: 4000}, {ID: groceries, Name: "Namirnice", Total: 3000, WholeBill: true}, {Total: 3000},
+		},
+	}
+
+	d, ok, err := f.svc.build(context.Background(), f.ana, time.Date(2026, 11, 1, 0, 0, 0, 0, belgrade), -1)
+	if err != nil || !ok {
+		t.Fatalf("%v, %v", ok, err)
+	}
+
+	wantGroups := []pdfreport.CategoryLine{{Name: "Namirnice", Total: 7000, Previous: 5000}, {Name: uncategorized, Total: 3000}}
+	if !slices.Equal(d.Groups, wantGroups) {
+		t.Errorf("groups %+v", d.Groups)
+	}
+
+	wantCats := []pdfreport.CategoryLine{{Name: "Hleb", Total: 4000}, {Name: "Namirnice · " + wholeBill, Total: 3000}, {Name: uncategorized, Total: 3000}}
+	if !slices.Equal(d.Categories, wantCats) {
+		t.Errorf("categories %+v", d.Categories)
+	}
+}
+
+// A receipt without items is listed with its group's name; groups are
+// looked up only for such a receipt.
+func TestBuildMissingItems(t *testing.T) {
+	month := time.Date(2026, 11, 1, 0, 0, 0, 0, belgrade)
+	f := newFixture()
+	if _, _, err := f.svc.build(context.Background(), f.ana, month, -1); err != nil || f.groupCalls != 0 {
+		t.Fatalf("%d group lookups, %v", f.groupCalls, err)
+	}
+
+	groceries := models.NewID()
+	f = newFixture()
+	f.groups = []models.CategoryGroup{{ID: groceries, Name: "Namirnice"}}
+	f.svc.d.Groups = groups{list: f.groups, calls: &f.groupCalls}
+	f.extra = []models.Expense{
+		{IssuedAt: month.Add(48 * time.Hour), Merchant: "Pijaca", Total: 5000, Currency: "RSD", GroupID: groceries},
+		{IssuedAt: month.Add(72 * time.Hour), Merchant: "Pekara", Total: 300, Currency: "RSD"},
+	}
+
+	d, ok, err := f.svc.build(context.Background(), f.ana, month, -1)
+	if err != nil || !ok || f.groupCalls != 1 {
+		t.Fatalf("%v, %v, %d group lookups", ok, err, f.groupCalls)
+	}
+
+	if len(d.Expenses) != 3 || d.Expenses[0].Group != "" || d.Expenses[1].Group != "Namirnice" || len(d.Expenses[1].Items) != 0 ||
+		d.Expenses[2].Group != "" {
+		t.Fatalf("expenses %+v", d.Expenses)
 	}
 }

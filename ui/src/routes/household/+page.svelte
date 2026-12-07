@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ask } from '#lib/dialog.svelte.ts';
 	import { del, post, put } from '#lib/api.ts';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import { categories, loadCategories } from '#lib/categories.svelte.ts';
@@ -76,13 +77,17 @@
 		}
 	}
 
-	const join = (e: SubmitEvent) => {
+	const join = async (e: SubmitEvent) => {
 		e.preventDefault();
 		const c = code.trim().toUpperCase();
 		if (
 			household &&
 			household.members.length > 1 &&
-			!confirm('Napuštate trenutno domaćinstvo; vaši troškovi prelaze u novo. Nastaviti?')
+			!(await ask({
+				title: 'Preći u drugo domaćinstvo?',
+				message: 'Napuštate trenutno domaćinstvo; vaši troškovi prelaze u novo.',
+				confirm: 'Pridruži se'
+			}))
 		)
 			return;
 
@@ -93,16 +98,28 @@
 		});
 	};
 
-	const leave = () => {
-		if (!confirm('Napustiti domaćinstvo? Troškove koje ste vi dodali nosite sa sobom u novo, lično domaćinstvo.')) return;
+	const leave = async () => {
+		const ok = await ask({
+			title: 'Napustiti domaćinstvo?',
+			message: 'Troškove koje ste vi dodali nosite sa sobom u novo, lično domaćinstvo.',
+			confirm: 'Napusti',
+			danger: true
+		});
+		if (!ok) return;
 		return run('leave', async () => {
 			const { data } = await post<Household>('/household/leave');
 			await moved(data, 'Napustili ste domaćinstvo. Sada imate svoje, lično.');
 		});
 	};
 
-	const remove = (userID: string, who: string) => {
-		if (!confirm(`Ukloniti člana ${who}? Troškovi koje je dodao/la idu sa njim/njom.`)) return;
+	const remove = async (userID: string, who: string) => {
+		const ok = await ask({
+			title: `Ukloniti člana ${who}?`,
+			message: 'Troškovi koje je dodao/la idu sa njim/njom u novo, lično domaćinstvo.',
+			confirm: 'Ukloni',
+			danger: true
+		});
+		if (!ok) return;
 		return run(`remove:${userID}`, async () => {
 			await del(`/household/members/${userID}`);
 			await loadHousehold();

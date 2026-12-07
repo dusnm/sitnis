@@ -42,8 +42,11 @@ type Data struct {
 
 	Total, PreviousTotal int64
 	Count                int
-	Categories           []CategoryLine
-	Merchants            []MerchantLine
+	// Groups is spending by category group, on the first page; Categories
+	// the same spending by category, after the other summaries.
+	Groups     []CategoryLine
+	Categories []CategoryLine
+	Merchants  []MerchantLine
 	// Members is set for a household report of a household with more
 	// than one member.
 	Members  []MemberLine
@@ -59,8 +62,8 @@ type Data struct {
 	Expenses []Expense
 }
 
-// CategoryLine is spending in one category, this month and the one
-// before.
+// CategoryLine is spending in one category or group, this month and
+// the one before.
 type CategoryLine struct {
 	Name            string
 	Total, Previous int64
@@ -106,6 +109,9 @@ type Expense struct {
 	Converted    int64
 	HasConverted bool
 	Items        []Item
+	// Group is the category group a receipt without items counts toward;
+	// empty for none.
+	Group string
 }
 
 // Item is one line of an expense, in the expense's currency.
@@ -114,6 +120,10 @@ type Item struct {
 	Quantity       models.Quantity
 	Total          int64
 }
+
+// MissingItems names the line of a receipt without items, as Stavke
+// and the export do.
+const MissingItems = "Stavke nedostaju"
 
 // The page: A4 in points, with these margins.
 const (
@@ -392,21 +402,22 @@ func (o *doc) summary() {
 		o.note(d.RatesNote)
 	}
 
-	o.categories()
+	o.shares("Po grupama", "Grupa", d.Groups)
 	o.merchants()
 	o.members()
 	o.topItems()
+	o.shares("Po kategorijama", "Kategorija", d.Categories)
 }
 
-// categories lists spending by category: a bar of each one's share of
-// the largest, its share of the total, and both months' amounts.
-func (o *doc) categories() {
+// shares lists spending by group or category: a bar of each one's share
+// of the largest, its share of the total, and both months' amounts.
+func (o *doc) shares(title, column string, lines []CategoryLine) {
 	d := o.d
-	if len(d.Categories) == 0 {
+	if len(lines) == 0 {
 		return
 	}
 
-	o.heading("Po kategorijama")
+	o.heading(title)
 
 	const (
 		nameW  = 140.0
@@ -420,7 +431,7 @@ func (o *doc) categories() {
 	head := func() {
 		o.font(false, 8)
 		o.color(muted)
-		o.text(marginX, o.y, "Kategorija")
+		o.text(marginX, o.y, column)
 		o.right(shareR, o.y, "Udeo")
 		o.right(prevR, o.y, "Prošli mesec")
 		o.right(totalR, o.y, "Ovaj mesec")
@@ -433,11 +444,11 @@ func (o *doc) categories() {
 	head()
 
 	var top int64
-	for _, c := range d.Categories {
+	for _, c := range lines {
 		top = max(top, c.Total)
 	}
 
-	for _, c := range d.Categories {
+	for _, c := range lines {
 		o.need(18)
 		o.font(false, 9.5)
 		o.color(ink)
@@ -602,8 +613,8 @@ func (o *doc) expense(e Expense) {
 		total += " (" + Money(e.Converted, d.Currency) + ")"
 	}
 
-	// Keep the title with its first item lines.
-	first := min(len(e.Items), 3)
+	// Keep the title with its first item lines (one without items).
+	first := max(min(len(e.Items), 3), 1)
 	o.need(30 + 14 + float64(first)*lineH)
 
 	title := func(cont bool) {
@@ -646,12 +657,6 @@ func (o *doc) expense(e Expense) {
 	}
 
 	title(false)
-
-	if len(e.Items) == 0 {
-		o.y += 8
-		return
-	}
-
 	itemHead()
 	o.header = func() {
 		title(true)
@@ -705,14 +710,23 @@ func (o *doc) expense(e Expense) {
 	}
 
 	// What the items don't account for (a receipt whose items haven't
-	// arrived in full, or a hand-entered total).
-	if rest := e.Total - sum; rest != 0 {
+	// arrived in full, or a hand-entered total); without items, the whole
+	// receipt, in its group.
+	if rest := e.Total - sum; rest != 0 || len(e.Items) == 0 {
+		name, cat := "Ostatak bez stavki", ""
+		if len(e.Items) == 0 {
+			name, cat = MissingItems, e.Group
+		}
+
 		o.need(lineH + 2)
 		o.font(false, 8.5)
 		o.color(muted)
-		o.text(colName, o.y, "Ostatak bez stavki")
-		o.color(accent)
-		o.text(colCat, o.y, "Nekategorizovano")
+		o.text(colName, o.y, name)
+		if cat == "" {
+			o.color(accent)
+			cat = "Nekategorizovano"
+		}
+		o.text(colCat, o.y, o.fit(cat, colQtyR-colCat-36))
 		o.font(true, 8.5)
 		o.color(ink)
 		o.right(colTotR, o.y, Number(rest, models.MinorUnits(e.Currency)))

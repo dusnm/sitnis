@@ -226,7 +226,7 @@
 
 			{#if stats.top_merchants.length}
 				<section class="card stack">
-					<h2>Najčešće prodavnice</h2>
+					<h2>Gde ste najviše potrošili</h2>
 					<ol class="list rows merchants">
 						{#each stats.top_merchants as mc, i (mc.tax_id || mc.name)}
 							<li>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ask } from '#lib/dialog.svelte.ts';
 	import { del, get, post } from '#lib/api.ts';
 	import { date } from '#lib/format.ts';
 	import { inviteLink } from '#lib/invites.ts';
@@ -71,7 +72,13 @@
 	}
 
 	async function revoke(i: RegistrationInvite) {
-		if (!confirm('Opozvati ovu pozivnicu? Link prestaje da važi, a pozivnica vam se vraća.')) return;
+		const ok = await ask({
+			title: 'Opozvati ovu pozivnicu?',
+			message: 'Link prestaje da važi, a pozivnica vam se vraća.',
+			confirm: 'Opozovi',
+			danger: true
+		});
+		if (!ok) return;
 		busy = i.id;
 		error = '';
 		try {

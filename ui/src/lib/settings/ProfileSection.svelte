@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ask } from '#lib/dialog.svelte.ts';
 	import { ApiError, del, put } from '#lib/api.ts';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import { fieldMessage, message } from '#lib/messages.ts';
@@ -72,7 +73,7 @@
 	}
 
 	async function remove() {
-		if (!confirm('Ukloniti profilnu fotografiju?')) return;
+		if (!(await ask({ title: 'Ukloniti profilnu fotografiju?', confirm: 'Ukloni', danger: true }))) return;
 		busy = 'remove';
 		error = '';
 		try {

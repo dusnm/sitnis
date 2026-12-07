@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ask } from '#lib/dialog.svelte.ts';
 	import { del, get } from '#lib/api.ts';
 	import { dateTime, deviceLabel } from '#lib/format.ts';
 	import { message } from '#lib/messages.ts';
@@ -22,7 +23,13 @@
 	loadSessions();
 
 	async function revoke(s: SessionInfo) {
-		if (!confirm(`Odjaviti uređaj „${deviceLabel(s.client)}“?`)) return;
+		const ok = await ask({
+			title: `Odjaviti uređaj „${deviceLabel(s.client)}“?`,
+			message: 'Na tom uređaju ćete morati ponovo da se prijavite.',
+			confirm: 'Odjavi',
+			danger: true
+		});
+		if (!ok) return;
 		busy = s.id;
 		error = '';
 		try {
@@ -36,7 +43,13 @@
 	}
 
 	async function revokeOthers() {
-		if (!confirm('Odjaviti sve ostale uređaje? Ovaj uređaj ostaje prijavljen.')) return;
+		const ok = await ask({
+			title: 'Odjaviti sve ostale uređaje?',
+			message: 'Ovaj uređaj ostaje prijavljen; na ostalima ćete morati ponovo da se prijavite.',
+			confirm: 'Odjavi ostale',
+			danger: true
+		});
+		if (!ok) return;
 		busy = 'others';
 		error = '';
 		try {

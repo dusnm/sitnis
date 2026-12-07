@@ -65,6 +65,12 @@ type Households interface {
 	Get(ctx context.Context, id pgtype.UUID) (models.Household, error)
 }
 
+// Groups lists a household's category groups;
+// *repositories/categories.Repository implements it.
+type Groups interface {
+	Groups(ctx context.Context, householdID pgtype.UUID) ([]models.CategoryGroup, error)
+}
+
 // Pusher pushes to a user's browsers; *services/notifications.Service
 // implements it.
 type Pusher interface {
@@ -82,6 +88,7 @@ type Deps struct {
 	Reports    Reporter
 	Expenses   Expenses
 	Households Households
+	Groups     Groups
 	Files      storage.Storage
 	Pusher     Pusher
 	Locker     Locker
@@ -317,6 +324,19 @@ func (s *Service) build(ctx context.Context, c repo.Candidate, month time.Time, 
 		d.Categories = append(d.Categories, pdfreport.CategoryLine{Name: name, Total: cat.Total, Previous: cat.Previous})
 	}
 
+	for _, g := range r.Groups {
+		if g.Total == 0 {
+			continue
+		}
+
+		name := g.Name
+		if !g.ID.Valid || name == "" {
+			name = uncategorized
+		}
+
+		d.Groups = append(d.Groups, pdfreport.CategoryLine{Name: name, Total: g.Total, Previous: g.Previous})
+	}
+
 	for _, m := range r.Merchants {
 		d.Merchants = append(d.Merchants, pdfreport.MerchantLine{Name: m.Name, Total: m.Total, Count: m.Count})
 	}
@@ -352,10 +372,27 @@ func (s *Service) build(ctx context.Context, c repo.Candidate, month time.Time, 
 
 	slices.SortStableFunc(list, func(a, b models.Expense) int { return a.IssuedAt.Compare(b.IssuedAt) })
 
+	// Receipts without items are listed in their group.
+	groups := map[pgtype.UUID]string{}
+	for _, e := range list {
+		if len(e.Items) == 0 && e.GroupID.Valid {
+			gs, err := s.d.Groups.Groups(ctx, c.HouseholdID)
+			if err != nil {
+				return pdfreport.Data{}, false, fmt.Errorf("groups: %w", err)
+			}
+
+			for _, g := range gs {
+				groups[g.ID] = g.Name
+			}
+
+			break
+		}
+	}
+
 	for _, e := range list {
 		x := pdfreport.Expense{
 			IssuedAt: e.IssuedAt.In(s.d.Location), Merchant: e.Merchant, Location: e.Location,
-			Total: int64(e.Total), Currency: e.Currency,
+			Total: int64(e.Total), Currency: e.Currency, Group: groups[e.GroupID],
 		}
 
 		if shared {

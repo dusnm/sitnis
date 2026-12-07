@@ -81,6 +81,7 @@ func (c *Container) MonthlyReportsService() *monthlyreports.Service {
 			Reports:    c.ReportsService(),
 			Expenses:   c.ExpensesRepository(),
 			Households: c.HouseholdsRepository(),
+			Groups:     c.CategoriesRepository(),
 			Files:      c.Files(),
 			Pusher:     c.NotificationsService(),
 			Locker:     c.reportsLocker(),

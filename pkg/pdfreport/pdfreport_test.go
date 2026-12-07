@@ -68,6 +68,10 @@ func fixture() Data {
 		Month: month, Title: "Domaćinstvo Đorđević", Currency: "RSD",
 		Generated: time.Date(2026, 12, 1, 6, 0, 0, 0, time.UTC),
 		Total:     4567890, PreviousTotal: 4012345, Count: 31,
+		Groups: []CategoryLine{
+			{"Namirnice", 2345600, 2100000}, {"Higijena i kućna hemija", 456700, 512000},
+			{"Računi i komunalije", 890000, 880000}, {"Nekategorizovano", 12345, 0},
+		},
 		Categories: []CategoryLine{
 			{"Hrana i piće", 2345600, 2100000}, {"Higijena i kozmetika", 456700, 512000},
 			{"Režije", 890000, 880000}, {"Nekategorizovano", 12345, 0},
@@ -109,6 +113,8 @@ func fixture() Data {
 	d.Expenses = append(d.Expenses, Expense{
 		IssuedAt: month.AddDate(0, 0, 29), Merchant: "Hotel na Zlatiboru", Total: 12000, Currency: "EUR",
 		Converted: 1406120, HasConverted: true,
+	}, Expense{
+		IssuedAt: month.AddDate(0, 0, 29), Merchant: "Pijaca Zeleni venac", Total: 235000, Currency: "RSD", Group: "Namirnice",
 	})
 
 	return d
@@ -154,6 +160,23 @@ func TestRender(t *testing.T) {
 		if !strings.Contains(s, want) {
 			t.Errorf("the PDF's text has no %q", want)
 		}
+	}
+
+	// Receipts without items: one line, in the group or uncategorized.
+	words := strings.Join(strings.Fields(s), " ")
+	for _, want := range []string{"Stavke nedostaju Namirnice 2.350,00", "Stavke nedostaju Nekategorizovano 120,00"} {
+		if !strings.Contains(words, want) {
+			t.Errorf("the PDF's text has no %q", want)
+		}
+	}
+
+	// Groups on the first page; categories after the other summaries.
+	first, _, _ := strings.Cut(s, "\f")
+	if !strings.Contains(first, "Po grupama") || !strings.Contains(first, "Računi i komunalije") {
+		t.Error("the first page has no groups")
+	}
+	if g, c, m := strings.Index(s, "Po grupama"), strings.Index(s, "Po kategorijama"), strings.Index(s, "Najskuplje stavke"); g < 0 || c < m || m < g {
+		t.Errorf("sections at %d (groups), %d (top items), %d (categories)", g, m, c)
 	}
 
 	if pages < 4 {

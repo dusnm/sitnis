@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ask } from '#lib/dialog.svelte.ts';
 	import Skeleton from '#lib/components/Skeleton.svelte';
 	import { del, post, put } from '#lib/api.ts';
 	import ExpensesHeader from '#lib/components/ExpensesHeader.svelte';
@@ -124,10 +125,15 @@
 		});
 	};
 
-	const remove = (c: Category) => {
+	const remove = async (c: Category) => {
 		const n = c.items ?? 0;
-		const note = n ? ` ${count(n, 'stavka ostaće', 'stavke ostaće', 'stavki ostaće')} bez kategorije.` : '';
-		if (!confirm(`Obrisati kategoriju „${c.name}“?${note}`)) return;
+		const ok = await ask({
+			title: `Obrisati kategoriju „${c.name}“?`,
+			message: n ? `${count(n, 'stavka ostaće', 'stavke ostaće', 'stavki ostaće')} bez kategorije.` : undefined,
+			confirm: 'Obriši',
+			danger: true
+		});
+		if (!ok) return;
 
 		return run(`delete:${c.id}`, async () => {
 			await del(`/categories/${c.id}`);
@@ -136,9 +142,14 @@
 		});
 	};
 
-	const removeGroup = (g: CategoryGroup, n: number) => {
-		const note = n ? ` ${count(n, 'kategorija prelazi', 'kategorije prelaze', 'kategorija prelazi')} u „${other?.name ?? 'Ostalo'}“.` : '';
-		if (!confirm(`Obrisati grupu „${g.name}“?${note}`)) return;
+	const removeGroup = async (g: CategoryGroup, n: number) => {
+		const ok = await ask({
+			title: `Obrisati grupu „${g.name}“?`,
+			message: `${n ? `${count(n, 'kategorija prelazi', 'kategorije prelaze', 'kategorija prelazi')}, kao i računi bez stavki,` : 'Računi bez stavki iz nje prelaze'} u „${other?.name ?? 'Ostalo'}“.`,
+			confirm: 'Obriši',
+			danger: true
+		});
+		if (!ok) return;
 
 		return run(`delete:${g.id}`, async () => {
 			await del(`/category-groups/${g.id}`);

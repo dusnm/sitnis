@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ask } from '#lib/dialog.svelte.ts';
 	import Skeleton from '#lib/components/Skeleton.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -89,7 +90,14 @@
 	}
 
 	async function remove() {
-		if (!expense || !confirm('Obrisati ovaj trošak sa svim stavkama?')) return;
+		if (!expense) return;
+		const ok = await ask({
+			title: 'Obrisati ovaj trošak?',
+			message: `${expense.merchant || 'Trošak'} se briše sa svim stavkama. Ovo se ne može poništiti.`,
+			confirm: 'Obriši',
+			danger: true
+		});
+		if (!ok) return;
 		try {
 			await del(`/expenses/${expense.id}`);
 			await goto('/expenses');
