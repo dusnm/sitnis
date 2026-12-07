@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"sitnis/pkg/models"
+	"sitnis/pkg/services/httpclient"
 )
 
 // Pending lists receipt expenses still waiting for their details;
@@ -50,6 +51,10 @@ type JobsConfig struct {
 	// WaitLimit is how long after its import a receipt may stay off the
 	// portal; after that it's skipped until the next restart.
 	WaitLimit time.Duration
+	// ThrottlePause is how long every job waits after the portal answers
+	// 429 Too Many Requests without a Retry-After. With one, its wait
+	// is used instead.
+	ThrottlePause time.Duration
 }
 
 // DefaultJobsConfig returns gentle defaults: two workers; retries after
@@ -69,7 +74,8 @@ func DefaultJobsConfig() JobsConfig {
 			15 * time.Second, 30 * time.Second, 45 * time.Second, time.Minute, time.Minute,
 			2 * time.Minute, 2 * time.Minute, 3 * time.Minute, 5 * time.Minute,
 		},
-		WaitLimit: 7 * 24 * time.Hour,
+		WaitLimit:     7 * 24 * time.Hour,
+		ThrottlePause: time.Minute,
 	}
 }
 
@@ -87,7 +93,9 @@ type job struct {
 // queues the rest again.
 //
 // A job that fails because the portal is unavailable is retried with
-// backoff. One for a receipt the portal doesn't have yet, or has without
+// backoff. When the portal asks to slow down (429 Too Many Requests, or
+// a Retry-After), every job pauses for as long as it asks, or for
+// ThrottlePause. One for a receipt the portal doesn't have yet, or has without
 // its items, is retried on WaitRetries, then by sweeps until WaitLimit.
 // One that fails for good (a QR link that doesn't decode, an answer that
 // doesn't match the QR code, or a receipt still not on the portal after
@@ -112,6 +120,9 @@ type Jobs struct {
 	timers  map[*time.Timer]bool
 	started bool
 	closed  bool
+	// pausedUntil holds every job back after the portal asked for a
+	// pause (429, or a Retry-After).
+	pausedUntil time.Time
 }
 
 // NewJobs creates the jobs; Start runs them.
@@ -186,9 +197,59 @@ func (j *Jobs) work() {
 		case <-j.ctx.Done():
 			return
 		case jb := <-j.queue:
+			if !j.waitForPortal() {
+				j.done(jb.ref.ExpenseID, false)
+				return
+			}
+
 			j.run(jb)
 		}
 	}
+}
+
+// waitForPortal waits out a pause the portal asked for; false when the
+// jobs stop meanwhile.
+func (j *Jobs) waitForPortal() bool {
+	for {
+		j.mu.Lock()
+		wait := time.Until(j.pausedUntil)
+		j.mu.Unlock()
+
+		if wait <= 0 {
+			return true
+		}
+
+		timer := time.NewTimer(wait)
+		select {
+		case <-j.ctx.Done():
+			timer.Stop()
+			return false
+		case <-timer.C:
+		}
+	}
+}
+
+// throttle pauses every job when the portal asks for it: a 429, or a
+// Retry-After on another answer. It returns the pause, zero for none.
+func (j *Jobs) throttle(err error) time.Duration {
+	wait, ok := httpclient.RetryAfter(err)
+	if !ok {
+		return 0
+	}
+
+	if wait <= 0 {
+		wait = j.cfg.ThrottlePause
+	}
+
+	j.mu.Lock()
+	if until := time.Now().Add(wait); until.After(j.pausedUntil) {
+		j.pausedUntil = until
+	}
+	j.mu.Unlock()
+
+	j.logger.Warn("the portal asked to slow down; pausing receipt fetching", slog.Duration("for", wait))
+
+	return wait
 }
 
 func (j *Jobs) run(jb job) {
@@ -207,7 +268,7 @@ func (j *Jobs) run(jb job) {
 		// Shutting down: the next start's sweep picks it up again.
 		j.done(id, false)
 	case errors.Is(err, ErrPortalUnavailable) && jb.attempt+1 < j.cfg.MaxAttempts:
-		delay := j.cfg.RetryBase << jb.attempt
+		delay := max(j.cfg.RetryBase<<jb.attempt, j.throttle(err))
 		j.logger.Warn("portal unavailable; retrying", append(attrs, slog.Duration("in", delay), slog.Any("error", err))...)
 		j.retryAfter(job{ref: jb.ref, attempt: jb.attempt + 1, waits: jb.waits}, delay)
 	case errors.Is(err, ErrReceiptNotFound) || errors.Is(err, ErrNotReady):
@@ -220,6 +281,7 @@ func (j *Jobs) run(jb job) {
 	case errors.Is(err, ErrPortalUnavailable):
 		// Out of attempts for now; not a permanent failure, so the next
 		// sweep tries again.
+		j.throttle(err)
 		j.done(id, false)
 		j.logger.Warn("portal still unavailable; leaving it for the next sweep", append(attrs, slog.Any("error", err))...)
 	default:

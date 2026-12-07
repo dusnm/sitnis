@@ -66,6 +66,8 @@ func usage(w io.Writer) {
 
 // Run dispatches to a command and returns the process exit code.
 func Run(args []string, version string, res container.Resources) int {
+	res.Version = version
+
 	if len(args) == 0 {
 		fmt.Fprintln(os.Stderr, "error: no command given")
 		usage(os.Stderr)

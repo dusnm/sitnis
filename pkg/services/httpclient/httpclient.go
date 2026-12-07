@@ -14,6 +14,7 @@ import (
 	"net"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -29,17 +30,25 @@ const (
 	defaultMaxResponseBytes      = 1 << 20 // 1 MiB
 	defaultMaxRetries            = 2
 	defaultRetryBaseDelay        = 200 * time.Millisecond
-	defaultUserAgent             = "charterbook/1.0"
+	defaultUserAgent             = "sitnis"
 
 	// maxErrorBodyBytes is how much of a non-2xx response body is kept
 	// in a StatusError, enough for a provider's error message.
 	maxErrorBodyBytes = 512
 
-	mediaTypeJSON   = "application/json"
-	jsonSuffix      = "+json"
-	headerAccept    = "Accept"
-	headerContent   = "Content-Type"
-	headerUserAgent = "User-Agent"
+	// maxRetryAfter caps a third party's Retry-After, so a wrong or
+	// hostile value can't stall callers for days.
+	maxRetryAfter = time.Hour
+	// maxInlineRetryAfter is the longest Retry-After DoJSON waits out
+	// itself; a longer one is returned to the caller to schedule.
+	maxInlineRetryAfter = 2 * time.Second
+
+	mediaTypeJSON    = "application/json"
+	jsonSuffix       = "+json"
+	headerAccept     = "Accept"
+	headerContent    = "Content-Type"
+	headerUserAgent  = "User-Agent"
+	headerRetryAfter = "Retry-After"
 )
 
 var (
@@ -105,6 +114,9 @@ type (
 		// Body is the start of the response body, at most
 		// maxErrorBodyBytes long.
 		Body string
+		// RetryAfter is the response's Retry-After (seconds or a date),
+		// capped at an hour; zero when absent or unreadable.
+		RetryAfter time.Duration
 	}
 
 	Service struct {
@@ -198,7 +210,14 @@ func (s *Service) DoJSON(ctx context.Context, req Request, out any) error {
 	var err error
 	for attempt := range attempts {
 		if attempt > 0 {
-			if waitErr := s.backoff(ctx, attempt); waitErr != nil {
+			// A Retry-After longer than a short wait is the caller's to
+			// schedule; a shorter one replaces a shorter backoff.
+			wait, _ := RetryAfter(err)
+			if wait > maxInlineRetryAfter {
+				return err
+			}
+
+			if waitErr := s.backoff(ctx, attempt, wait); waitErr != nil {
 				return errors.Join(err, waitErr)
 			}
 		}
@@ -267,6 +286,7 @@ func (s *Service) attempt(ctx context.Context, req Request, payload []byte, atte
 		return isRetryableStatus(resp.StatusCode), &StatusError{
 			StatusCode: resp.StatusCode,
 			Body:       string(snippet),
+			RetryAfter: parseRetryAfter(resp.Header.Get(headerRetryAfter), time.Now()),
 		}
 	}
 
@@ -295,9 +315,10 @@ func (s *Service) attempt(ctx context.Context, req Request, payload []byte, atte
 }
 
 // backoff waits before retry number attempt (1-based), doubling the
-// delay each time, and gives up as soon as ctx is done.
-func (s *Service) backoff(ctx context.Context, attempt int) error {
-	timer := time.NewTimer(s.cfg.RetryBaseDelay << (attempt - 1))
+// delay each time, or at least atLeast (a Retry-After), and gives up as
+// soon as ctx is done.
+func (s *Service) backoff(ctx context.Context, attempt int, atLeast time.Duration) error {
+	timer := time.NewTimer(max(s.cfg.RetryBaseDelay<<(attempt-1), atLeast))
 	defer timer.Stop()
 
 	select {
@@ -306,6 +327,42 @@ func (s *Service) backoff(ctx context.Context, attempt int) error {
 	case <-timer.C:
 		return nil
 	}
+}
+
+// RetryAfter reports how long a third party asked to wait before the
+// next request: err's Retry-After. ok is true for any 429 Too Many
+// Requests, which asks for a pause even without a Retry-After (wait is
+// then zero), and for another status that sent a Retry-After.
+func RetryAfter(err error) (wait time.Duration, ok bool) {
+	var status *StatusError
+	if !errors.As(err, &status) {
+		return 0, false
+	}
+
+	return status.RetryAfter, status.RetryAfter > 0 || status.StatusCode == http.StatusTooManyRequests
+}
+
+// parseRetryAfter reads a Retry-After value, delay-seconds or an HTTP
+// date, as a wait from now, capped at maxRetryAfter; zero when it's
+// absent, unreadable or past.
+func parseRetryAfter(value string, now time.Time) time.Duration {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return 0
+	}
+
+	var wait time.Duration
+	if secs, err := strconv.ParseInt(value, 10, 64); err == nil {
+		if secs <= 0 {
+			return 0
+		}
+
+		wait = time.Duration(min(secs, int64(maxRetryAfter/time.Second))) * time.Second
+	} else if at, err := http.ParseTime(value); err == nil {
+		wait = at.Sub(now)
+	}
+
+	return min(max(wait, 0), maxRetryAfter)
 }
 
 // isIdempotent reports whether repeating the method is safe. POST and

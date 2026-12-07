@@ -3,8 +3,10 @@ package receipts
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
 	"sync"
 	"testing"
 	"time"
@@ -13,6 +15,7 @@ import (
 
 	"sitnis/pkg/models"
 	"sitnis/pkg/repositories"
+	"sitnis/pkg/services/httpclient"
 )
 
 // fakeStore is the expenses repository for Import and FetchItems.
@@ -167,6 +170,10 @@ func ref() models.ReceiptRef {
 	return models.ReceiptRef{HouseholdID: models.NewID(), ExpenseID: models.NewID()}
 }
 
+// fresh is a receipt imported in a minute: within the quick retries'
+// window (a few milliseconds in testConfig) however slow the test runs.
+func fresh() models.ReceiptRef { return refAt(time.Now().Add(time.Minute)) }
+
 // refAt is a receipt imported at t (its UUIDv7 says so).
 func refAt(t time.Time) models.ReceiptRef {
 	r := ref()
@@ -320,7 +327,7 @@ func TestJobsCloseStopsRunningJobs(t *testing.T) {
 
 func TestJobsWaitForThePortal(t *testing.T) {
 	f := newScripted()
-	r := ref()
+	r := fresh()
 	// Not on the portal yet, then on it without its items, then complete.
 	f.script[r.ExpenseID] = []error{ErrReceiptNotFound, ErrNotReady, nil}
 
@@ -338,7 +345,7 @@ func TestJobsWaitForThePortal(t *testing.T) {
 
 func TestJobsWaitThenLeaveForSweeps(t *testing.T) {
 	f := newScripted()
-	r := ref()
+	r := fresh()
 	f.script[r.ExpenseID] = []error{ErrNotReady}
 
 	jobs := NewJobs(f, fakePending{}, testConfig(), quiet())
@@ -400,5 +407,35 @@ func TestJobsWaitGivesUpAfterLimit(t *testing.T) {
 
 	if got := f.callsFor(r.ExpenseID); got != 1 {
 		t.Fatalf("%d attempts, want 1", got)
+	}
+}
+
+func TestJobsPauseWhenThePortalAsks(t *testing.T) {
+	f := newScripted()
+	first, second := ref(), ref()
+	// The portal answers the first request with 429 and Retry-After.
+	tooMany := fmt.Errorf("%w: %w", ErrPortalUnavailable, &httpclient.StatusError{StatusCode: http.StatusTooManyRequests, RetryAfter: 2 * time.Second})
+	f.script[first.ExpenseID] = []error{tooMany, nil}
+
+	cfg := testConfig()
+	cfg.Workers = 1
+	jobs := NewJobs(f, fakePending{}, cfg, quiet())
+	jobs.Start()
+	defer jobs.Close()
+
+	jobs.Enqueue(first)
+	waitCalls(t, f, 1)
+	start := time.Now()
+
+	// Every job waits out the pause, not only the one that was refused.
+	jobs.Enqueue(second)
+	waitCalls(t, f, 2)
+
+	if waited := time.Since(start); waited < 1500*time.Millisecond {
+		t.Fatalf("jobs resumed after %v, want about 2 s", waited)
+	}
+
+	if f.callsFor(first.ExpenseID) != 2 || f.callsFor(second.ExpenseID) != 1 {
+		t.Fatalf("calls: first %d, second %d", f.callsFor(first.ExpenseID), f.callsFor(second.ExpenseID))
 	}
 }

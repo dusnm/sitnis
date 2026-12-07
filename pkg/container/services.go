@@ -234,7 +234,7 @@ func (c *Container) ReportsService() *reports.Service {
 func (c *Container) HTTPClientService() httpclient.Client {
 	return c.services.httpClient.get(func() *httpclient.Service {
 		cfg := httpclient.DefaultConfig()
-		cfg.UserAgent = "sitnis/1.0"
+		cfg.UserAgent = c.UserAgent()
 
 		client := httpclient.New(cfg, c.Logger())
 		c.OnClose(closerFunc(client.Close))

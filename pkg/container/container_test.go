@@ -184,3 +184,17 @@ func TestCloseOnce(t *testing.T) {
 		t.Fatalf("late closer not closed: %d", got)
 	}
 }
+
+func TestUserAgent(t *testing.T) {
+	for version, want := range map[string]string{
+		"v0.0.13":            "sitnis/0.0.13",
+		"v0.0.13-3-g15e6b13": "sitnis/0.0.13-3-g15e6b13",
+		"dev":                "sitnis/dev",
+		"":                   "sitnis/dev",
+	} {
+		c := container.New(&config.Config{}, container.Resources{Version: version})
+		if got := c.UserAgent(); got != want {
+			t.Errorf("version %q: UserAgent = %q, want %q", version, got, want)
+		}
+	}
+}
