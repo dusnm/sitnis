@@ -174,7 +174,8 @@
 </section>
 
 <style>
-	h2 {
+	/* :where() keeps the reset below .stack's spacing between blocks. */
+	:where(h2) {
 		margin: 0;
 	}
 

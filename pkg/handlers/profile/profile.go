@@ -190,11 +190,12 @@ func DeletePhoto(svc Service) sienna.HandlerFunc {
 // Photo handles GET /api/v1/users/{id}/photo.
 //
 //	@Summary		Get a profile photo
-//	@Description	Your own, or a member of your household's: a 512×512 JPEG. The ETag is the photo version (see photo_version); send If-None-Match to get 304 while it is current.
+//	@Description	Your own, or a member of your household's: a 512×512 JPEG. The ETag is the photo version (see photo_version); send If-None-Match to get 304 while it is current. Ask for ?v=<photo_version> to let the browser keep that version for good; without it (or with an old version) the response must be revalidated, so a changed photo shows up at once.
 //	@Tags			profile
 //	@Produce		image/jpeg
 //	@Security		BearerAuth
 //	@Param			id	path	string	true	"User ID"	format(uuid)
+//	@Param			v	query	string	false	"The photo_version asked for"
 //	@Success		200
 //	@Success		304
 //	@Failure		401	{object}	apidoc.Problem	"Not signed in"
@@ -221,7 +222,14 @@ func Photo(svc Service) sienna.HandlerFunc {
 		h := w.Header()
 		etag := `"` + version + `"`
 		h.Set("ETag", etag)
-		h.Set("Cache-Control", "private, max-age=86400")
+		// The URL names the version it wants: the browser may keep it. The
+		// bare URL serves whatever version is current, so it's revalidated
+		// every time (a 304 while the photo is the same).
+		if r.URL.Query().Get("v") == version {
+			h.Set("Cache-Control", "private, max-age=31536000, immutable")
+		} else {
+			h.Set("Cache-Control", "private, no-cache")
+		}
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
 

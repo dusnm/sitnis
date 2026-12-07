@@ -64,13 +64,19 @@
 		});
 	});
 
-	// The unread badge: again whenever the app comes back to the screen, and
-	// when the service worker shows a push. A tapped push may ask to open a
+	// The unread badge, and the profile and household (names and photos
+	// changed on another device): again whenever the app comes back to the
+	// screen. The badge also when the service worker shows a push. A tapped push may ask to open a
 	// page when the worker can't navigate this one itself.
 	$effect(() => {
 		if (!session.signedIn) return;
 
-		const visible = () => document.visibilityState === 'visible' && refreshUnread();
+		const visible = () => {
+			if (document.visibilityState !== 'visible') return;
+			refreshUnread();
+			loadProfile().catch(() => {});
+			loadHousehold().catch(() => {});
+		};
 		const message = (e: MessageEvent) => {
 			if (e.data?.type === 'notification') refreshUnread();
 			if (e.data?.type === 'open' && typeof e.data.url === 'string' && e.data.url.startsWith('/')) goto(e.data.url);

@@ -1,6 +1,7 @@
 // Profile photos as blob: URLs. Photos need the session token, which an
 // <img> can't send, so they are fetched and kept per user and version;
-// a new version replaces (and frees) the old one.
+// a new version replaces (and frees) the old one. The version is in the
+// URL, so the browser's cache never answers with an older photo.
 
 import { get } from './api';
 
@@ -15,7 +16,7 @@ export function photoURL(userID: string, version?: string): Promise<string | nul
 
 	hit?.url.then((u) => u && URL.revokeObjectURL(u));
 
-	const url = get<Blob>(`/users/${userID}/photo`, { blob: true })
+	const url = get<Blob>(`/users/${userID}/photo`, { blob: true, query: { v: version } })
 		.then(({ data }) => URL.createObjectURL(data))
 		.catch(() => null);
 	cache.set(userID, { version, url });

@@ -3551,13 +3551,19 @@ paths:
     get:
       description: 'Your own, or a member of your household''s: a 512×512 JPEG. The
         ETag is the photo version (see photo_version); send If-None-Match to get 304
-        while it is current.'
+        while it is current. Ask for ?v=<photo_version> to let the browser keep that
+        version for good; without it (or with an old version) the response must be
+        revalidated, so a changed photo shows up at once.'
       parameters:
       - description: User ID
         format: uuid
         in: path
         name: id
         required: true
+        type: string
+      - description: The photo_version asked for
+        in: query
+        name: v
         type: string
       produces:
       - image/jpeg

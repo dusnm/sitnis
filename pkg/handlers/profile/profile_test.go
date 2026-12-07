@@ -165,6 +165,16 @@ func TestPhotoServing(t *testing.T) {
 		t.Fatalf("photo: %d %v", rec.Code, h)
 	}
 
+	// The bare URL, or one naming an old version, is revalidated; the
+	// current version's may be kept.
+	for path, want := range map[string]string{
+		"/photo": "private, no-cache", "/photo?v=v1": "private, no-cache", "/photo?v=v2": "private, max-age=31536000, immutable",
+	} {
+		if got := serve(f, me, http.MethodGet, "/api/v1/users/"+mate.String()+path, nil, nil).Header().Get("Cache-Control"); got != want {
+			t.Errorf("%s: Cache-Control %q, want %q", path, got, want)
+		}
+	}
+
 	if rec := serve(f, me, http.MethodGet, "/api/v1/users/"+mate.String()+"/photo", nil, map[string]string{"If-None-Match": `"v2"`}); rec.Code != http.StatusNotModified || rec.Body.Len() != 0 {
 		t.Fatalf("If-None-Match: %d", rec.Code)
 	}

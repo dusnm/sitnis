@@ -51,7 +51,7 @@
 
 <section class="card stack" id="izvestaji" aria-labelledby="izvestaji-title">
 	<h2 id="izvestaji-title">Mesečni izveštaj</h2>
-	<p class="muted">
+	<p class="small muted">
 		Prvog u mesecu Sitniš napravi PDF sa svim troškovima iz prethodnog meseca, račun po račun, i javi vam u obaveštenjima.
 	</p>
 
@@ -116,9 +116,8 @@
 </section>
 
 <style>
-	h2,
-	h3,
-	p {
+	/* :where() keeps the reset below .stack's spacing between blocks. */
+	:where(h2, h3, p) {
 		margin: 0;
 	}
 
