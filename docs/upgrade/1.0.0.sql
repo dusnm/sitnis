@@ -1,5 +1,5 @@
--- Upgrade an existing database to 1.0.0: personal data exports, and
--- account deletion. Run it once, before starting the 1.0.0 image:
+-- Upgrade an existing database to 1.0.0: personal data exports, account
+-- deletion, and choosing which notifications reach the inbox. Run it once, before starting the 1.0.0 image:
 --
 --   docker compose -f docker/prod/docker-compose.yml exec -T db \
 --     psql -U sitnis -d sitnis -v ON_ERROR_STOP=1 < docs/upgrade/1.0.0.sql
@@ -31,6 +31,11 @@ ALTER TABLE notifications
     DROP CONSTRAINT notifications_kind_check,
     ADD CONSTRAINT notifications_kind_check CHECK (kind IN ('monthly_report', 'expense_assigned', 'data_export')),
     ADD CONSTRAINT notifications_check2 CHECK (kind <> 'data_export' OR export_id IS NOT NULL);
+
+-- Which notifications reach the inbox (and devices); off until turned on.
+ALTER TABLE users
+    ADD COLUMN app_reports boolean NOT NULL DEFAULT false,
+    ADD COLUMN app_expenses boolean NOT NULL DEFAULT false;
 
 -- Households nobody is in any more (left behind by earlier versions)
 -- hold nothing anyone can see; remove them with their categories.

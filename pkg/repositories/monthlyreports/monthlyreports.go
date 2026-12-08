@@ -3,6 +3,8 @@
 package monthlyreports
 
 import (
+	"errors"
+
 	"context"
 	"time"
 
@@ -56,7 +58,9 @@ func (r *Repository) Candidates(ctx context.Context, month time.Time, user pgtyp
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[Candidate])
 }
 
-// Create stores a report and the notification announcing it, together.
+// Create stores a report and, when the user wants them in the inbox
+// (users.app_reports), the notification announcing it, together. The
+// notification's ID is invalid when none was made.
 func (r *Repository) Create(ctx context.Context, rep models.MonthlyReport) (models.MonthlyReport, models.Notification, error) {
 	var n models.Notification
 	err := repositories.InTx(ctx, r.db, func(tx pgx.Tx) error {
@@ -71,9 +75,16 @@ func (r *Repository) Create(ctx context.Context, rep models.MonthlyReport) (mode
 
 		n = models.Notification{UserID: rep.UserID, Kind: models.NotifyMonthlyReport, ReportID: rep.ID, ReportMonth: rep.Month, ReportScope: rep.Scope}
 
-		return tx.QueryRow(ctx, `
-			INSERT INTO notifications (user_id, kind, report_id) VALUES ($1, $2, $3)
+		err = tx.QueryRow(ctx, `
+			INSERT INTO notifications (user_id, kind, report_id)
+			SELECT $1, $2, $3 FROM users WHERE id = $1 AND app_reports
 			RETURNING id, created_at`, n.UserID, n.Kind, n.ReportID).Scan(&n.ID, &n.CreatedAt)
+		if errors.Is(err, pgx.ErrNoRows) {
+			n = models.Notification{}
+			return nil
+		}
+
+		return err
 	})
 
 	return rep, n, err

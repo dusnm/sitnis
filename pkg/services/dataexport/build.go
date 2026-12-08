@@ -219,6 +219,7 @@ type Profile struct {
 	SecondaryCurrency string     `json:"secondary_currency,omitempty"`
 	ReportScope       string     `json:"report_scope"`
 	EmailPrefs        EmailPrefs `json:"email_preferences"`
+	AppPrefs          AppPrefs   `json:"app_notification_preferences"`
 	Household         Household  `json:"household"`
 	TwoFactor         bool       `json:"two_factor"`
 	// Photo names the profile photo's file in the ZIP; absent for none.
@@ -232,6 +233,12 @@ type EmailPrefs struct {
 	Household     bool `json:"household"`
 }
 
+// AppPrefs are the optional notifications the user wants in the inbox.
+type AppPrefs struct {
+	MonthlyReport   bool `json:"monthly_report"`
+	ExpenseAssigned bool `json:"expense_assigned"`
+}
+
 // Household is the user's household.
 type Household struct {
 	Name     string `json:"name"`
@@ -243,6 +250,7 @@ func profileOf(p repo.Profile) Profile {
 		Email: p.Email, DisplayName: p.DisplayName, EmailVerifiedAt: stamp(p.EmailVerifiedAt),
 		Currency: p.Currency, SecondaryCurrency: p.SecondaryCurrency, ReportScope: p.ReportScope,
 		EmailPrefs: EmailPrefs{MonthlyReport: p.EmailPrefs.Reports, Security: p.EmailPrefs.Security, Household: p.EmailPrefs.Household},
+		AppPrefs:   AppPrefs{MonthlyReport: p.AppPrefs.Reports, ExpenseAssigned: p.AppPrefs.Expenses},
 		Household:  Household{Name: p.HouseholdName, JoinedAt: stamp(p.JoinedAt)},
 		TwoFactor:  p.TwoFactor,
 	}

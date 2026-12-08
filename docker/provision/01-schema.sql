@@ -44,6 +44,12 @@ CREATE TABLE users (
     email_reports   boolean NOT NULL DEFAULT false,
     email_security  boolean NOT NULL DEFAULT false,
     email_household boolean NOT NULL DEFAULT false,
+    -- Which notifications land in the in-app inbox (and are pushed to the
+    -- user's devices): the monthly report, and an expense another member
+    -- added for the user or gave them. Off until the user turns them on.
+    -- A copy of their data being ready is always announced.
+    app_reports     boolean NOT NULL DEFAULT false,
+    app_expenses    boolean NOT NULL DEFAULT false,
     -- The secret in every email's one-click unsubscribe link, which turns
     -- the three above off without signing in. Made the first time mail is
     -- sent to the user; kept in plain form, since each mail repeats it.

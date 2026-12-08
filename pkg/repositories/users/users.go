@@ -29,7 +29,7 @@ func New(db repositories.DBTX) *Repository {
 }
 
 const columns = `id, email, display_name, photo_key, currency, secondary_currency, report_scope,
-	email_verified_at, email_reports, email_security, email_household`
+	email_verified_at, email_reports, email_security, email_household, app_reports, app_expenses`
 
 func scan(row pgx.Row) (models.User, error) {
 	var u models.User
@@ -37,7 +37,8 @@ func scan(row pgx.Row) (models.User, error) {
 	var verified pgtype.Timestamptz
 
 	if err := row.Scan(&u.ID, &u.Email, &u.DisplayName, &photo, &u.Currency, &secondary, &u.ReportScope,
-		&verified, &u.EmailPrefs.Reports, &u.EmailPrefs.Security, &u.EmailPrefs.Household); err != nil {
+		&verified, &u.EmailPrefs.Reports, &u.EmailPrefs.Security, &u.EmailPrefs.Household,
+		&u.AppPrefs.Reports, &u.AppPrefs.Expenses); err != nil {
 		return models.User{}, repositories.NotFound(err)
 	}
 

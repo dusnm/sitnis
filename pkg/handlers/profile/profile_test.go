@@ -55,6 +55,12 @@ func (f *fake) SetReportScope(_ context.Context, _ pgtype.UUID, s models.ReportS
 	return nil
 }
 
+func (f *fake) SetAppPrefs(_ context.Context, _ pgtype.UUID, change func(models.AppPrefs) models.AppPrefs) error {
+	f.user.AppPrefs = change(f.user.AppPrefs)
+
+	return nil
+}
+
 func (f *fake) SetEmailPrefs(_ context.Context, _ pgtype.UUID, change func(models.EmailPrefs) models.EmailPrefs) error {
 	f.user.EmailPrefs = change(f.user.EmailPrefs)
 	return nil

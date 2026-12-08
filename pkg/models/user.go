@@ -29,6 +29,19 @@ type User struct {
 	EmailVerifiedAt time.Time
 	// EmailPrefs are the notification emails the user wants.
 	EmailPrefs EmailPrefs
+	// AppPrefs are the notifications the user wants in the inbox.
+	AppPrefs AppPrefs
+}
+
+// AppPrefs are the notifications a user wants in their inbox, which are
+// also pushed to their devices; all off by default. A copy of their data
+// being ready (NotifyDataExport) is always announced.
+type AppPrefs struct {
+	// Reports: a monthly report is ready (NotifyMonthlyReport).
+	Reports bool
+	// Expenses: another member added an expense for the user or gave
+	// them one (NotifyExpenseAssigned).
+	Expenses bool
 }
 
 // EmailVerified reports whether the user's address is confirmed.

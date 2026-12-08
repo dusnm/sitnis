@@ -104,6 +104,14 @@ export interface Profile {
 	email_verified: boolean;
 	/** Which notification emails the user gets. */
 	email_notifications: EmailNotifications;
+	/** Which notifications reach the in-app inbox (and the user's devices). */
+	app_notifications: AppNotifications;
+}
+
+/** In-app notifications, each on or off (a ready data export is always announced). */
+export interface AppNotifications {
+	monthly_report: boolean;
+	expense_assigned: boolean;
 }
 
 /** Notification emails, each on or off (mail the account needs is always sent). */

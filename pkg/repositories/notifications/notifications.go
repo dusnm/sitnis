@@ -3,6 +3,8 @@
 package notifications
 
 import (
+	"errors"
+
 	"context"
 
 	"github.com/jackc/pgx/v5"
@@ -54,15 +56,21 @@ func (r *Repository) List(ctx context.Context, userID pgtype.UUID, limit int) ([
 }
 
 // AddExpenseAssigned puts a NotifyExpenseAssigned about the expense in
-// the user's inbox, from actorID, and returns the actor's display name.
-func (r *Repository) AddExpenseAssigned(ctx context.Context, userID, expenseID, actorID pgtype.UUID) (string, error) {
+// the user's inbox, from actorID, when the user wants those
+// (users.app_expenses). It returns the actor's display name and whether
+// it was added.
+func (r *Repository) AddExpenseAssigned(ctx context.Context, userID, expenseID, actorID pgtype.UUID) (string, bool, error) {
 	var name string
 	err := r.db.QueryRow(ctx, `
-		INSERT INTO notifications (user_id, kind, expense_id, actor_id) VALUES ($1, $2, $3, $4)
+		INSERT INTO notifications (user_id, kind, expense_id, actor_id)
+		SELECT $1, $2, $3, $4 FROM users WHERE id = $1 AND app_expenses
 		RETURNING COALESCE((SELECT display_name FROM users WHERE id = $4), '')`,
 		userID, models.NotifyExpenseAssigned, expenseID, actorID).Scan(&name)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", false, nil
+	}
 
-	return name, err
+	return name, err == nil, err
 }
 
 // AddDataExport puts a NotifyDataExport about the export in the user's

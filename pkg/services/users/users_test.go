@@ -44,6 +44,13 @@ func TestSetSecondaryCurrency(t *testing.T) {
 	}
 }
 
+func (s *store) SetAppPrefs(_ context.Context, _ pgtype.UUID, p models.AppPrefs) error {
+	s.user.AppPrefs = p
+	s.prefWrites++
+
+	return nil
+}
+
 func (s *store) SetEmailPrefs(_ context.Context, _ pgtype.UUID, p models.EmailPrefs) error {
 	s.user.EmailPrefs = p
 	s.prefWrites++

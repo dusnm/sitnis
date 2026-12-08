@@ -2,7 +2,7 @@
 // refreshed shortly before it expires (or once on 401 invalid_token), one
 // refresh at a time however many requests wait for it.
 
-import type { AuthOptions, EmailNotifications, PageMeta, Profile, Session } from './types';
+import type { AppNotifications, AuthOptions, EmailNotifications, PageMeta, Profile, Session } from './types';
 
 /** An API error: the problem's message, code and per-field messages. */
 export class ApiError extends Error {
@@ -283,3 +283,6 @@ export const changeEmail = (email: string, password: string) => put<void>('/prof
  */
 export const setEmailNotifications = (displayName: string, n: Partial<EmailNotifications>) =>
 	put<Profile>('/profile', { display_name: displayName, email_notifications: n }).then((r) => r.data);
+
+export const setAppNotifications = (displayName: string, n: Partial<AppNotifications>) =>
+	put<Profile>('/profile', { display_name: displayName, app_notifications: n }).then((r) => r.data);

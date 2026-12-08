@@ -16,6 +16,12 @@ func (r *Repository) SetEmailPrefs(ctx context.Context, id pgtype.UUID, p models
 		WHERE id = $1`, id, p.Reports, p.Security, p.Household))
 }
 
+// SetAppPrefs sets which notifications reach the user's inbox.
+func (r *Repository) SetAppPrefs(ctx context.Context, id pgtype.UUID, p models.AppPrefs) error {
+	return exactlyOne(r.db.Exec(ctx, `
+		UPDATE users SET app_reports = $2, app_expenses = $3 WHERE id = $1`, id, p.Reports, p.Expenses))
+}
+
 // UnsubscribeByToken turns every notification email off for the user
 // whose unsubscribe token (from a mailed link) this is, and returns their
 // address; repositories.ErrNotFound for an unknown token.

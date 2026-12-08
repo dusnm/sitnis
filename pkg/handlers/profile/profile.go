@@ -30,6 +30,7 @@ type Service interface {
 	SetSecondaryCurrency(ctx context.Context, id pgtype.UUID, currency string) error
 	SetReportScope(ctx context.Context, id pgtype.UUID, scope models.ReportScope) error
 	SetEmailPrefs(ctx context.Context, id pgtype.UUID, change func(models.EmailPrefs) models.EmailPrefs) error
+	SetAppPrefs(ctx context.Context, id pgtype.UUID, change func(models.AppPrefs) models.AppPrefs) error
 	SetPhoto(ctx context.Context, id pgtype.UUID, upload []byte) (models.User, error)
 	DeletePhoto(ctx context.Context, id pgtype.UUID) error
 	Photo(ctx context.Context, viewer, userID pgtype.UUID) (io.ReadCloser, storage.Info, string, error)
@@ -77,7 +78,7 @@ func Get(svc Service) sienna.HandlerFunc {
 // Put handles PUT /api/v1/profile.
 //
 //	@Summary		Replace your profile's details
-//	@Description	Replaces your display name and, when sent, the currency amounts are shown in (RSD, EUR, USD, CHF or GBP), the secondary currency the app can switch them to ("" clears it; not the display currency, code same_currency), whose expenses your monthly report covers, and which notification emails you want (email_notifications: only the fields sent change). A personal household still named after you follows.
+//	@Description	Replaces your display name and, when sent, the currency amounts are shown in (RSD, EUR, USD, CHF or GBP), the secondary currency the app can switch them to ("" clears it; not the display currency, code same_currency), whose expenses your monthly report covers, which notification emails you want (email_notifications) and which notifications reach your inbox and devices (app_notifications; only the fields sent change in both). A personal household still named after you follows.
 //	@Tags			profile
 //	@Accept			json
 //	@Produce		json
@@ -124,6 +125,12 @@ func Put(svc Service) sienna.HandlerFunc {
 
 		if in.EmailNotifications != nil {
 			if err := svc.SetEmailPrefs(r.Context(), id, in.EmailNotifications.Apply); err != nil {
+				return handlererrors.Map(err)
+			}
+		}
+
+		if in.AppNotifications != nil {
+			if err := svc.SetAppPrefs(r.Context(), id, in.AppNotifications.Apply); err != nil {
 				return handlererrors.Map(err)
 			}
 		}

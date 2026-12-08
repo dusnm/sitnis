@@ -3600,7 +3600,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Replaces your display name and, when sent, the currency amounts are shown in (RSD, EUR, USD, CHF or GBP), the secondary currency the app can switch them to (\"\" clears it; not the display currency, code same_currency), whose expenses your monthly report covers, and which notification emails you want (email_notifications: only the fields sent change). A personal household still named after you follows.",
+                "description": "Replaces your display name and, when sent, the currency amounts are shown in (RSD, EUR, USD, CHF or GBP), the secondary currency the app can switch them to (\"\" clears it; not the display currency, code same_currency), whose expenses your monthly report covers, which notification emails you want (email_notifications) and which notifications reach your inbox and devices (app_notifications; only the fields sent change in both). A personal household still named after you follows.",
                 "consumes": [
                     "application/json"
                 ],
@@ -4309,6 +4309,30 @@
         }
     },
     "definitions": {
+        "AppNotifications": {
+            "type": "object",
+            "properties": {
+                "expense_assigned": {
+                    "description": "ExpenseAssigned: another member added an expense for you, or gave\nyou one.",
+                    "type": "boolean"
+                },
+                "monthly_report": {
+                    "description": "MonthlyReport: a monthly report is ready.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "AppNotificationsUpdate": {
+            "type": "object",
+            "properties": {
+                "expense_assigned": {
+                    "type": "boolean"
+                },
+                "monthly_report": {
+                    "type": "boolean"
+                }
+            }
+        },
         "AuthOptions": {
             "type": "object",
             "properties": {
@@ -5317,6 +5341,14 @@
         "Profile": {
             "type": "object",
             "properties": {
+                "app_notifications": {
+                    "description": "AppNotifications are the notifications the user wants in the inbox.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/AppNotifications"
+                        }
+                    ]
+                },
                 "currency": {
                     "description": "Currency is what amounts are shown in; others are converted at the\nNBS middle rate.",
                     "type": "string",
@@ -6243,6 +6275,14 @@
         "users.UpdateRequest": {
             "type": "object",
             "properties": {
+                "app_notifications": {
+                    "description": "AppNotifications turns inbox notifications on or off; omitted, or a\nfield of it omitted, it stays as it is.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/AppNotificationsUpdate"
+                        }
+                    ]
+                },
                 "currency": {
                     "description": "Currency is what amounts are shown in (RSD, EUR, USD, CHF or GBP); omitted,\nit stays as it is.",
                     "type": "string",

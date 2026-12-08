@@ -27,6 +27,8 @@ var belgrade, _ = time.LoadLocation("Europe/Belgrade")
 type store struct {
 	users   []repo.Candidate
 	reports []models.MonthlyReport
+	// muted are users who turned report notifications off.
+	muted map[pgtype.UUID]bool
 }
 
 func (s *store) Candidates(_ context.Context, month time.Time, user pgtype.UUID) ([]repo.Candidate, error) {
@@ -63,8 +65,11 @@ func (s *store) Create(_ context.Context, r models.MonthlyReport) (models.Monthl
 
 	r.ID = models.NewID()
 	s.reports = append(s.reports, r)
+	if s.muted[r.UserID] {
+		return r, models.Notification{}, nil
+	}
 
-	return r, models.Notification{}, nil
+	return r, models.Notification{ID: models.NewID(), UserID: r.UserID, Kind: models.NotifyMonthlyReport, ReportID: r.ID}, nil
 }
 
 func (s *store) Remove(_ context.Context, month time.Time, user pgtype.UUID) ([]string, error) {
@@ -310,6 +315,22 @@ func TestGenerate(t *testing.T) {
 
 	if _, ok := f.files.m[old]; ok || len(f.files.m) != 1 || len(f.store.reports) != 1 {
 		t.Errorf("after forcing: %d files, %d reports, old file kept %v", len(f.files.m), len(f.store.reports), ok)
+	}
+}
+
+// A user who turned report notifications off still gets the report, but
+// no inbox entry and so no push.
+func TestGenerateMuted(t *testing.T) {
+	f := newFixture()
+	f.store.muted = map[pgtype.UUID]bool{f.ana.UserID: true}
+
+	sum, err := f.svc.Generate(context.Background(), Options{})
+	if err != nil || sum.Made != 1 {
+		t.Fatalf("summary %+v, %v", sum, err)
+	}
+
+	if len(f.pusher.to) != 0 {
+		t.Errorf("pushed to %v, want nobody", f.pusher.to)
 	}
 }
 

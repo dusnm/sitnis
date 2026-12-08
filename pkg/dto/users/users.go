@@ -32,6 +32,9 @@ type UpdateRequest struct {
 	// EmailNotifications turns notification emails on or off; omitted,
 	// or a field of it omitted, it stays as it is.
 	EmailNotifications *EmailNotificationsUpdate `json:"email_notifications,omitempty"`
+	// AppNotifications turns inbox notifications on or off; omitted, or a
+	// field of it omitted, it stays as it is.
+	AppNotifications *AppNotificationsUpdate `json:"app_notifications,omitempty"`
 }
 
 // EmailNotificationsUpdate changes which notification emails the user
@@ -71,6 +74,42 @@ type EmailNotifications struct {
 	// Household: someone joined your household, or you were removed.
 	Household bool `json:"household"`
 } //	@name	EmailNotifications
+
+// AppNotificationsUpdate changes which notifications reach the inbox;
+// an omitted field stays as it is.
+type AppNotificationsUpdate struct {
+	MonthlyReport   *bool `json:"monthly_report,omitempty"`
+	ExpenseAssigned *bool `json:"expense_assigned,omitempty"`
+} //	@name	AppNotificationsUpdate
+
+// Apply returns p with the fields set in u changed.
+func (u AppNotificationsUpdate) Apply(p models.AppPrefs) models.AppPrefs {
+	if u.MonthlyReport != nil {
+		p.Reports = *u.MonthlyReport
+	}
+
+	if u.ExpenseAssigned != nil {
+		p.Expenses = *u.ExpenseAssigned
+	}
+
+	return p
+}
+
+// AppNotifications are the notifications the user wants in the inbox,
+// which are also pushed to devices that turned push on. "Your data is
+// ready" (data_export) is always sent.
+type AppNotifications struct {
+	// MonthlyReport: a monthly report is ready.
+	MonthlyReport bool `json:"monthly_report"`
+	// ExpenseAssigned: another member added an expense for you, or gave
+	// you one.
+	ExpenseAssigned bool `json:"expense_assigned"`
+} //	@name	AppNotifications
+
+// FromAppPrefs converts preferences for an API response.
+func FromAppPrefs(p models.AppPrefs) AppNotifications {
+	return AppNotifications{MonthlyReport: p.Reports, ExpenseAssigned: p.Expenses}
+}
 
 // FromEmailPrefs converts preferences for an API response.
 func FromEmailPrefs(p models.EmailPrefs) EmailNotifications {
@@ -217,6 +256,8 @@ type OwnProfile struct {
 	EmailVerified bool `json:"email_verified"`
 	// EmailNotifications are the notification emails the user wants.
 	EmailNotifications EmailNotifications `json:"email_notifications"`
+	// AppNotifications are the notifications the user wants in the inbox.
+	AppNotifications AppNotifications `json:"app_notifications"`
 } //	@name	Profile
 
 // Quota is how many registration invites the user may issue.
@@ -239,5 +280,6 @@ func FromOwn(u models.User, totp bool, invitesLeft int) OwnProfile {
 		Invites:            Quota{Limit: models.InvitesPerUser, Left: invitesLeft},
 		EmailVerified:      u.EmailVerified(),
 		EmailNotifications: FromEmailPrefs(u.EmailPrefs),
+		AppNotifications:   FromAppPrefs(u.AppPrefs),
 	}
 }

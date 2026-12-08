@@ -36,6 +36,7 @@ type Profile struct {
 	SecondaryCurrency string
 	ReportScope       string
 	EmailPrefs        models.EmailPrefs
+	AppPrefs          models.AppPrefs
 	// HouseholdName and JoinedAt are the user's household, and when they
 	// joined it.
 	HouseholdName string
@@ -182,14 +183,14 @@ func profile(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, d *Data) error 
 	var verified, joined pgtype.Timestamptz
 	err := tx.QueryRow(ctx, `
 		SELECT u.email, u.display_name, u.email_verified_at, u.currency, COALESCE(u.secondary_currency, ''),
-			u.report_scope, u.email_reports, u.email_security, u.email_household,
+			u.report_scope, u.email_reports, u.email_security, u.email_household, u.app_reports, u.app_expenses,
 			COALESCE(h.name, ''), m.joined_at, COALESCE(a.totp_key IS NOT NULL, false), COALESCE(u.photo_key, '')
 		FROM users u
 		LEFT JOIN household_members m ON m.user_id = u.id
 		LEFT JOIN households h ON h.id = m.household_id
 		LEFT JOIN auth a ON a.user_id = u.id
 		WHERE u.id = $1`, userID).Scan(&p.Email, &p.DisplayName, &verified, &p.Currency, &p.SecondaryCurrency,
-		&p.ReportScope, &p.EmailPrefs.Reports, &p.EmailPrefs.Security, &p.EmailPrefs.Household,
+		&p.ReportScope, &p.EmailPrefs.Reports, &p.EmailPrefs.Security, &p.EmailPrefs.Household, &p.AppPrefs.Reports, &p.AppPrefs.Expenses,
 		&p.HouseholdName, &joined, &p.TwoFactor, &p.PhotoKey)
 	p.EmailVerifiedAt, p.JoinedAt = verified.Time, joined.Time
 

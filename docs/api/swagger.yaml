@@ -2,6 +2,24 @@ basePath: /
 consumes:
 - application/json
 definitions:
+  AppNotifications:
+    properties:
+      expense_assigned:
+        description: |-
+          ExpenseAssigned: another member added an expense for you, or gave
+          you one.
+        type: boolean
+      monthly_report:
+        description: 'MonthlyReport: a monthly report is ready.'
+        type: boolean
+    type: object
+  AppNotificationsUpdate:
+    properties:
+      expense_assigned:
+        type: boolean
+      monthly_report:
+        type: boolean
+    type: object
   AuthOptions:
     properties:
       email:
@@ -786,6 +804,11 @@ definitions:
     type: object
   Profile:
     properties:
+      app_notifications:
+        allOf:
+        - $ref: '#/definitions/AppNotifications'
+        description: AppNotifications are the notifications the user wants in the
+          inbox.
       currency:
         description: |-
           Currency is what amounts are shown in; others are converted at the
@@ -1470,6 +1493,12 @@ definitions:
     type: object
   users.UpdateRequest:
     properties:
+      app_notifications:
+        allOf:
+        - $ref: '#/definitions/AppNotificationsUpdate'
+        description: |-
+          AppNotifications turns inbox notifications on or off; omitted, or a
+          field of it omitted, it stays as it is.
       currency:
         description: |-
           Currency is what amounts are shown in (RSD, EUR, USD, CHF or GBP); omitted,
@@ -3875,12 +3904,13 @@ paths:
     put:
       consumes:
       - application/json
-      description: 'Replaces your display name and, when sent, the currency amounts
+      description: Replaces your display name and, when sent, the currency amounts
         are shown in (RSD, EUR, USD, CHF or GBP), the secondary currency the app can
         switch them to ("" clears it; not the display currency, code same_currency),
-        whose expenses your monthly report covers, and which notification emails you
-        want (email_notifications: only the fields sent change). A personal household
-        still named after you follows.'
+        whose expenses your monthly report covers, which notification emails you want
+        (email_notifications) and which notifications reach your inbox and devices
+        (app_notifications; only the fields sent change in both). A personal household
+        still named after you follows.
       parameters:
       - description: Profile
         in: body

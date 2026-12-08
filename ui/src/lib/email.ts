@@ -4,7 +4,7 @@
 
 import { ApiError } from './api';
 import { message } from './messages';
-import type { EmailNotifications, Me } from './types';
+import type { AppNotifications, EmailNotifications, Me } from './types';
 
 /** Where an unconfirmed account may go: confirming, the links from mail, settings (its allowed parts). */
 const gateOpen = ['/verify-email', '/confirm-email', '/reset-password', '/settings', '/about', '/privacy'];
@@ -61,6 +61,20 @@ export function cooldownLeft(sentAt: number | null, now: number, wait = RESEND_W
 	if (sentAt === null) return 0;
 	return Math.max(0, Math.ceil((sentAt + wait * 1000 - now) / 1000));
 }
+
+/** The optional in-app notifications, in the settings' order. */
+export const appNotificationKinds: { key: keyof AppNotifications; label: string; help: string }[] = [
+	{
+		key: 'monthly_report',
+		label: 'Mesečni izveštaj',
+		help: 'Prvog u mesecu, kada izveštaj za prošli mesec stigne u Datoteke.'
+	},
+	{
+		key: 'expense_assigned',
+		label: 'Troškovi koje drugi dodaju za vas',
+		help: 'Kada neko iz domaćinstva doda trošak na vaše ime ili vam preda svoj.'
+	}
+];
 
 /** The notification emails, in the settings' order. */
 export const notificationKinds: { key: keyof EmailNotifications; label: string; help: string }[] = [

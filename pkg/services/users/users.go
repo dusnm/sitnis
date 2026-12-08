@@ -48,6 +48,7 @@ type Store interface {
 	SetPhotoKey(ctx context.Context, id pgtype.UUID, key string) (string, error)
 	VisiblePhotoKey(ctx context.Context, userID, viewerID pgtype.UUID) (string, error)
 	SetEmailPrefs(ctx context.Context, id pgtype.UUID, p models.EmailPrefs) error
+	SetAppPrefs(ctx context.Context, id pgtype.UUID, p models.AppPrefs) error
 	EmailByToken(ctx context.Context, token string) (string, error)
 	UnsubscribeByToken(ctx context.Context, token string) (string, error)
 	ResubscribeByToken(ctx context.Context, token string) (string, error)
@@ -200,6 +201,22 @@ func (s *Service) SetEmailPrefs(ctx context.Context, id pgtype.UUID, change func
 	}
 
 	return notFound(s.d.Users.SetEmailPrefs(ctx, id, p))
+}
+
+// SetAppPrefs changes which notifications reach the user's inbox (and
+// devices): change gets the current preferences and returns the new ones.
+func (s *Service) SetAppPrefs(ctx context.Context, id pgtype.UUID, change func(models.AppPrefs) models.AppPrefs) error {
+	u, err := s.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+
+	p := change(u.AppPrefs)
+	if p == u.AppPrefs {
+		return nil
+	}
+
+	return notFound(s.d.Users.SetAppPrefs(ctx, id, p))
 }
 
 // UnsubscribeAddress returns the address an unsubscribe link (its

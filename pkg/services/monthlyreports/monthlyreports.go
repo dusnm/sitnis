@@ -242,7 +242,7 @@ func (s *Service) make(ctx context.Context, c repo.Candidate, month time.Time, o
 		return false, fmt.Errorf("storing: %w", err)
 	}
 
-	_, _, err = s.d.Store.Create(ctx, models.MonthlyReport{
+	_, n, err := s.d.Store.Create(ctx, models.MonthlyReport{
 		UserID: c.UserID, HouseholdID: c.HouseholdID, Month: month, Scope: c.Scope,
 		StorageKey: key, Size: int64(buf.Len()),
 	})
@@ -251,14 +251,17 @@ func (s *Service) make(ctx context.Context, c repo.Candidate, month time.Time, o
 		return false, fmt.Errorf("recording: %w", err)
 	}
 
-	msg := notifications.Message{
-		Title: "Mesečni izveštaj je spreman",
-		Body:  "Troškovi za " + pdfreport.MonthName(month) + " su u Obaveštenjima.",
-		URL:   "/inbox",
-		Tag:   "report-" + month.Format("2006-01"),
-	}
-	if _, err := s.d.Pusher.Push(ctx, c.UserID, msg); err != nil {
-		s.d.Logger.Warn("pushing a report notification", slog.Any("error", err))
+	// Pushed only with its inbox entry, which the user may have turned off.
+	if n.ID.Valid {
+		msg := notifications.Message{
+			Title: "Mesečni izveštaj je spreman",
+			Body:  "Troškovi za " + pdfreport.MonthName(month) + " su u Obaveštenjima.",
+			URL:   "/inbox",
+			Tag:   "report-" + month.Format("2006-01"),
+		}
+		if _, err := s.d.Pusher.Push(ctx, c.UserID, msg); err != nil {
+			s.d.Logger.Warn("pushing a report notification", slog.Any("error", err))
+		}
 	}
 
 	s.mail(ctx, c, data, key, int64(buf.Len()))

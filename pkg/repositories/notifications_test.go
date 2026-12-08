@@ -49,7 +49,27 @@ func TestMonthlyReportsAndInbox(t *testing.T) {
 			t.Fatalf("Candidates = %+v, %v", c, err)
 		}
 
+		// Off by default: the report is stored, with no inbox entry.
+		if u, _ := users.New(tx).GetByID(ctx, ivan.ID); u.AppPrefs != (models.AppPrefs{}) {
+			t.Errorf("default app prefs %+v", u.AppPrefs)
+		}
+
 		rep, n, err := reports.Create(ctx, models.MonthlyReport{
+			UserID: ivan.ID, HouseholdID: ivan.ID, Month: nov.AddDate(0, -3, 0), Scope: models.ReportOwn, StorageKey: "reports/i/2026-08.pdf", Size: 123,
+		})
+		if err != nil || !rep.ID.Valid || n.ID.Valid {
+			t.Fatalf("Create, notifications off = %+v, %+v, %v", rep, n, err)
+		}
+
+		if list, _ := inbox.List(ctx, ivan.ID, 10); len(list) != 0 {
+			t.Fatalf("inbox with notifications off: %+v", list)
+		}
+
+		if err := users.New(tx).SetAppPrefs(ctx, ana.ID, models.AppPrefs{Reports: true, Expenses: true}); err != nil {
+			t.Fatal(err)
+		}
+
+		rep, n, err = reports.Create(ctx, models.MonthlyReport{
 			UserID: ana.ID, HouseholdID: ana.ID, Month: nov, Scope: models.ReportHousehold, StorageKey: "reports/a/2026-11.pdf", Size: 123,
 		})
 		if err != nil || !rep.ID.Valid || n.ReportID != rep.ID || n.Kind != models.NotifyMonthlyReport {
@@ -264,9 +284,18 @@ func TestExpenseAssignedInbox(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		name, err := inbox.AddExpenseAssigned(ctx, ana.ID, e.ID, ivan.ID)
-		if err != nil || name != ivan.DisplayName {
-			t.Fatalf("AddExpenseAssigned = %q, %v", name, err)
+		// Off by default: nothing is added.
+		if _, added, err := inbox.AddExpenseAssigned(ctx, ana.ID, e.ID, ivan.ID); err != nil || added {
+			t.Fatalf("AddExpenseAssigned, off = %v, %v", added, err)
+		}
+
+		if err := users.New(tx).SetAppPrefs(ctx, ana.ID, models.AppPrefs{Expenses: true}); err != nil {
+			t.Fatal(err)
+		}
+
+		name, added, err := inbox.AddExpenseAssigned(ctx, ana.ID, e.ID, ivan.ID)
+		if err != nil || !added || name != ivan.DisplayName {
+			t.Fatalf("AddExpenseAssigned = %q, %v, %v", name, added, err)
 		}
 
 		list, err := inbox.List(ctx, ana.ID, 10)
