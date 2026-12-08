@@ -115,7 +115,7 @@
 		{/if}
 	</div>
 
-	<p class="small muted">Svi dosadašnji izveštaji su pod vašim imenom, u <a href="/reports">Izveštaji</a>.</p>
+	<p class="small muted">Svi dosadašnji izveštaji su pod vašim imenom, u <a href="/files">Datotekama</a>.</p>
 </section>
 
 <style>

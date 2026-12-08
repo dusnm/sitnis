@@ -44,12 +44,22 @@ const byCode: Record<string, string> = {
 	disposable_email:
 		'Adrese za jednokratnu upotrebu (npr. mailinator.com) nisu dozvoljene. Unesite svoju stalnu adresu e-pošte.',
 	email_disabled: 'Slanje pošte nije podešeno na serveru.',
-	same_email: 'To je već vaša adresa.'
+	same_email: 'To je već vaša adresa.',
+	owner_not_member: 'Ta osoba nije član vašeg domaćinstva.',
+	confirmation_required: 'Da biste obrisali nalog, upišite tačno „obriši moj nalog“.',
+	export_pending: 'Vaši podaci se još pripremaju. Nalog možete obrisati kada budu spremni.',
+	export_too_soon: 'Kopiju podataka možete zatražiti jednom dnevno. Pokušajte ponovo sutra.',
+	export_not_ready: 'Kopija podataka još nije spremna ili je istekla.'
 };
 
 /** A Serbian message for an error; `context` picks messages that depend on the screen. */
-export function message(err: unknown, context?: 'receipt' | 'register' | 'photo'): string {
+export function message(err: unknown, context?: 'receipt' | 'register' | 'photo' | 'delete'): string {
 	if (!(err instanceof ApiError)) return 'Veza sa serverom nije uspela. Proverite internet i pokušajte ponovo.';
+	if (context === 'delete') {
+		if (err.code === 'invalid_credentials' || err.status === 401) return 'Pogrešna lozinka ili kod.';
+		if (err.code === 'owner_not_member') return 'Troškove možete predati samo drugom članu domaćinstva.';
+	}
+
 	if (err.code && byCode[err.code]) return byCode[err.code]!;
 
 	if (context === 'receipt') {

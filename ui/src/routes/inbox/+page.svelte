@@ -1,11 +1,12 @@
 <script lang="ts">
 	import BellOff from '@lucide/svelte/icons/bell-off';
+	import FileArchive from '@lucide/svelte/icons/file-archive';
 	import FileText from '@lucide/svelte/icons/file-text';
 	import Receipt from '@lucide/svelte/icons/receipt';
 	import X from '@lucide/svelte/icons/x';
 	import Skeleton from '#lib/components/Skeleton.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
-	import { dateTime, money } from '#lib/format.ts';
+	import { date, dateTime, money } from '#lib/format.ts';
 	import {
 		canShareFiles,
 		dismissNotification,
@@ -61,6 +62,8 @@
 			return `${n.actor?.display_name ?? 'Bivši član'} je dodao/la trošak za vas: ${what}`;
 		}
 
+		if (n.kind === 'data_export') return 'Vaši podaci su spremni za preuzimanje';
+
 		return 'Obaveštenje';
 	}
 </script>
@@ -85,15 +88,27 @@
 		{#each list as n (n.id)}
 			<li class="card note" class:unread={!n.read_at}>
 				<span class="icon" aria-hidden="true">
-					{#if n.kind === 'expense_assigned'}<Receipt size={22} />{:else}<FileText size={22} />{/if}
+					{#if n.kind === 'expense_assigned'}<Receipt size={22} />{:else if n.kind === 'data_export'}<FileArchive size={22} />{:else}<FileText size={22} />{/if}
 				</span>
 				<div class="what">
 					<strong>{title(n)}</strong>
-					<span class="small muted">{dateTime(n.created_at) + (n.report?.scope === 'own' ? ' · samo vaši troškovi' : '')}</span>
+					<span class="small muted">
+						{[
+							dateTime(n.created_at),
+							n.report?.scope === 'own' && 'samo vaši troškovi',
+							n.export?.expires_at && `preuzmite do ${date(n.export.expires_at)}`
+						]
+							.filter(Boolean)
+							.join(' · ')}
+					</span>
 				</div>
 				{#if n.expense}
 					<div class="actions">
 						<a class="btn small primary" href={`/expenses/${n.expense.id}`}>Otvori</a>
+					</div>
+				{:else if n.kind === 'data_export'}
+					<div class="actions">
+						<a class="btn small primary" href="/files#podaci">Otvori</a>
 					</div>
 				{:else if n.report}
 					{@const r = n.report as MonthlyReport}
@@ -123,7 +138,7 @@
 		{/each}
 	</ul>
 	{#if list.some((n) => n.report)}
-		<p class="small muted">Uklonjeno obaveštenje ne briše izveštaj: svi izveštaji su u <a href="/reports">Izveštajima</a>.</p>
+		<p class="small muted">Uklonjeno obaveštenje ne briše izveštaj: svi izveštaji su u <a href="/files">Datotekama</a>.</p>
 	{/if}
 {/if}
 

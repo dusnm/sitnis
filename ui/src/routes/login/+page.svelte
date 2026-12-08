@@ -20,6 +20,9 @@
 		.then((o) => (canRecover = o.email))
 		.catch(() => {});
 
+	// After deleting the account (Podešavanja → Brisanje naloga).
+	const deleted = page.url.searchParams.get('deleted') === '1';
+
 	function next() {
 		const n = page.url.searchParams.get('next');
 		return n && n.startsWith('/') && !n.startsWith('//') ? n : '/home';
@@ -69,6 +72,7 @@
 		<p class="muted small">{pending ? 'Unesite šestocifreni kod iz aplikacije za autentifikaciju.' : 'Dobro došli nazad u Sitniš.'}</p>
 	</div>
 
+	{#if deleted && !pending}<div class="notice" role="status">Vaš nalog je obrisan.</div>{/if}
 	{#if error}<div class="alert" role="alert">{error}</div>{/if}
 
 	{#if pending}
