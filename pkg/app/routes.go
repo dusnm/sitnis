@@ -3,6 +3,7 @@ package app
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/dusnm/sienna"
 	"github.com/dusnm/sienna/audit"
@@ -42,7 +43,7 @@ func New(c *container.Container) (*sienna.Router, error) {
 		middleware.SecureHeaders(middleware.SecureHeadersConfig{
 			ContentSecurityPolicy: "default-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
 		}),
-		csrf,
+		exceptUnsubscribe(csrf),
 		bodyLimit,
 		auth.Identify(c.SessionAuthenticator()),
 	)
@@ -68,8 +69,17 @@ func New(c *container.Container) (*sienna.Router, error) {
 
 	limited := ratelimit.PerIP(c.AuthLimiter())
 
+	// The links in every email (no sign-in: the token is the authority).
+	// Server-rendered pages, not part of the web UI.
+	r.Get("/email/unsubscribe/{token}", c.UnsubscribePageHandler(), limited)
+	r.Post("/email/unsubscribe/{token}", c.UnsubscribeHandler(), limited)
+	r.Post("/email/resubscribe/{token}", c.ResubscribeHandler(), limited)
+
 	r.Route("/api/v1", func(api *sienna.Router) {
 		api.API()
+		// While the server sends email, users must confirm their address
+		// before anything else.
+		api.Use(Gate(c.Config.SMTP.Enabled()))
 		api.Get("/me", c.MeHandler(), auth.Require())
 		api.Get("/settings", c.SettingsHandler(), auth.Require())
 		api.Put("/settings", c.PutSettingsHandler(), auth.Require())
@@ -84,6 +94,13 @@ func New(c *container.Container) (*sienna.Router, error) {
 		api.Post("/invites", c.CreateRegistrationInviteHandler(), auth.Require(), limited)
 		api.Delete("/invites/{id}", c.RevokeInviteHandler(), auth.Require())
 		api.Get("/auth/invites/{code}", c.InviterHandler(), limited)
+		api.Put("/profile/email", c.ChangeEmailHandler(), auth.Require(), limited)
+		api.Get("/auth/options", c.AuthOptionsHandler(), limited)
+		api.Post("/auth/email/verify", c.VerifyEmailHandler(), limited)
+		api.Post("/auth/email/resend", c.ResendVerificationHandler(), auth.Require(), limited)
+		api.Post("/auth/email/confirm", c.ConfirmEmailHandler(), limited)
+		api.Post("/auth/password/forgot", c.ForgotPasswordHandler(), limited)
+		api.Post("/auth/password/reset", c.ResetPasswordHandler(), limited)
 		api.Get("/expenses", c.ListExpensesHandler(), auth.Require())
 		api.Post("/expenses", c.CreateExpenseHandler(), auth.Require())
 		api.Get("/expenses/{id}", c.GetExpenseHandler(), auth.Require())
@@ -159,4 +176,35 @@ func bodyLimit(next sienna.HandlerFunc) sienna.HandlerFunc {
 
 		return limited(w, r)
 	}
+}
+
+// exceptUnsubscribe applies csrf to every request but the unsubscribe
+// links' POSTs. Mail clients may send the one-click unsubscribe (RFC 8058)
+// from a page on their own site, which cross-origin protection would
+// refuse; the link's token is the only authority (no cookies), and the
+// change is harmless and undone in one click.
+func exceptUnsubscribe(csrf sienna.Middleware) sienna.Middleware {
+	return func(next sienna.HandlerFunc) sienna.HandlerFunc {
+		guarded := csrf(next)
+
+		return func(w http.ResponseWriter, r *http.Request) error {
+			if r.Method == http.MethodPost && unsubscribePath(r.URL.Path) {
+				return next(w, r)
+			}
+
+			return guarded(w, r)
+		}
+	}
+}
+
+// unsubscribePath reports whether path is /email/unsubscribe/{token} or
+// /email/resubscribe/{token}.
+func unsubscribePath(path string) bool {
+	for _, prefix := range []string{"/email/unsubscribe/", "/email/resubscribe/"} {
+		if token, ok := strings.CutPrefix(path, prefix); ok {
+			return token != "" && !strings.Contains(token, "/")
+		}
+	}
+
+	return false
 }

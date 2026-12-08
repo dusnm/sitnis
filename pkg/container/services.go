@@ -84,6 +84,8 @@ func (c *Container) MonthlyReportsService() *monthlyreports.Service {
 			Groups:     c.CategoriesRepository(),
 			Files:      c.Files(),
 			Pusher:     c.NotificationsService(),
+			Mailer:     c.EmailService(),
+			Users:      c.UsersRepository(),
 			Locker:     c.reportsLocker(),
 			Location:   loc,
 			Logger:     c.Logger(),
@@ -117,7 +119,8 @@ func (c *Container) reportsLocker() monthlyreports.Locker {
 // stops with the container.
 func (c *Container) SessionPurger() *auth.SessionPurger {
 	return c.services.sessionPurger.get(func() *auth.SessionPurger {
-		p := auth.NewSessionPurger(c.AuthService(), auth.PurgeInterval, c.Logger())
+		all := purger{auth: c.AuthService(), email: c.EmailService(), logger: c.Logger()}
+		p := auth.NewSessionPurger(all, auth.PurgeInterval, c.Logger())
 		c.OnClose(p)
 
 		return p
@@ -135,6 +138,11 @@ func (c *Container) AuthService() *auth.Service {
 			Sessions:    c.SessionsRepository(),
 			Tokens:      c.Signer(),
 			TOTPKeys:    c.TOTPKeys(),
+			Email:       c.EmailService(),
+			EmailTokens: c.EmailTokensRepository(),
+			EmailUsers:  c.UsersRepository(),
+			Domains:     c.EmailDomains(),
+			Logger:      c.Logger(),
 		})
 	})
 }
@@ -365,6 +373,11 @@ func (c *Container) CategoriesService() *categorysvc.Service {
 // HouseholdsService manages the caller's household.
 func (c *Container) HouseholdsService() *households.Service {
 	return c.services.households.get(func() *households.Service {
-		return households.New(c.HouseholdsRepository())
+		return households.NewWithDeps(households.Deps{
+			Store:  c.HouseholdsRepository(),
+			Mailer: c.EmailService(),
+			Users:  c.UsersRepository(),
+			Logger: c.Logger(),
+		})
 	})
 }

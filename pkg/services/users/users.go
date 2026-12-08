@@ -47,6 +47,10 @@ type Store interface {
 	SetReportScope(ctx context.Context, id pgtype.UUID, scope models.ReportScope) error
 	SetPhotoKey(ctx context.Context, id pgtype.UUID, key string) (string, error)
 	VisiblePhotoKey(ctx context.Context, userID, viewerID pgtype.UUID) (string, error)
+	SetEmailPrefs(ctx context.Context, id pgtype.UUID, p models.EmailPrefs) error
+	EmailByToken(ctx context.Context, token string) (string, error)
+	UnsubscribeByToken(ctx context.Context, token string) (string, error)
+	ResubscribeByToken(ctx context.Context, token string) (string, error)
 }
 
 // SettingsStore persists interface settings per user and device, found
@@ -179,6 +183,45 @@ func (s *Service) SetSecondaryCurrency(ctx context.Context, id pgtype.UUID, curr
 // (checked by the API).
 func (s *Service) SetReportScope(ctx context.Context, id pgtype.UUID, scope models.ReportScope) error {
 	return notFound(s.d.Users.SetReportScope(ctx, id, scope))
+}
+
+// SetEmailPrefs changes which notification emails the user wants:
+// change gets the current preferences and returns the new ones (e.g. a
+// partial update's Apply).
+func (s *Service) SetEmailPrefs(ctx context.Context, id pgtype.UUID, change func(models.EmailPrefs) models.EmailPrefs) error {
+	u, err := s.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+
+	p := change(u.EmailPrefs)
+	if p == u.EmailPrefs {
+		return nil
+	}
+
+	return notFound(s.d.Users.SetEmailPrefs(ctx, id, p))
+}
+
+// UnsubscribeAddress returns the address an unsubscribe link (its
+// token) belongs to, changing nothing; ErrNotFound for an unknown one.
+func (s *Service) UnsubscribeAddress(ctx context.Context, token string) (string, error) {
+	email, err := s.d.Users.EmailByToken(ctx, token)
+	return email, notFound(err)
+}
+
+// Unsubscribe turns every notification email off for the user whose
+// unsubscribe link this token is from, and returns their address;
+// ErrNotFound for an unknown token. Mail the account needs is still sent.
+func (s *Service) Unsubscribe(ctx context.Context, token string) (string, error) {
+	email, err := s.d.Users.UnsubscribeByToken(ctx, token)
+	return email, notFound(err)
+}
+
+// Resubscribe turns every notification email back on, as Unsubscribe
+// turns them off.
+func (s *Service) Resubscribe(ctx context.Context, token string) (string, error) {
+	email, err := s.d.Users.ResubscribeByToken(ctx, token)
+	return email, notFound(err)
 }
 
 // SetPhoto makes an uploaded picture the user's profile photo: it is

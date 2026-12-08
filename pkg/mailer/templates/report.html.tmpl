@@ -1,0 +1,15 @@
+{{define "subject"}}Mesečni izveštaj za {{.MonthName}}{{end}}
+{{define "preheader"}}Ukupno potrošeno: {{.Total}}{{end}}
+{{define "content"}}
+<h1 class="text" style="{{style "h1"}}">Mesečni izveštaj za {{.MonthName}}</h1>
+{{template "greeting" .}}
+<p class="text" style="{{style "p"}}">Izveštaj za {{.MonthName}} je spreman{{if .Household}} i obuhvata troškove domaćinstva <strong class="text" style="{{style "strong"}}">{{.Household}}</strong>{{end}}.</p>
+<p class="muted" style="{{style "label"}}">Ukupno potrošeno</p>
+<p class="text amount" style="{{style "amount"}}">{{.Total}}</p>
+{{if .Attached -}}
+<p class="text" style="{{style "p"}}">Izveštaj u PDF-u je u prilogu ove poruke, a naći ćete ga i u obaveštenjima u aplikaciji.</p>
+{{- else -}}
+<p class="text" style="{{style "p"}}">Izveštaj u PDF-u možete preuzeti iz obaveštenja u aplikaciji.</p>
+{{- end}}
+{{template "button" (button .InboxURL "Otvori obaveštenja")}}
+{{end}}

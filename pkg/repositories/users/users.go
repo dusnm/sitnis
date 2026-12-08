@@ -28,14 +28,21 @@ func New(db repositories.DBTX) *Repository {
 	return &Repository{db: db}
 }
 
-const columns = `id, email, display_name, photo_key, currency, secondary_currency, report_scope`
+const columns = `id, email, display_name, photo_key, currency, secondary_currency, report_scope,
+	email_verified_at, email_reports, email_security, email_household`
 
 func scan(row pgx.Row) (models.User, error) {
 	var u models.User
 	var photo, secondary pgtype.Text
+	var verified pgtype.Timestamptz
 
-	if err := row.Scan(&u.ID, &u.Email, &u.DisplayName, &photo, &u.Currency, &secondary, &u.ReportScope); err != nil {
+	if err := row.Scan(&u.ID, &u.Email, &u.DisplayName, &photo, &u.Currency, &secondary, &u.ReportScope,
+		&verified, &u.EmailPrefs.Reports, &u.EmailPrefs.Security, &u.EmailPrefs.Household); err != nil {
 		return models.User{}, repositories.NotFound(err)
+	}
+
+	if verified.Valid {
+		u.EmailVerifiedAt = verified.Time
 	}
 
 	u.PhotoKey = photo.String

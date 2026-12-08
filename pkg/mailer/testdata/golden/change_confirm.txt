@@ -1,0 +1,24 @@
+Subject: Potvrdite novu adresu e-pošte
+
+Zdravo, Ana Petrović!
+
+Zatražili ste da vaš nalog na Sitnišu ubuduće koristi adresu
+ana.nova@example.com. Potvrdite promenu otvaranjem ovog linka:
+
+https://sitnis.example.com/confirm-email?token=ch4ng3
+
+Link važi 48 sati. Dok ne potvrdite, nalog koristi staru adresu. Ako niste
+tražili promenu, zanemarite ovu poruku.
+
+--
+Sitniš
+Ova poruka je poslata automatski sa sitnis.example.com.
+
+Podešavanja obaveštenja:
+https://sitnis.example.com/settings#obavestenja
+
+Odjava od obaveštenja e-poštom:
+https://sitnis.example.com/email/unsubscribe/tok_AbC-123
+
+Poruke potrebne za nalog, kao što su potvrda adrese i zaboravljena lozinka,
+stižu i posle odjave.

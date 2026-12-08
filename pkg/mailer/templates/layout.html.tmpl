@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="sr-Latn" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="X-UA-Compatible" content="IE=edge">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>{{template "subject" .}}</title>
+<style>
+:root { color-scheme: light dark; supported-color-schemes: light dark; }
+a[x-apple-data-detectors] { color: inherit !important; text-decoration: none !important; }
+@media (prefers-color-scheme: dark) {
+  .bg { background-color: #111412 !important; }
+  .card { background-color: #1a1e1b !important; border-color: #2e3430 !important; }
+  .box { background-color: #111412 !important; border-color: #2e3430 !important; }
+  .text { color: #e7ebe8 !important; }
+  .muted, .muted a { color: #9aa49e !important; }
+  .accent { color: #2ab5a8 !important; }
+  .btn-cell { background-color: #2ab5a8 !important; }
+  .btn { color: #111412 !important; }
+}
+[data-ogsb] .bg { background-color: #111412 !important; }
+[data-ogsb] .card { background-color: #1a1e1b !important; border-color: #2e3430 !important; }
+[data-ogsb] .box { background-color: #111412 !important; border-color: #2e3430 !important; }
+[data-ogsc] .text { color: #e7ebe8 !important; }
+[data-ogsc] .muted, [data-ogsc] .muted a { color: #9aa49e !important; }
+[data-ogsc] .accent { color: #2ab5a8 !important; }
+[data-ogsb] .btn-cell { background-color: #2ab5a8 !important; }
+[data-ogsc] .btn { color: #111412 !important; }
+@media (max-width: 600px) {
+  .outer-cell { padding: 16px 8px !important; }
+  .card { padding: 24px 20px !important; }
+  .amount { font-size: 24px !important; }
+}
+</style>
+</head>
+<body class="bg" style="{{style "body"}}">
+<div class="preheader" style="{{style "preheader"}}">{{template "preheader" .}}&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;</div>
+<table role="presentation" class="bg" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="{{color "bg"}}" style="{{style "outer"}}">
+<tr>
+<td class="outer-cell" align="center" style="{{style "outerCell"}}">
+<table role="presentation" class="container" width="600" cellpadding="0" cellspacing="0" border="0" style="{{style "container"}}">
+<tr>
+<td style="{{style "brand"}}">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0">
+<tr>
+<td valign="middle" style="{{style "logoCell"}}"><img src="cid:logo@sitnis" width="32" height="32" alt="" style="{{style "logo"}}"></td>
+<td valign="middle" class="accent" style="{{style "wordmark"}}">Sitniš</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td class="card" bgcolor="{{color "surface"}}" style="{{style "card"}}">
+{{template "content" .}}
+</td>
+</tr>
+<tr>
+<td class="muted" style="{{style "footer"}}">
+<p class="muted" style="{{style "footerP"}}">Ova poruka je poslata automatski sa {{host .SiteURL}}.</p>
+<p class="muted" style="{{style "footerP"}}">Ne želite obaveštenja e-poštom? <a href="{{.UnsubscribeURL}}" style="{{style "footLink"}}"><strong>Odjavite se jednim klikom</strong></a> · <a href="{{.SettingsURL}}" style="{{style "footLink"}}">Podešavanja obaveštenja</a></p>
+<p class="muted" style="{{style "footerP"}}">Poruke potrebne za nalog, kao što su potvrda adrese i zaboravljena lozinka, stižu i posle odjave.</p>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</body>
+</html>
+{{- define "greeting"}}
+<p class="text" style="{{style "p"}}">Zdravo{{if .Name}}, {{.Name}}{{end}}!</p>
+{{- end}}
+{{- define "button"}}
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="{{style "btnWrap"}}">
+<tr>
+<td class="btn-cell" align="center" bgcolor="{{color "accent"}}" style="{{style "btnCell"}}">
+{{msoButton .}}{{notMSO}}<a class="btn" href="{{.URL}}" target="_blank" style="{{style "btn"}}">{{.Label}}</a>{{endNotMSO}}
+</td>
+</tr>
+</table>
+<p class="muted" style="{{style "small"}}">Ako dugme ne radi, otvorite ovu adresu:<br><a class="accent" href="{{.URL}}" style="{{style "rawLink"}}">{{.URL}}</a></p>
+{{- end}}
+{{- define "warning"}}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+<tr>
+<td class="box" bgcolor="{{color "bg"}}" style="{{style "box"}}">
+<p class="text" style="{{style "boxText"}}">{{.}}</p>
+</td>
+</tr>
+</table>
+{{- end}}
+{{- define "gap"}}
+<div style="{{style "spacer"}}">&nbsp;</div>
+{{- end}}

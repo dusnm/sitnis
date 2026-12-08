@@ -1,0 +1,38 @@
+{{define "title"}}
+{{- if eq .Event "new_sign_in"}}Nova prijava na vaš nalog
+{{- else if eq .Event "password_changed"}}Lozinka je promenjena
+{{- else if eq .Event "totp_enabled"}}Dvostepena prijava je uključena
+{{- else}}Dvostepena prijava je isključena{{end}}
+{{- end}}
+{{define "lead"}}
+{{- if eq .Event "new_sign_in"}}Na vaš nalog na Sitnišu prijavio se uređaj koji ranije nije korišćen.
+{{- else if eq .Event "password_changed"}}Lozinka vašeg naloga na Sitnišu je promenjena.
+{{- else if eq .Event "totp_enabled"}}Za vaš nalog na Sitnišu uključena je dvostepena prijava: uz lozinku se traži i kod iz aplikacije za potvrdu.
+{{- else}}Za vaš nalog na Sitnišu isključena je dvostepena prijava, pa je za prijavu dovoljna lozinka.{{end}}
+{{- end}}
+{{define "advice"}}
+{{- if eq .Event "new_sign_in"}}Ako to niste bili vi, odjavite taj uređaj i odmah promenite lozinku.
+{{- else if eq .Event "password_changed"}}Ako to niste bili vi, odmah zatražite novu lozinku preko „Zaboravljena lozinka“ na stranici za prijavu i odjavite uređaje koje ne prepoznajete.
+{{- else if eq .Event "totp_enabled"}}Ako to niste bili vi, neko ima pristup vašem nalogu: odmah promenite lozinku i odjavite uređaje koje ne prepoznajete.
+{{- else}}Ako to niste bili vi, neko ima pristup vašem nalogu: odmah promenite lozinku, odjavite uređaje koje ne prepoznajete i ponovo uključite dvostepenu prijavu.{{end}}
+{{- end}}
+{{define "subject"}}{{template "title" .}}{{end}}
+{{define "content"}}
+{{template "greeting" .}}
+
+{{template "lead" .}}
+
+  Vreme: {{when .When}}
+{{- if .Device}}
+  Uređaj: {{.Device}}
+{{- end}}
+{{- if .IP}}
+  IP adresa: {{.IP}}
+{{- end}}
+
+{{template "advice" .}}
+
+Pregledajte uređaje na kojima ste prijavljeni:
+
+{{.SessionsURL}}
+{{end}}

@@ -7,10 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
+	"net/mail"
 	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/dusnm/sienna/middleware"
@@ -36,6 +39,15 @@ const (
 	EnvVAPIDPublicKey  = "APP_VAPID_PUBLIC_KEY"
 	EnvVAPIDPrivateKey = "APP_VAPID_PRIVATE_KEY"
 	EnvVAPIDSubject    = "APP_VAPID_SUBJECT"
+	EnvSMTPHost        = "APP_SMTP_HOST"
+	EnvSMTPPort        = "APP_SMTP_PORT"
+	EnvSMTPSecurity    = "APP_SMTP_SECURITY"
+	EnvSMTPUsername    = "APP_SMTP_USERNAME"
+	EnvSMTPPassword    = "APP_SMTP_PASSWORD"
+	EnvSMTPFrom        = "APP_SMTP_FROM"
+	EnvPublicURL       = "APP_PUBLIC_URL"
+	EnvEmailBlocked    = "APP_EMAIL_BLOCKED_DOMAINS"
+	EnvEmailAllowed    = "APP_EMAIL_ALLOWED_DOMAINS"
 	EnvUIDevURL        = "APP_UI_DEV_URL"
 	EnvTLSCert         = "APP_TLS_CERT"
 	EnvTLSKey          = "APP_TLS_KEY"
@@ -99,6 +111,25 @@ type Config struct {
 	// mailto: or https: URL. Without them, notifications only go to the
 	// in-app inbox.
 	VAPID VAPID
+
+	// SMTP is the mail server email is sent through (APP_SMTP_*); zero
+	// when email is off. With it, addresses must be verified before the
+	// app can be used, and password reset, address change and
+	// notification emails work.
+	SMTP SMTP
+
+	// PublicURL (APP_PUBLIC_URL) is the site's address, e.g.
+	// https://sitnis.example.com, for links in emails; required with
+	// SMTP. Nil without it.
+	PublicURL *url.URL
+
+	// EmailBlockedDomains (APP_EMAIL_BLOCKED_DOMAINS) are refused at
+	// registration and address change on top of the bundled list of
+	// disposable-mail domains; EmailAllowedDomains
+	// (APP_EMAIL_ALLOWED_DOMAINS) are exempt from it. Lowercase, without
+	// a trailing dot; a domain covers its subdomains.
+	EmailBlockedDomains []string
+	EmailAllowedDomains []string
 
 	// StorageDir (APP_STORAGE_DIR) holds stored files such as profile
 	// photos: var/storage in development, /var/lib/sitnis/storage (the
@@ -182,6 +213,36 @@ func New() (*Config, error) {
 	}
 
 	cfg.VAPID, err = readVAPID()
+	if err != nil {
+		errs = append(errs, err)
+	}
+
+	if v := strings.TrimSpace(os.Getenv(EnvPublicURL)); v != "" {
+		u, err := url.Parse(v)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil ||
+			(u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" {
+			errs = append(errs, fmt.Errorf("%s must be the site's address, like https://sitnis.example.com", EnvPublicURL))
+		} else {
+			u.Path = ""
+			cfg.PublicURL = u
+		}
+	}
+
+	cfg.SMTP, err = readSMTP(cfg.Dev)
+	if err != nil {
+		errs = append(errs, err)
+	}
+
+	if cfg.SMTP.Enabled() && cfg.PublicURL == nil {
+		errs = append(errs, fmt.Errorf("%s is required with %s (links in emails point to it)", EnvPublicURL, EnvSMTPHost))
+	}
+
+	cfg.EmailBlockedDomains, err = readDomains(EnvEmailBlocked)
+	if err != nil {
+		errs = append(errs, err)
+	}
+
+	cfg.EmailAllowedDomains, err = readDomains(EnvEmailAllowed)
 	if err != nil {
 		errs = append(errs, err)
 	}
@@ -316,6 +377,136 @@ func readVAPID() (VAPID, error) {
 	}
 
 	return v, nil
+}
+
+// SMTPSecurity is how the connection to the mail server is protected.
+type SMTPSecurity string
+
+const (
+	// SMTPStartTLS upgrades a plain connection with STARTTLS, which the
+	// server must offer (port 587).
+	SMTPStartTLS SMTPSecurity = "starttls"
+	// SMTPTLS is TLS from the start (implicit TLS, port 465).
+	SMTPTLS SMTPSecurity = "tls"
+	// SMTPNone sends in the clear: only to a server on this machine, or in
+	// development (Mailpit).
+	SMTPNone SMTPSecurity = "none"
+)
+
+// SMTP is the mail server; zero when email is off.
+type SMTP struct {
+	Host     string
+	Port     int
+	Security SMTPSecurity
+	// Username and Password authenticate (AUTH PLAIN); both empty for
+	// none.
+	Username, Password string
+	// From is the sender, e.g. "Sitniš <sitnis@example.com>"; FromAddress
+	// is its address part, FromName its name ("" for none).
+	From, FromAddress, FromName string
+}
+
+// Enabled reports whether email can be sent.
+func (s SMTP) Enabled() bool { return s.Host != "" }
+
+// Addr is host:port.
+func (s SMTP) Addr() string { return net.JoinHostPort(s.Host, strconv.Itoa(s.Port)) }
+
+// readSMTP reads the mail server settings: none without APP_SMTP_HOST.
+func readSMTP(dev bool) (SMTP, error) {
+	s := SMTP{
+		Host:     strings.TrimSpace(os.Getenv(EnvSMTPHost)),
+		Username: os.Getenv(EnvSMTPUsername),
+		Password: os.Getenv(EnvSMTPPassword),
+		From:     strings.TrimSpace(os.Getenv(EnvSMTPFrom)),
+	}
+
+	if s.Host == "" {
+		return SMTP{}, nil
+	}
+
+	var errs []error
+
+	s.Port = 587
+	if v := strings.TrimSpace(os.Getenv(EnvSMTPPort)); v != "" {
+		p, err := strconv.Atoi(v)
+		if err != nil || p < 1 || p > 65535 {
+			errs = append(errs, fmt.Errorf("%s must be a port number, not %q", EnvSMTPPort, v))
+		}
+
+		s.Port = p
+	}
+
+	switch v := SMTPSecurity(strings.ToLower(strings.TrimSpace(os.Getenv(EnvSMTPSecurity)))); v {
+	case "":
+		s.Security = SMTPStartTLS
+		if s.Port == 465 {
+			s.Security = SMTPTLS
+		}
+	case SMTPStartTLS, SMTPTLS:
+		s.Security = v
+	case SMTPNone:
+		s.Security = v
+		if !dev && !loopback(s.Host) {
+			errs = append(errs, fmt.Errorf("%s=none sends passwords and mail in the clear; it is allowed only for a server on this machine or with %s=1", EnvSMTPSecurity, EnvDev))
+		}
+	default:
+		errs = append(errs, fmt.Errorf("%s must be starttls, tls or none, not %q", EnvSMTPSecurity, v))
+	}
+
+	if (s.Username == "") != (s.Password == "") {
+		errs = append(errs, fmt.Errorf("%s and %s must be set together", EnvSMTPUsername, EnvSMTPPassword))
+	}
+
+	// Go's SMTP client refuses to send a password unencrypted, except to
+	// this machine.
+	if s.Security == SMTPNone && s.Username != "" && !loopback(s.Host) {
+		errs = append(errs, fmt.Errorf("%s=none can't sign in (%s) to a server on another machine: use starttls or tls", EnvSMTPSecurity, EnvSMTPUsername))
+	}
+
+	if s.From == "" {
+		errs = append(errs, fmt.Errorf("%s is required with %s, e.g. Sitniš <sitnis@example.com>", EnvSMTPFrom, EnvSMTPHost))
+	} else if a, err := mail.ParseAddress(s.From); err != nil {
+		errs = append(errs, fmt.Errorf("%s must be an address like Sitniš <sitnis@example.com>: %w", EnvSMTPFrom, err))
+	} else {
+		s.FromAddress, s.FromName = a.Address, a.Name
+	}
+
+	if len(errs) > 0 {
+		return SMTP{}, errors.Join(errs...)
+	}
+
+	return s, nil
+}
+
+// loopback reports whether host is this machine.
+func loopback(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+
+	a, err := netip.ParseAddr(host)
+
+	return err == nil && a.IsLoopback()
+}
+
+// readDomains reads a comma-separated list of mail domains.
+func readDomains(env string) ([]string, error) {
+	var out []string
+	for d := range strings.SplitSeq(os.Getenv(env), ",") {
+		d = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(d)), ".")
+		if d == "" {
+			continue
+		}
+
+		if strings.ContainsAny(d, "@/: ") || !strings.Contains(d, ".") {
+			return nil, fmt.Errorf("%s: %q is not a domain like example.com", env, d)
+		}
+
+		out = append(out, d)
+	}
+
+	return out, nil
 }
 
 // checkOrigin accepts an origin as browsers send it: scheme://host[:port],

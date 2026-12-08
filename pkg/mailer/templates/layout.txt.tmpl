@@ -1,0 +1,14 @@
+{{template "content" .}}
+
+--
+Sitniš
+Ova poruka je poslata automatski sa {{host .SiteURL}}.
+
+Podešavanja obaveštenja:
+{{.SettingsURL}}
+
+Odjava od obaveštenja e-poštom:
+{{.UnsubscribeURL}}
+
+Poruke potrebne za nalog, kao što su potvrda adrese i zaboravljena lozinka, stižu i posle odjave.
+{{- define "greeting"}}Zdravo{{if .Name}}, {{.Name}}{{end}}!{{end}}

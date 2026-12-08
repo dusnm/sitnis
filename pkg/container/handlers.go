@@ -125,7 +125,42 @@ func (c *Container) PutSettingsHandler() sienna.HandlerFunc {
 
 // MeHandler handles GET /api/v1/me.
 func (c *Container) MeHandler() sienna.HandlerFunc {
-	return auth.Me()
+	return auth.Me(c.AuthService())
+}
+
+// AuthOptionsHandler handles GET /api/v1/auth/options.
+func (c *Container) AuthOptionsHandler() sienna.HandlerFunc {
+	return auth.Options(c.AuthService())
+}
+
+// VerifyEmailHandler handles POST /api/v1/auth/email/verify.
+func (c *Container) VerifyEmailHandler() sienna.HandlerFunc {
+	return auth.VerifyEmail(c.AuthService())
+}
+
+// ResendVerificationHandler handles POST /api/v1/auth/email/resend.
+func (c *Container) ResendVerificationHandler() sienna.HandlerFunc {
+	return auth.ResendVerification(c.AuthService())
+}
+
+// ConfirmEmailHandler handles POST /api/v1/auth/email/confirm.
+func (c *Container) ConfirmEmailHandler() sienna.HandlerFunc {
+	return auth.ConfirmEmail(c.AuthService())
+}
+
+// ForgotPasswordHandler handles POST /api/v1/auth/password/forgot.
+func (c *Container) ForgotPasswordHandler() sienna.HandlerFunc {
+	return auth.ForgotPassword(c.AuthService())
+}
+
+// ResetPasswordHandler handles POST /api/v1/auth/password/reset.
+func (c *Container) ResetPasswordHandler() sienna.HandlerFunc {
+	return auth.ResetPassword(c.AuthService())
+}
+
+// ChangeEmailHandler handles PUT /api/v1/profile/email.
+func (c *Container) ChangeEmailHandler() sienna.HandlerFunc {
+	return profile.ChangeEmail(c.AuthService())
 }
 
 // RegisterHandler handles POST /api/v1/auth/register.

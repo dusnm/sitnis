@@ -1,0 +1,17 @@
+{{define "subject"}}
+{{- if eq .Event "member_joined"}}{{.Member}} se pridružio/la domaćinstvu {{.Household}}
+{{- else}}Uklonjeni ste iz domaćinstva {{.Household}}{{end}}
+{{- end}}
+{{define "content"}}
+{{template "greeting" .}}
+{{if eq .Event "member_joined"}}
+{{.Member}} se pridružio/la domaćinstvu {{.Household}}. Od sada zajedno vodite troškove.
+
+Ako ne poznajete ovu osobu, uklonite je na stranici domaćinstva:
+{{else}}
+Uklonjeni ste iz domaćinstva {{.Household}}, pa njegove troškove više ne vidite. Troškovi koje ste vi dodali prešli su sa vama u novo, lično domaćinstvo.
+
+Vaše domaćinstvo:
+{{end}}
+{{.HouseholdURL}}
+{{end}}

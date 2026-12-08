@@ -2,7 +2,7 @@
 // refreshed shortly before it expires (or once on 401 invalid_token), one
 // refresh at a time however many requests wait for it.
 
-import type { PageMeta, Session } from './types';
+import type { AuthOptions, EmailNotifications, PageMeta, Profile, Session } from './types';
 
 /** An API error: the problem's message, code and per-field messages. */
 export class ApiError extends Error {
@@ -28,6 +28,8 @@ interface Deps {
 	now: () => number;
 	/** Called when the session ends (refresh refused). */
 	onSignedOut: () => void;
+	/** Called when the server refuses a request until the user confirms their address (403 email_unverified). */
+	onUnverified: () => void;
 }
 
 const KEY = 'sitnis.session';
@@ -38,7 +40,8 @@ let deps: Deps = {
 	fetch: (...a) => globalThis.fetch(...a),
 	storage: typeof localStorage !== 'undefined' ? localStorage : new Map() as never,
 	now: () => Date.now(),
-	onSignedOut: () => {}
+	onSignedOut: () => {},
+	onUnverified: () => {}
 };
 
 /** Replaces the client's environment (tests; the app's sign-out hook). */
@@ -101,6 +104,18 @@ function refresh(): Promise<Refreshed> {
 	})();
 
 	return refreshing;
+}
+
+/**
+ * Exchanges the token for a new one now, e.g. after the address is
+ * confirmed, so the new token carries what the old one lacked (sync).
+ * Ends the session here when the server refuses it.
+ */
+export async function refreshSession(): Promise<Refreshed> {
+	const r = await refresh();
+	if (r === 'ended') signOut();
+
+	return r;
 }
 
 /** What a request throws when it can't reach the server (message() says so). */
@@ -182,7 +197,13 @@ export async function call<T>(method: string, path: string, opts: Options = {}):
 	if (opts.blob && res.ok) return { data: (await res.blob()) as T, status: res.status };
 
 	const body = await res.json().catch(() => null);
-	if (!res.ok) throw toError(res.status, body);
+	if (!res.ok) {
+		const err = toError(res.status, body);
+		// The account is blocked until its address is confirmed: the app
+		// shows the screen for that instead of an error.
+		if (err.status === 403 && err.code === 'email_unverified' && !opts.anonymous) deps.onUnverified();
+		throw err;
+	}
 
 	return { data: body?.data as T, meta: body?.meta, status: res.status };
 }
@@ -226,3 +247,39 @@ export const get = <T>(path: string, opts?: Options) => call<T>('GET', path, opt
 export const post = <T>(path: string, body?: unknown, opts?: Options) => call<T>('POST', path, { ...opts, body });
 export const put = <T>(path: string, body?: unknown, opts?: Options) => call<T>('PUT', path, { ...opts, body });
 export const del = <T>(path: string, opts?: Options) => call<T>('DELETE', path, opts);
+
+// Email: confirming the address, recovering the password, changing the address.
+
+/** What the server offers before sign-in (whether it sends email). */
+export const authOptions = () => get<AuthOptions>('/auth/options', { anonymous: true }).then((r) => r.data);
+
+/**
+ * Confirms the address with a mailed link's token; works signed in or out
+ * (the token says whose). Returns the confirmed address.
+ */
+export const verifyEmail = (token: string) =>
+	post<{ email: string }>('/auth/email/verify', { token }, { anonymous: true }).then((r) => r.data);
+
+/** Sends the confirmation link again (signed in). */
+export const resendVerification = () => post<void>('/auth/email/resend');
+
+/** Changes the address with the link mailed to the new one; returns it. */
+export const confirmEmailChange = (token: string) =>
+	post<{ email: string }>('/auth/email/confirm', { token }, { anonymous: !hasSession() }).then((r) => r.data);
+
+/** Mails a password-reset link, if an account has the address (the answer never says). */
+export const forgotPassword = (email: string) => post<void>('/auth/password/forgot', { email }, { anonymous: true });
+
+/** Sets a new password with a mailed link's token; every session ends. */
+export const resetPassword = (token: string, password: string, totpCode?: string) =>
+	post<void>('/auth/password/reset', { token, password, totp_code: totpCode || undefined }, { anonymous: true });
+
+/** Asks to change the address: a link goes to the new one, which counts once confirmed. */
+export const changeEmail = (email: string, password: string) => put<void>('/profile/email', { email, password });
+
+/**
+ * Turns notification emails on or off; only the ones given change. The
+ * profile's update always takes the name, so it goes along unchanged.
+ */
+export const setEmailNotifications = (displayName: string, n: Partial<EmailNotifications>) =>
+	put<Profile>('/profile', { display_name: displayName, email_notifications: n }).then((r) => r.data);

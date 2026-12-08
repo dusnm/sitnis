@@ -38,7 +38,13 @@ const byCode: Record<string, string> = {
 	invalid_category_name: 'Naziv kategorije mora imati od 1 do 60 znakova.',
 	invalid_receipt_link: 'Ovo nije ispravan link fiskalnog računa.',
 	portal_unavailable: 'Portal Poreske uprave trenutno ne radi. Pokušajte ponovo kasnije.',
-	no_photo: 'Fotografija nije pronađena.'
+	no_photo: 'Fotografija nije pronađena.',
+	email_unverified: 'Prvo potvrdite adresu e-pošte.',
+	invalid_link: 'Link nije važeći, istekao je ili je već iskorišćen.',
+	disposable_email:
+		'Adrese za jednokratnu upotrebu (npr. mailinator.com) nisu dozvoljene. Unesite svoju stalnu adresu e-pošte.',
+	email_disabled: 'Slanje pošte nije podešeno na serveru.',
+	same_email: 'To je već vaša adresa.'
 };
 
 /** A Serbian message for an error; `context` picks messages that depend on the screen. */
@@ -67,6 +73,7 @@ export function message(err: unknown, context?: 'receipt' | 'register' | 'photo'
 export function fieldMessage(detail: string | undefined): string | undefined {
 	if (!detail) return undefined;
 	if (/required/.test(detail)) return 'Obavezno polje.';
+	if (/disposable/i.test(detail)) return byCode.disposable_email;
 	if (/8 to 1024/.test(detail)) return 'Lozinka mora imati najmanje 8 znakova.';
 	if (/at most 100 characters/.test(detail)) return 'Najviše 100 znakova.';
 	if (/email/i.test(detail)) return 'Unesite ispravan email.';

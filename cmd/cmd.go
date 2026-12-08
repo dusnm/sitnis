@@ -21,12 +21,14 @@ const (
 	refreshRates  Command = "refresh-rates"
 	monthly       Command = "monthly-reports"
 	vapidKeys     Command = "vapid-keys"
+	mailTest      Command = "mail-test"
+	verifyEmail   Command = "verify-email"
 	routes        Command = "routes"
 	versionCmd    Command = "version"
 	help          Command = "help"
 )
 
-var commands = []Command{serve, seed, invite, refreshPrices, refreshRates, monthly, vapidKeys, routes, versionCmd, help}
+var commands = []Command{serve, seed, invite, refreshPrices, refreshRates, monthly, vapidKeys, mailTest, verifyEmail, routes, versionCmd, help}
 
 func (c Command) description() string {
 	switch c {
@@ -44,6 +46,10 @@ func (c Command) description() string {
 		return "make the monthly reports now (-month YYYY-MM, default last month; -user email; -force remakes)"
 	case vapidKeys:
 		return "print a new VAPID key pair for Web Push (APP_VAPID_*)"
+	case mailTest:
+		return "send a test email now through APP_SMTP_* (-to address) and print the server's error, if any"
+	case verifyEmail:
+		return "mark a user's email address verified (-email address), e.g. when mail can't reach them"
 	case routes:
 		return "print the registered routes (--json for machine-readable output)"
 	case versionCmd:
@@ -95,6 +101,10 @@ func Run(args []string, version string, res container.Resources) int {
 		return MonthlyReports(res, args[1:])
 	case vapidKeys:
 		return VAPIDKeys(res, args[1:])
+	case mailTest:
+		return MailTest(res, args[1:])
+	case verifyEmail:
+		return VerifyEmail(res, args[1:])
 	case routes:
 		return Routes(res, args[1:])
 	case versionCmd:

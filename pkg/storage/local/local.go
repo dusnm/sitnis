@@ -27,6 +27,7 @@ var contentTypes = map[string]string{
 	".jpeg": "image/jpeg",
 	".png":  "image/png",
 	".webp": "image/webp",
+	".pdf":  "application/pdf",
 }
 
 // Disk implements storage.Storage under a root directory. Files are

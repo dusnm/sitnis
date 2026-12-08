@@ -30,7 +30,13 @@ type User struct {
 	// HouseholdID is the household the user is in (every user is in
 	// one), read when the request is authenticated.
 	HouseholdID pgtype.UUID
+	// EmailVerified is whether the user's address is confirmed, read
+	// when the request is authenticated (see app.Gate).
+	EmailVerified bool
 }
+
+// IsEmailVerified reports whether the user's address is confirmed.
+func (u User) IsEmailVerified() bool { return u.EmailVerified }
 
 // PrincipalID implements auth.Principal.
 func (u User) PrincipalID() string { return "user:" + u.ID.String() }
@@ -40,7 +46,7 @@ func (u User) Scope() models.Scope { return models.Scope{UserID: u.ID, Household
 
 // Principal is the auth service's view of the user.
 func (u User) Principal() authsvc.Principal {
-	return authsvc.Principal{UserID: u.ID, SessionID: u.SessionID}
+	return authsvc.Principal{UserID: u.ID, SessionID: u.SessionID, EmailVerified: u.EmailVerified}
 }
 
 // Scope returns the user making the request and their household, if a
@@ -131,7 +137,7 @@ func (s *Sessions) Authenticate(r *http.Request) (auth.Principal, error) {
 		return nil, fmt.Errorf("finding the user's household: %w", err)
 	}
 
-	return User{ID: p.UserID, SessionID: p.SessionID, HouseholdID: household}, nil
+	return User{ID: p.UserID, SessionID: p.SessionID, HouseholdID: household, EmailVerified: p.EmailVerified}, nil
 }
 
 // Challenge implements auth.Challenger.

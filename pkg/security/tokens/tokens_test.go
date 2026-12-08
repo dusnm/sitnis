@@ -209,3 +209,33 @@ func FuzzVerify(f *testing.F) {
 		}
 	})
 }
+
+// An API-only token (an unverified user's) leaves PowerSync's audience
+// out but still passes the API's checks, refresh included.
+func TestIssueAPIOnly(t *testing.T) {
+	s := newSigner(t, 1)
+
+	tok, _, err := s.Issue("user-1", "session-1", APIOnly())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	c, err := s.Verify(tok)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(c.Audience) != 1 || c.Audience[0] != Audience {
+		t.Fatalf("audience %v, want only %q", c.Audience, Audience)
+	}
+
+	if _, err := s.VerifyIgnoringExpiry(tok); err != nil {
+		t.Fatal(err)
+	}
+
+	// The signer's own audiences are untouched for the next token.
+	full, _, _ := s.Issue("user-1", "session-1")
+	if c, _ := s.Verify(full); len(c.Audience) != 2 {
+		t.Fatalf("full token audience %v", c.Audience)
+	}
+}

@@ -22,6 +22,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/netip"
 	"strings"
 	"sync"
@@ -30,6 +31,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"sitnis/pkg/mailer"
 	"sitnis/pkg/models"
 	"sitnis/pkg/ratelimit"
 	"sitnis/pkg/repositories"
@@ -39,6 +41,7 @@ import (
 	"sitnis/pkg/security/seal"
 	"sitnis/pkg/security/tokens"
 	"sitnis/pkg/security/totp"
+	"sitnis/pkg/services/email"
 	"sitnis/pkg/services/invites"
 )
 
@@ -139,6 +142,11 @@ type Credentials interface {
 type Sessions interface {
 	Insert(ctx context.Context, s models.Session) error
 	Get(ctx context.Context, id pgtype.UUID) (models.Session, error)
+	// GetWithEmail is Get plus whether the user's address is verified.
+	GetWithEmail(ctx context.Context, id pgtype.UUID) (models.Session, bool, error)
+	// KnownDevice reports whether the user signed in on device before,
+	// in a session other than except.
+	KnownDevice(ctx context.Context, userID, device, except pgtype.UUID) (bool, error)
 	Rotate(ctx context.Context, id pgtype.UUID, oldHash, newHash []byte, expiresAt time.Time, ip netip.Addr) (bool, error)
 	Verify(ctx context.Context, id pgtype.UUID, oldHash, newHash []byte, expiresAt time.Time, ip netip.Addr) (bool, error)
 	List(ctx context.Context, userID pgtype.UUID) ([]models.Session, error)
@@ -168,6 +176,23 @@ type Deps struct {
 	Argon2 models.Argon2Params
 	// Now is the clock; nil uses time.Now.
 	Now func() time.Time
+
+	// Email queues mail. Nil, or one that is not Enabled, means the server
+	// sends no email: addresses are not verified and nothing is mailed.
+	Email email.Enqueuer
+	// EmailTokens stores the one-time links mailed for verification,
+	// password reset and address change; *repositories/auth.EmailTokens
+	// implements it. Email is off without it.
+	EmailTokens EmailTokens
+	// EmailUsers changes and verifies addresses;
+	// *repositories/users.Repository implements it. Email is off without
+	// it.
+	EmailUsers EmailUsers
+	// Domains refuses disposable addresses at registration and address
+	// change, with or without email; nil allows every address.
+	Domains Domains
+	// Logger logs mail that could not be queued; nil uses slog.Default().
+	Logger *slog.Logger
 }
 
 // MaxUserAgent caps the stored User-Agent header, in bytes.
@@ -213,6 +238,10 @@ type Session struct {
 type Principal struct {
 	UserID    pgtype.UUID
 	SessionID pgtype.UUID
+	// EmailVerified is whether the user's address is verified. While the
+	// server sends email (Service.EmailEnabled), unverified users may only
+	// verify it (see pkg/app's gate).
+	EmailVerified bool
 }
 
 // TOTPSetup is a new, not yet confirmed TOTP secret.
@@ -230,6 +259,10 @@ type Service struct {
 
 	dummyOnce sync.Once
 	dummy     models.Auth
+
+	// resendMinute and resendHour limit verification mails per user,
+	// forgot limits reset mails per address.
+	resendMinute, resendHour, forgot *ratelimit.Limiter
 }
 
 // New creates the service.
@@ -246,7 +279,16 @@ func New(d Deps) *Service {
 		d.FailedLogins = ratelimit.New(5, 15*time.Minute)
 	}
 
-	return &Service{d: d}
+	if d.Logger == nil {
+		d.Logger = slog.Default()
+	}
+
+	return &Service{
+		d:            d,
+		resendMinute: ratelimit.New(1, time.Minute),
+		resendHour:   ratelimit.New(5, time.Hour),
+		forgot:       ratelimit.New(3, time.Hour),
+	}
 }
 
 func tokenHash(token string) []byte {
@@ -261,7 +303,16 @@ func loginKey(email string) string {
 // Register creates an account with a password (Argon2id with a fresh salt)
 // and default categories, using up a registration invite, and signs the
 // new user in.
+//
+// Disposable addresses are refused first (ErrDisposableEmail). While the
+// server sends email the new address is unverified: a verification link is
+// mailed (a failure to queue it is logged; the user can ask again), and
+// the session token lacks PowerSync's audience until it is verified.
 func (s *Service) Register(ctx context.Context, email, displayName, password, invite string, c Client) (Session, error) {
+	if s.disposable(email) {
+		return Session{}, ErrDisposableEmail
+	}
+
 	if err := argon2id.CheckLength(password); err != nil {
 		return Session{}, err
 	}
@@ -289,7 +340,7 @@ func (s *Service) Register(ctx context.Context, email, displayName, password, in
 		return Session{}, err
 	}
 
-	u := models.User{ID: models.NewID(), Email: email, DisplayName: displayName}
+	u := models.User{ID: models.NewID(), Email: email, DisplayName: displayName, EmailPrefs: models.AllEmailPrefs()}
 	a := models.Auth{UserID: u.ID, PasswordHash: hash, PasswordSalt: salt, Argon2: s.d.Argon2}
 
 	if err := s.d.Accounts.Create(ctx, u, a, inviteHash); err != nil {
@@ -304,7 +355,18 @@ func (s *Service) Register(ctx context.Context, email, displayName, password, in
 		return Session{}, fmt.Errorf("creating the account: %w", err)
 	}
 
-	return s.newSession(ctx, u.ID, c)
+	sess, err := s.newSession(ctx, u.ID, false, c)
+	if err != nil {
+		return Session{}, err
+	}
+
+	if s.EmailEnabled() {
+		if err := s.sendVerification(ctx, u); err != nil {
+			s.d.Logger.WarnContext(ctx, "queueing the verification mail", "user", u.ID.String(), "error", err)
+		}
+	}
+
+	return sess, nil
 }
 
 // SeedUser creates or resets a demo account with a fixed ID for
@@ -343,7 +405,8 @@ func (s *Service) SeedUser(ctx context.Context, u models.User, password string, 
 // Login is the password step. Without TOTP it starts a verified session.
 // With TOTP it starts an unverified one and returns a pending token
 // (Session.TOTPRequired) for VerifyTOTP. Hashes made with outdated
-// parameters are replaced.
+// parameters are replaced. A sign-in on a device the user hasn't used
+// before is mailed as a security alert.
 func (s *Service) Login(ctx context.Context, email, password string, c Client) (Session, error) {
 	key := loginKey(email)
 	if s.d.FailedLogins.Blocked(key) {
@@ -392,7 +455,14 @@ func (s *Service) Login(ctx context.Context, email, password string, c Client) (
 		return s.newPendingSession(ctx, u.ID, c)
 	}
 
-	return s.newSession(ctx, u.ID, c)
+	sess, err := s.newSession(ctx, u.ID, u.EmailVerified(), c)
+	if err != nil {
+		return Session{}, err
+	}
+
+	s.alertNewDevice(ctx, u, sess.SessionID, c)
+
+	return sess, nil
 }
 
 // totpKey counts failed TOTP steps per user, separately from passwords.
@@ -438,7 +508,12 @@ func (s *Service) VerifyTOTP(ctx context.Context, pendingToken, code string, ip 
 
 	s.d.FailedLogins.Reset(key)
 
-	token, tokenExp, err := s.d.Tokens.Issue(sess.UserID.String(), sess.ID.String())
+	u, err := s.d.Users.GetByID(ctx, sess.UserID)
+	if err != nil {
+		return Session{}, err
+	}
+
+	token, tokenExp, err := s.issue(sess.UserID, sess.ID, u.EmailVerified())
 	if err != nil {
 		return Session{}, err
 	}
@@ -454,6 +529,12 @@ func (s *Service) VerifyTOTP(ctx context.Context, pendingToken, code string, ip 
 		// it first.
 		return Session{}, ErrInvalidToken
 	}
+
+	if !ip.IsValid() {
+		ip = sess.IP
+	}
+
+	s.alertNewDevice(ctx, u, sess.ID, Client{UserAgent: sess.UserAgent, IP: ip, DeviceID: sess.DeviceID})
 
 	return Session{UserID: sess.UserID, SessionID: sess.ID, Token: token, TokenExpiresAt: tokenExp, SessionExpiresAt: exp}, nil
 }
@@ -495,11 +576,22 @@ func (s *Service) setPassword(ctx context.Context, userID pgtype.UUID, password 
 	return s.d.Credentials.SetPassword(ctx, userID, hash, salt, s.d.Argon2)
 }
 
+// issue signs a session token. While the server sends email, a user whose
+// address is unverified gets an API-only token, which PowerSync refuses;
+// Refresh after verifying gives a full one.
+func (s *Service) issue(userID, sessionID pgtype.UUID, emailVerified bool) (string, time.Time, error) {
+	if s.EmailEnabled() && !emailVerified {
+		return s.d.Tokens.Issue(userID.String(), sessionID.String(), tokens.APIOnly())
+	}
+
+	return s.d.Tokens.Issue(userID.String(), sessionID.String())
+}
+
 // newSession starts a verified session.
-func (s *Service) newSession(ctx context.Context, userID pgtype.UUID, c Client) (Session, error) {
+func (s *Service) newSession(ctx context.Context, userID pgtype.UUID, emailVerified bool, c Client) (Session, error) {
 	id := models.NewID()
 
-	token, tokenExp, err := s.d.Tokens.Issue(userID.String(), id.String())
+	token, tokenExp, err := s.issue(userID, id, emailVerified)
 	if err != nil {
 		return Session{}, err
 	}
@@ -591,29 +683,30 @@ func (s *Service) insertSession(ctx context.Context, id, userID pgtype.UUID, tok
 }
 
 // session loads the session a token names and checks it is the current
-// token of a live, verified session for the token's user.
-func (s *Service) session(ctx context.Context, token string, c tokens.Claims) (models.Session, error) {
+// token of a live, verified session for the token's user. It also reports
+// whether the user's email address is verified.
+func (s *Service) session(ctx context.Context, token string, c tokens.Claims) (models.Session, bool, error) {
 	var sid, sub pgtype.UUID
 	if sid.Scan(c.SessionID) != nil || sub.Scan(c.Subject) != nil {
-		return models.Session{}, ErrInvalidToken
+		return models.Session{}, false, ErrInvalidToken
 	}
 
-	sess, err := s.d.Sessions.Get(ctx, sid)
+	sess, emailVerified, err := s.d.Sessions.GetWithEmail(ctx, sid)
 	if errors.Is(err, repositories.ErrNotFound) {
-		return models.Session{}, ErrInvalidToken
+		return models.Session{}, false, ErrInvalidToken
 	}
 
 	if err != nil {
-		return models.Session{}, err
+		return models.Session{}, false, err
 	}
 
 	if !sess.Verified || sess.UserID != sub ||
 		subtle.ConstantTimeCompare(sess.TokenHash, tokenHash(token)) != 1 ||
 		!s.d.Now().Before(sess.ExpiresAt) {
-		return models.Session{}, ErrInvalidToken
+		return models.Session{}, false, ErrInvalidToken
 	}
 
-	return sess, nil
+	return sess, emailVerified, nil
 }
 
 // Authenticate checks a token for an API request: a valid, unexpired JWT
@@ -628,29 +721,30 @@ func (s *Service) Authenticate(ctx context.Context, token string) (Principal, er
 		return Principal{}, ErrInvalidToken
 	}
 
-	sess, err := s.session(ctx, token, c)
+	sess, emailVerified, err := s.session(ctx, token, c)
 	if err != nil {
 		return Principal{}, err
 	}
 
-	return Principal{UserID: sess.UserID, SessionID: sess.ID}, nil
+	return Principal{UserID: sess.UserID, SessionID: sess.ID, EmailVerified: emailVerified}, nil
 }
 
 // Refresh exchanges a session's current token, even an expired one, for a
 // new one and extends the session. An older, already replaced token is
-// rejected.
+// rejected. The new token carries PowerSync's audience only once the
+// address is verified (while the server sends email).
 func (s *Service) Refresh(ctx context.Context, token string, ip netip.Addr) (Session, error) {
 	c, err := s.d.Tokens.VerifyIgnoringExpiry(token)
 	if err != nil {
 		return Session{}, ErrInvalidToken
 	}
 
-	sess, err := s.session(ctx, token, c)
+	sess, emailVerified, err := s.session(ctx, token, c)
 	if err != nil {
 		return Session{}, err
 	}
 
-	newToken, tokenExp, err := s.d.Tokens.Issue(c.Subject, c.SessionID)
+	newToken, tokenExp, err := s.issue(sess.UserID, sess.ID, emailVerified)
 	if err != nil {
 		return Session{}, err
 	}
@@ -703,8 +797,8 @@ func (s *Service) PurgeExpiredSessions(ctx context.Context) (int64, error) {
 }
 
 // ChangePassword replaces the password after checking the current one
-// and, when two-factor is on, a code (ErrTOTPRequired without one), and
-// ends the user's other sessions.
+// and, when two-factor is on, a code (ErrTOTPRequired without one), ends
+// the user's other sessions and mails a security alert.
 func (s *Service) ChangePassword(ctx context.Context, p Principal, current, next, code string) error {
 	if err := argon2id.CheckLength(next); err != nil {
 		return err
@@ -739,9 +833,13 @@ func (s *Service) ChangePassword(ctx context.Context, p Principal, current, next
 		return err
 	}
 
-	_, err = s.RevokeOtherSessions(ctx, p)
+	if _, err := s.RevokeOtherSessions(ctx, p); err != nil {
+		return err
+	}
 
-	return err
+	s.alert(ctx, p.UserID, mailer.SecurityPasswordChanged)
+
+	return nil
 }
 
 func (s *Service) verifyPassword(ctx context.Context, userID pgtype.UUID, password string) error {
@@ -798,8 +896,8 @@ func (s *Service) StartTOTP(ctx context.Context, userID pgtype.UUID, algorithm s
 }
 
 // ConfirmTOTP turns TOTP on once the user proves their app produces
-// correct codes for the secret from StartTOTP, and ends their other
-// sessions.
+// correct codes for the secret from StartTOTP, ends their other sessions
+// and mails a security alert.
 func (s *Service) ConfirmTOTP(ctx context.Context, p Principal, secret, algorithm, code string) error {
 	alg, err := totp.ParseAlgorithm(algorithm)
 	if err != nil {
@@ -835,13 +933,17 @@ func (s *Service) ConfirmTOTP(ctx context.Context, p Principal, secret, algorith
 		return err
 	}
 
-	_, err = s.RevokeOtherSessions(ctx, p)
+	if _, err := s.RevokeOtherSessions(ctx, p); err != nil {
+		return err
+	}
 
-	return err
+	s.alert(ctx, p.UserID, mailer.SecurityTOTPEnabled)
+
+	return nil
 }
 
 // DisableTOTP turns TOTP off after checking the password and a current
-// code, and ends the user's other sessions.
+// code, ends the user's other sessions and mails a security alert.
 func (s *Service) DisableTOTP(ctx context.Context, p Principal, password, code string) error {
 	creds, err := s.d.Credentials.Get(ctx, p.UserID)
 	if err != nil {
@@ -869,7 +971,11 @@ func (s *Service) DisableTOTP(ctx context.Context, p Principal, password, code s
 		return err
 	}
 
-	_, err = s.RevokeOtherSessions(ctx, p)
+	if _, err := s.RevokeOtherSessions(ctx, p); err != nil {
+		return err
+	}
 
-	return err
+	s.alert(ctx, p.UserID, mailer.SecurityTOTPDisabled)
+
+	return nil
 }

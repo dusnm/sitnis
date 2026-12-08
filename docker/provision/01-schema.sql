@@ -31,7 +31,23 @@ CREATE TABLE users (
                   CHECK (secondary_currency ~ '^[A-Z]{3}$' AND secondary_currency <> currency),
     -- Whose expenses the monthly report covers: the whole household's,
     -- or only the user's own.
-    report_scope  text NOT NULL DEFAULT 'household' CHECK (report_scope IN ('household', 'own'))
+    report_scope  text NOT NULL DEFAULT 'household' CHECK (report_scope IN ('household', 'own')),
+    -- When the user proved they read mail at email (a link sent to it);
+    -- NULL until then. Only enforced while the server sends email
+    -- (APP_SMTP_*): unverified users can then do nothing but verify.
+    email_verified_at timestamptz,
+    -- Which notification emails the user wants: the monthly report (PDF
+    -- attached), security alerts (sign-in on a new device, password and
+    -- two-factor changes), household changes (joined, removed). Mail the
+    -- account needs (verification, password reset, address change) is
+    -- always sent.
+    email_reports   boolean NOT NULL DEFAULT false,
+    email_security  boolean NOT NULL DEFAULT false,
+    email_household boolean NOT NULL DEFAULT false,
+    -- The secret in every email's one-click unsubscribe link, which turns
+    -- the three above off without signing in. Made the first time mail is
+    -- sent to the user; kept in plain form, since each mail repeats it.
+    email_unsubscribe_token text UNIQUE CHECK (email_unsubscribe_token <> '')
 );
 CREATE UNIQUE INDEX users_email_key ON users (lower(email));
 
@@ -428,6 +444,55 @@ CREATE TABLE push_subscriptions (
 );
 CREATE INDEX push_subscriptions_user_idx ON push_subscriptions (user_id);
 CREATE INDEX push_subscriptions_session_idx ON push_subscriptions (session_id);
+
+-- One-time links mailed to a user: verify the address (48 hours), reset
+-- the password (1 hour), or confirm a new address (24 hours). Only the
+-- SHA-256 of the token is stored. email is where the link went: the new
+-- address for 'change'. Issuing one revokes the user's unused older ones
+-- of the same purpose (used_at set). Server-only.
+CREATE TABLE email_tokens (
+    id          uuid PRIMARY KEY DEFAULT uuidv7(),
+    user_id     uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    purpose     text NOT NULL CHECK (purpose IN ('verify', 'reset', 'change')),
+    token_hash  bytea NOT NULL UNIQUE CHECK (length(token_hash) = 32),
+    email       text NOT NULL CHECK (email <> ''),
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    expires_at  timestamptz NOT NULL,
+    used_at     timestamptz
+);
+CREATE INDEX email_tokens_user_idx ON email_tokens (user_id, purpose);
+
+-- Outgoing mail, rendered, waiting to be sent or done with: a worker sends
+-- due rows (several servers share it with SKIP LOCKED) and retries
+-- temporary failures with backoff. The bodies are cleared once sent, as
+-- they may hold one-time links; rows are purged after 30 days. A monthly
+-- report is attached from file storage (attachment_key) when it is sent.
+-- Server-only.
+CREATE TABLE email_outbox (
+    id               uuid PRIMARY KEY DEFAULT uuidv7(),
+    user_id          uuid REFERENCES users (id) ON DELETE CASCADE,
+    -- models.EmailKind.
+    kind             text NOT NULL CHECK (kind <> ''),
+    to_address       text NOT NULL CHECK (to_address <> ''),
+    subject          text NOT NULL,
+    text_body        text,
+    html_body        text,
+    -- The List-Unsubscribe link (one-click, RFC 8058).
+    unsubscribe_url  text,
+    attachment_key   text CHECK (attachment_key <> ''),
+    attachment_name  text,
+    -- The one-time link's token row, for mail that carries one: it is not
+    -- sent once the link has expired or was used.
+    token_id         uuid REFERENCES email_tokens (id) ON DELETE SET NULL,
+    attempts         smallint NOT NULL DEFAULT 0,
+    next_attempt_at  timestamptz NOT NULL DEFAULT now(),
+    sent_at          timestamptz,
+    failed_at        timestamptz,
+    last_error       text,
+    created_at       timestamptz NOT NULL DEFAULT now(),
+    CHECK (attachment_key IS NULL OR attachment_name IS NOT NULL)
+);
+CREATE INDEX email_outbox_due_idx ON email_outbox (next_attempt_at) WHERE sent_at IS NULL AND failed_at IS NULL;
 
 -- Records that seeding finished (development only). `sitnis seed` writes
 -- its single row only after every seed succeeded, so with -if-empty a run

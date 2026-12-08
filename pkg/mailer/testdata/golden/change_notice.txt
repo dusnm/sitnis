@@ -1,0 +1,27 @@
+Subject: Zatražena je promena adrese e-pošte
+
+Zdravo, Ana Petrović!
+
+Dana 2. 12. 2026. u 14:05 zatraženo je da vaš nalog na Sitnišu ubuduće koristi
+adresu ana.nova@example.com.
+
+Promena važi tek kada se potvrdi sa nove adrese. Do tada nalog koristi ovu
+adresu.
+
+Ako to niste bili vi, neko možda zna vašu lozinku. Prijavite se i promenite je
+što pre:
+
+https://sitnis.example.com
+
+--
+Sitniš
+Ova poruka je poslata automatski sa sitnis.example.com.
+
+Podešavanja obaveštenja:
+https://sitnis.example.com/settings#obavestenja
+
+Odjava od obaveštenja e-poštom:
+https://sitnis.example.com/email/unsubscribe/tok_AbC-123
+
+Poruke potrebne za nalog, kao što su potvrda adrese i zaboravljena lozinka,
+stižu i posle odjave.

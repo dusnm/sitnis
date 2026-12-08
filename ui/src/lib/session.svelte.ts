@@ -2,25 +2,57 @@
 // user is (from their household, whose member list marks them).
 
 import { goto } from '$app/navigation';
-import { clearSession, configure, get, hasSession, post, saveSession } from './api';
+import { clearSession, configure, get, hasSession, post, refreshSession, saveSession } from './api';
+import { gateAllows } from './email';
 import { forgetPush } from './inbox.svelte';
-import type { Household, Session } from './types';
+import type { Household, Me, Session } from './types';
 
 export const session = $state({
 	signedIn: hasSession(),
 	/** The user's display name and ID, once loaded. */
 	name: '',
 	userID: '',
-	household: null as Household | null
+	household: null as Household | null,
+	/** Whether the address is confirmed, and must be (GET /me); null until loaded. */
+	me: null as Me | null
 });
 
 configure({
 	onSignedOut: () => {
 		session.signedIn = false;
 		session.household = null;
+		session.me = null;
 		goto('/login');
+	},
+	// The server blocks the account until its address is confirmed: show
+	// the screen for that (settings and the mailed links stay open).
+	onUnverified: () => {
+		if (session.me) session.me.email_verified = false;
+		else loadMe().catch(() => {});
+		if (!gateAllows(location.pathname)) goto('/verify-email', { replace: true });
 	}
 });
+
+/** Loads whether the user's address is confirmed and must be. */
+export async function loadMe(): Promise<Me> {
+	const { data } = await get<Me>('/me');
+	session.me = data;
+
+	return data;
+}
+
+/**
+ * After the address is confirmed while signed in: a new token (an
+ * unconfirmed account's lacks sync access) and the new state.
+ */
+export async function afterVerified() {
+	if (!session.signedIn) return;
+	await refreshSession();
+	if (!session.signedIn) return;
+	await loadMe().catch(() => {
+		if (session.me) session.me.email_verified = true;
+	});
+}
 
 /** Stores a new session (after sign-in or registration). */
 export function signedIn(s: Session) {
@@ -57,5 +89,6 @@ export async function signOut() {
 	clearSession();
 	session.signedIn = false;
 	session.household = null;
+	session.me = null;
 	await goto('/login');
 }

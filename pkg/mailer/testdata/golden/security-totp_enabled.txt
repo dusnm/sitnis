@@ -1,0 +1,30 @@
+Subject: Dvostepena prijava je uključena
+
+Zdravo, Ana Petrović!
+
+Za vaš nalog na Sitnišu uključena je dvostepena prijava: uz lozinku se traži i
+kod iz aplikacije za potvrdu.
+
+  Vreme: 2. 12. 2026. u 14:05
+  Uređaj: Firefox 140 na Linux
+  IP adresa: 203.0.113.7
+
+Ako to niste bili vi, neko ima pristup vašem nalogu: odmah promenite lozinku i
+odjavite uređaje koje ne prepoznajete.
+
+Pregledajte uređaje na kojima ste prijavljeni:
+
+https://sitnis.example.com/settings#sesije
+
+--
+Sitniš
+Ova poruka je poslata automatski sa sitnis.example.com.
+
+Podešavanja obaveštenja:
+https://sitnis.example.com/settings#obavestenja
+
+Odjava od obaveštenja e-poštom:
+https://sitnis.example.com/email/unsubscribe/tok_AbC-123
+
+Poruke potrebne za nalog, kao što su potvrda adrese i zaboravljena lozinka,
+stižu i posle odjave.

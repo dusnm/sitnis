@@ -1,4 +1,6 @@
-# Local development database.
+# Local development services: the database, pgAdmin, and Mailpit, which
+# catches the app's email (APP_SMTP_* in .env.example point to it): read
+# it at http://localhost:8025.
 #
 #   docker compose -f docker/docker-compose.yml up -d
 #
@@ -60,6 +62,30 @@ services:
       - PGADMIN_DISABLE_POSTFIX=true
     volumes:
       - pgadmindata:/var/lib/pgadmin
+  mail:
+    image: "axllent/mailpit:v1.33.1"
+    restart: unless-stopped
+    ports:
+      # SMTP (APP_SMTP_PORT=1025, APP_SMTP_SECURITY=none).
+      - 127.0.0.1:${MAIL_SMTP_PORT:-1025}:1025
+      # Web UI and API: http://localhost:8025.
+      - 127.0.0.1:${MAIL_UI_PORT:-8025}:8025
+    environment:
+      MP_DATABASE: /data/mailpit.db
+      MP_MAX_MESSAGES: 500
+      # Accept any username and password over plain SMTP, so the app's
+      # AUTH path runs in development too.
+      MP_SMTP_AUTH_ACCEPT_ANY: 1
+      MP_SMTP_AUTH_ALLOW_INSECURE: 1
+    volumes:
+      - mailpitdata:/data
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
 volumes:
   pgdata:
   pgadmindata:
+  mailpitdata:

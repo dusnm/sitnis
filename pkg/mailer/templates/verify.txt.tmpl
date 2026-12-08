@@ -1,0 +1,10 @@
+{{define "subject"}}Potvrdite adresu e-pošte{{end}}
+{{define "content"}}
+{{template "greeting" .}}
+
+Hvala što koristite Sitniš. Da bismo bili sigurni da je ova adresa vaša, potvrdite je otvaranjem ovog linka:
+
+{{.URL}}
+
+Link važi {{.ValidFor}}. Ako niste napravili nalog na Sitnišu, slobodno zanemarite ovu poruku.
+{{end}}

@@ -64,6 +64,45 @@ func (r *Repository) Get(ctx context.Context, id pgtype.UUID) (models.Session, e
 	return scan(r.db.QueryRow(ctx, `SELECT `+columns+` FROM sessions WHERE id = $1`, id))
 }
 
+// GetWithEmail returns a session, like Get, and whether its user's email
+// address is verified (users.email_verified_at), in one query: request
+// authentication needs both.
+func (r *Repository) GetWithEmail(ctx context.Context, id pgtype.UUID) (models.Session, bool, error) {
+	var s models.Session
+	var ip *netip.Addr
+	var verified bool
+
+	err := r.db.QueryRow(ctx, `
+		SELECT s.id, s.user_id, s.token_hash, s.user_agent, s.ip, s.expires_at, s.verified, s.device_id,
+		       u.email_verified_at IS NOT NULL
+		FROM sessions s JOIN users u ON u.id = s.user_id
+		WHERE s.id = $1`, id).
+		Scan(&s.ID, &s.UserID, &s.TokenHash, &s.UserAgent, &ip, &s.ExpiresAt, &s.Verified, &s.DeviceID, &verified)
+	if err != nil {
+		return models.Session{}, false, repositories.NotFound(err)
+	}
+
+	if ip != nil {
+		s.IP = *ip
+	}
+
+	return s, verified, nil
+}
+
+// KnownDevice reports whether the user signed in on device before: another
+// of their sessions (other than except) has it, or they keep interface
+// settings for it (user_settings outlives sessions, which logout and the
+// purge delete). Both lookups use the tables' user_id indexes.
+func (r *Repository) KnownDevice(ctx context.Context, userID, device, except pgtype.UUID) (bool, error) {
+	var known bool
+	err := r.db.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM sessions WHERE user_id = $1 AND device_id = $2 AND id <> $3)
+		    OR EXISTS (SELECT 1 FROM user_settings WHERE user_id = $1 AND device_id = $2)`,
+		userID, device, except).Scan(&known)
+
+	return known, err
+}
+
 // Rotate replaces a verified session's token hash, moves its expiry and
 // records the client address, but only if oldHash is still current and
 // the session has not expired. It reports whether the session was

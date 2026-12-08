@@ -1,6 +1,7 @@
 // Package monthlyreports makes each user's monthly report: on the 1st, a
 // PDF of the month before (see package pdfreport), kept in file storage,
-// announced in their inbox and pushed to their browsers. A report covers
+// announced in their inbox, pushed to their browsers and emailed (the PDF
+// attached) to those who want it. A report covers
 // the user's household or only their own expenses, as they chose
 // (users.report_scope). Users with no expenses in it get none.
 package monthlyreports
@@ -19,11 +20,13 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"sitnis/pkg/mailer"
 	"sitnis/pkg/models"
 	"sitnis/pkg/pdfreport"
 	"sitnis/pkg/rates"
 	"sitnis/pkg/repositories"
 	repo "sitnis/pkg/repositories/monthlyreports"
+	"sitnis/pkg/services/email"
 	"sitnis/pkg/services/notifications"
 	"sitnis/pkg/services/reports"
 	"sitnis/pkg/storage"
@@ -77,6 +80,16 @@ type Pusher interface {
 	Push(ctx context.Context, userID pgtype.UUID, msg notifications.Message) (int, error)
 }
 
+// Users reads a user, to email them; *repositories/users.Repository
+// implements it.
+type Users interface {
+	GetByID(ctx context.Context, id pgtype.UUID) (models.User, error)
+}
+
+// MaxAttachment is the largest report emailed as an attachment; a bigger
+// one is only linked (mail servers refuse large messages).
+const MaxAttachment = 10 << 20
+
 // Locker keeps two servers from making reports at once.
 type Locker interface {
 	TryLock(ctx context.Context) (release func(), ok bool, err error)
@@ -92,6 +105,10 @@ type Deps struct {
 	Files      storage.Storage
 	Pusher     Pusher
 	Locker     Locker
+	// Mailer emails each new report to its user (who wants it), with
+	// Users to read them; nil, or not Enabled, sends none.
+	Mailer email.Enqueuer
+	Users  Users
 	// Location is the households' time zone (Belgrade): months start at
 	// its midnight.
 	Location *time.Location
@@ -244,7 +261,44 @@ func (s *Service) make(ctx context.Context, c repo.Candidate, month time.Time, o
 		s.d.Logger.Warn("pushing a report notification", slog.Any("error", err))
 	}
 
+	s.mail(ctx, c, data, key, int64(buf.Len()))
+
 	return true, nil
+}
+
+// mail queues the report's email; failures are logged, the report stands.
+func (s *Service) mail(ctx context.Context, c repo.Candidate, d pdfreport.Data, key string, size int64) {
+	if s.d.Mailer == nil || s.d.Users == nil || !s.d.Mailer.Enabled() {
+		return
+	}
+
+	u, err := s.d.Users.GetByID(ctx, c.UserID)
+	if err != nil {
+		s.d.Logger.Warn("emailing a report: reading the user", slog.String("user", c.UserID.String()), slog.Any("error", err))
+		return
+	}
+
+	data := &mailer.ReportData{
+		Month:     d.Month,
+		MonthName: pdfreport.MonthName(d.Month),
+		Total:     pdfreport.Money(d.Total, d.Currency),
+		InboxURL:  s.d.Mailer.Link("/inbox"),
+		Attached:  size < MaxAttachment,
+	}
+	if !d.Own {
+		data.Household = d.Title
+	}
+
+	m := email.Mail{Kind: models.EmailReport, Data: data}
+	if data.Attached {
+		m.Attachment = &email.Attachment{
+			StorageKey: key, Name: "sitnis-" + d.Month.Format("2006-01") + ".pdf", ContentType: "application/pdf",
+		}
+	}
+
+	if err := s.d.Mailer.Enqueue(ctx, u, m); err != nil && !errors.Is(err, email.ErrDisabled) {
+		s.d.Logger.Warn("emailing a report", slog.String("user", c.UserID.String()), slog.Any("error", err))
+	}
 }
 
 // uncategorized names spending without a category.

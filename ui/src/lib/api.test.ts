@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, call, clearSession, configure, saveSession, toError } from './api';
+import { ApiError, call, clearSession, configure, refreshSession, saveSession, setEmailNotifications, toError } from './api';
 
 const json = (status: number, body: unknown) =>
 	new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -15,11 +15,14 @@ const session = (token: string, inMs: number) => ({
 let now = Date.parse('2026-12-02T10:00:00Z');
 let store: Map<string, string>;
 let signedOut: number;
+let unverified: number;
 
 beforeEach(() => {
 	store = new Map();
 	signedOut = 0;
+	unverified = 0;
 	configure({
+		onUnverified: () => unverified++,
 		storage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => void store.set(k, v), removeItem: (k) => void store.delete(k) },
 		now: () => now,
 		onSignedOut: () => signedOut++
@@ -132,6 +135,55 @@ describe('call', () => {
 		});
 
 		expect((await call('POST', '/auth/logout', { anonymous: true })).status).toBe(204);
+	});
+});
+
+describe('email', () => {
+	it('reports 403 email_unverified, still throwing it', async () => {
+		saveSession(session('t', 600_000));
+		configure({ fetch: (async () => json(403, { title: 'Forbidden', code: 'email_unverified' })) as never });
+
+		const err = await call('GET', '/expenses').catch((e) => e);
+		expect(err).toBeInstanceOf(ApiError);
+		expect(err.code).toBe('email_unverified');
+		expect(unverified).toBe(1);
+		expect(signedOut).toBe(0);
+		expect(store.size).toBe(1);
+	});
+
+	it('leaves other 403s alone', async () => {
+		saveSession(session('t', 600_000));
+		configure({ fetch: (async () => json(403, { title: 'Forbidden', code: 'forbidden' })) as never });
+
+		await expect(call('GET', '/expenses')).rejects.toBeInstanceOf(ApiError);
+		expect(unverified).toBe(0);
+	});
+
+	it('refreshes on demand after confirming, and keeps the new token', async () => {
+		saveSession(session('old', 600_000));
+		configure({
+			fetch: (async (url: string) => {
+				expect(url).toBe('/api/v1/auth/refresh');
+				return json(200, { data: session('full', 900_000) });
+			}) as never
+		});
+
+		expect(await refreshSession()).toBe('ok');
+		expect(JSON.parse(store.get('sitnis.session')!).token).toBe('full');
+	});
+
+	it('sends notification emails as a partial update with the name', async () => {
+		saveSession(session('t', 600_000));
+		configure({
+			fetch: (async (url: string, init: RequestInit) => {
+				expect(url).toBe('/api/v1/profile');
+				expect(init.method).toBe('PUT');
+				expect(JSON.parse(init.body as string)).toEqual({ display_name: 'Ana', email_notifications: { security: false } });
+				return json(200, { data: { display_name: 'Ana' } });
+			}) as never
+		});
+
+		expect((await setEmailNotifications('Ana', { security: false })).display_name).toBe('Ana');
 	});
 });
 

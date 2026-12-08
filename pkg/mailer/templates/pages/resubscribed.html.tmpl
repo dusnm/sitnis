@@ -1,0 +1,6 @@
+{{define "title"}}Obaveštenja su ponovo uključena{{end}}
+{{define "content"}}
+<h1>Obaveštenja su ponovo uključena</h1>
+<p>{{if .Email}}Na <strong>{{.Email}}</strong> ponovo{{else}}Ponovo{{end}} stižu mesečni izveštaji, bezbednosna upozorenja i vesti o domaćinstvu.</p>
+<p class="muted">Pojedinačna obaveštenja birate u <a href="{{.SettingsURL}}">podešavanjima obaveštenja</a>.</p>
+{{end}}

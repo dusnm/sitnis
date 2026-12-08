@@ -1,0 +1,9 @@
+{{define "subject"}}Potvrdite novu adresu e-pošte{{end}}
+{{define "preheader"}}Potvrdite da želite da Sitniš koristi adresu {{.NewEmail}}.{{end}}
+{{define "content"}}
+<h1 class="text" style="{{style "h1"}}">Potvrdite novu adresu</h1>
+{{template "greeting" .}}
+<p class="text" style="{{style "p"}}">Zatražili ste da vaš nalog na Sitnišu ubuduće koristi adresu <strong class="text" style="{{style "strong"}}">{{.NewEmail}}</strong>. Potvrdite promenu klikom na dugme:</p>
+{{template "button" (button .URL "Potvrdi promenu")}}
+<p class="muted" style="{{style "small"}}">Link važi {{.ValidFor}}. Dok ne potvrdite, nalog koristi staru adresu. Ako niste tražili promenu, zanemarite ovu poruku.</p>
+{{end}}

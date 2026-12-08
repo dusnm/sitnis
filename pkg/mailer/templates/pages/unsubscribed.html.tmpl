@@ -1,0 +1,9 @@
+{{define "title"}}Odjavljeni ste{{end}}
+{{define "content"}}
+<h1>Odjavljeni ste</h1>
+<p>Više nećete dobijati obaveštenja e-poštom{{if .Email}} na <strong>{{.Email}}</strong>{{end}}. Poruke potrebne za nalog (potvrda adrese, zaboravljena lozinka) i dalje stižu.</p>
+<form method="post" action="{{.ResubscribeURL}}">
+<button class="secondary" type="submit">Ponovo uključi</button>
+</form>
+<p class="muted">Pojedinačna obaveštenja birate u <a href="{{.SettingsURL}}">podešavanjima obaveštenja</a>.</p>
+{{end}}

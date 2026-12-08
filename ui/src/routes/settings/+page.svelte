@@ -2,25 +2,35 @@
 	import AppSection from '#lib/settings/AppSection.svelte';
 	import AppearanceSection from '#lib/settings/AppearanceSection.svelte';
 	import InvitesSection from '#lib/settings/InvitesSection.svelte';
+	import NotificationsSection from '#lib/settings/NotificationsSection.svelte';
 	import ProfileSection from '#lib/settings/ProfileSection.svelte';
 	import ReportsSection from '#lib/settings/ReportsSection.svelte';
 	import SecuritySection from '#lib/settings/SecuritySection.svelte';
 	import SessionsSection from '#lib/settings/SessionsSection.svelte';
+	import { emailGated } from '#lib/email.ts';
+	import { session } from '#lib/session.svelte.ts';
 
-	const sections = [
+	const all = [
 		{ id: 'profil', label: 'Profil' },
 		{ id: 'izgled', label: 'Izgled' },
 		{ id: 'izvestaji', label: 'Izveštaji' },
+		{ id: 'obavestenja', label: 'Obaveštenja' },
 		{ id: 'bezbednost', label: 'Bezbednost' },
 		{ id: 'pozivnice', label: 'Pozivnice' },
 		{ id: 'sesije', label: 'Sesije' },
 		{ id: 'aplikacija', label: 'Aplikacija' }
 	];
 
+	// Until the address is confirmed, the server allows only these.
+	const whileGated = ['profil', 'izgled', 'sesije', 'aplikacija'];
+	const gated = $derived(emailGated(session.me));
+	const sections = $derived(gated ? all.filter((s) => whileGated.includes(s.id)) : all);
+	const shown = (id: string) => sections.some((s) => s.id === id);
+
 	// The section being read: the last one whose top has passed the sticky
 	// header, or the last of all at the bottom of the page. Its link is
 	// highlighted, and on phones scrolled into view in the row of chips.
-	let current = $state(sections[0].id);
+	let current = $state(all[0].id);
 	let nav = $state<HTMLElement>();
 
 	$effect(() => {
@@ -63,6 +73,10 @@
 
 <h1>Podešavanja</h1>
 
+{#if gated}
+	<div class="notice">Ostala podešavanja su dostupna kada <a href="/verify-email">potvrdite adresu e-pošte</a>.</div>
+{/if}
+
 <div class="layout">
 	<nav class="sections" aria-label="Odeljci podešavanja" bind:this={nav}>
 		{#each sections as s (s.id)}
@@ -73,9 +87,10 @@
 	<div class="stack content">
 		<ProfileSection />
 		<AppearanceSection />
-		<ReportsSection />
-		<SecuritySection />
-		<InvitesSection />
+		{#if shown('izvestaji')}<ReportsSection />{/if}
+		{#if shown('obavestenja')}<NotificationsSection />{/if}
+		{#if shown('bezbednost')}<SecuritySection />{/if}
+		{#if shown('pozivnice')}<InvitesSection />{/if}
 		<SessionsSection />
 		<AppSection />
 	</div>

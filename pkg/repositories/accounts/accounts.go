@@ -53,14 +53,15 @@ func (r *Repository) Create(ctx context.Context, u models.User, a models.Auth, i
 }
 
 // Upsert creates or resets an account with a fixed ID (development seeds):
-// the user's email and display name, all credentials (any TOTP replay
+// the user's email (marked verified) and display name, all credentials (any TOTP replay
 // state is cleared), and a personal household if the user has none. It
 // returns users.ErrEmailTaken when another user has the email.
 func (r *Repository) Upsert(ctx context.Context, u models.User, a models.Auth) error {
 	return repositories.InTx(ctx, r.db, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `
-			INSERT INTO users (id, email, display_name) VALUES ($1, $2, $3)
-			ON CONFLICT (id) DO UPDATE SET email = excluded.email, display_name = excluded.display_name`,
+			INSERT INTO users (id, email, display_name, email_verified_at) VALUES ($1, $2, $3, now())
+			ON CONFLICT (id) DO UPDATE SET email = excluded.email, display_name = excluded.display_name,
+				email_verified_at = coalesce(users.email_verified_at, now())`,
 			u.ID, u.Email, u.DisplayName)
 		if repositories.IsUniqueViolation(err, "users_email_key") {
 			return users.ErrEmailTaken

@@ -96,6 +96,31 @@ export interface Profile {
 	photo_version?: string;
 	totp_enabled: boolean;
 	invites: { limit: number; left: number };
+	/** Whether the address was confirmed by a mailed link. */
+	email_verified: boolean;
+	/** Which notification emails the user gets. */
+	email_notifications: EmailNotifications;
+}
+
+/** Notification emails, each on or off (mail the account needs is always sent). */
+export interface EmailNotifications {
+	monthly_report: boolean;
+	security: boolean;
+	household: boolean;
+}
+
+/** GET /me: who is signed in, and whether they must confirm their address first. */
+export interface Me {
+	id: string;
+	email_verified: boolean;
+	/** The server sends email, so an unconfirmed address blocks the app. */
+	email_required: boolean;
+}
+
+/** GET /auth/options: what the server offers before sign-in. */
+export interface AuthOptions {
+	/** The server sends email (password recovery, confirmations). */
+	email: boolean;
 }
 
 export interface RegistrationInvite {

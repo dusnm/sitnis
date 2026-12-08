@@ -55,6 +55,11 @@ func (f *fake) SetReportScope(_ context.Context, _ pgtype.UUID, s models.ReportS
 	return nil
 }
 
+func (f *fake) SetEmailPrefs(_ context.Context, _ pgtype.UUID, change func(models.EmailPrefs) models.EmailPrefs) error {
+	f.user.EmailPrefs = change(f.user.EmailPrefs)
+	return nil
+}
+
 func (f *fake) SetPhoto(_ context.Context, _ pgtype.UUID, b []byte) (models.User, error) {
 	if !bytes.HasPrefix(b, []byte{0xFF, 0xD8}) {
 		return models.User{}, users.ErrInvalidPhoto
@@ -215,5 +220,35 @@ func TestSecondaryCurrency(t *testing.T) {
 	if rec := put(`{"display_name": "Ana", "secondary_currency": ""}`); rec.Code != http.StatusOK ||
 		strings.Contains(rec.Body.String(), "secondary_currency") {
 		t.Fatalf("clear: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestEmailNotifications(t *testing.T) {
+	f := &fake{user: models.User{ID: me.ID, DisplayName: "Ana", EmailPrefs: models.AllEmailPrefs()}}
+	json := map[string]string{"Content-Type": "application/json"}
+
+	rec := serve(f, me, http.MethodGet, "/api/v1/profile", nil, nil)
+	if !strings.Contains(rec.Body.String(), `"email_notifications":{"monthly_report":true,"security":true,"household":true}`) {
+		t.Fatalf("GET: %s", rec.Body.String())
+	}
+
+	// Only the fields sent change.
+	rec = serve(f, me, http.MethodPut, "/api/v1/profile",
+		strings.NewReader(`{"display_name": "Ana", "email_notifications": {"security": false}}`), json)
+	if rec.Code != http.StatusOK || f.user.EmailPrefs != (models.EmailPrefs{Reports: true, Household: true}) ||
+		!strings.Contains(rec.Body.String(), `"email_notifications":{"monthly_report":true,"security":false,"household":true}`) {
+		t.Fatalf("PUT security off: %d %s, %+v", rec.Code, rec.Body.String(), f.user.EmailPrefs)
+	}
+
+	rec = serve(f, me, http.MethodPut, "/api/v1/profile",
+		strings.NewReader(`{"display_name": "Ana", "email_notifications": {"monthly_report": false, "security": true}}`), json)
+	if rec.Code != http.StatusOK || f.user.EmailPrefs != (models.EmailPrefs{Security: true, Household: true}) {
+		t.Fatalf("PUT two fields: %d, %+v", rec.Code, f.user.EmailPrefs)
+	}
+
+	// Omitted, they stay as they are.
+	rec = serve(f, me, http.MethodPut, "/api/v1/profile", strings.NewReader(`{"display_name": "Ana"}`), json)
+	if rec.Code != http.StatusOK || f.user.EmailPrefs != (models.EmailPrefs{Security: true, Household: true}) {
+		t.Fatalf("PUT without: %d, %+v", rec.Code, f.user.EmailPrefs)
 	}
 }

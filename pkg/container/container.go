@@ -70,6 +70,7 @@ type Container struct {
 
 	repos    repositoryGetters
 	services serviceGetters
+	email    emailGetters
 
 	closeMu   sync.Mutex
 	closers   []io.Closer

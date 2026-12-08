@@ -1,0 +1,28 @@
+Subject: Nova prijava na vaš nalog
+
+Zdravo, Ana Petrović!
+
+Na vaš nalog na Sitnišu prijavio se uređaj koji ranije nije korišćen.
+
+  Vreme: 2. 12. 2026. u 14:05
+  Uređaj: Firefox 140 na Linux
+  IP adresa: 203.0.113.7
+
+Ako to niste bili vi, odjavite taj uređaj i odmah promenite lozinku.
+
+Pregledajte uređaje na kojima ste prijavljeni:
+
+https://sitnis.example.com/settings#sesije
+
+--
+Sitniš
+Ova poruka je poslata automatski sa sitnis.example.com.
+
+Podešavanja obaveštenja:
+https://sitnis.example.com/settings#obavestenja
+
+Odjava od obaveštenja e-poštom:
+https://sitnis.example.com/email/unsubscribe/tok_AbC-123
+
+Poruke potrebne za nalog, kao što su potvrda adrese i zaboravljena lozinka,
+stižu i posle odjave.

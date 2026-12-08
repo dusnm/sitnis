@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { ask } from '#lib/dialog.svelte.ts';
-	import { ApiError, del, put } from '#lib/api.ts';
+	import { ApiError, changeEmail, del, put } from '#lib/api.ts';
+	import { emailMessage } from '#lib/email.ts';
 	import Avatar from '#lib/components/Avatar.svelte';
+	import Field from '#lib/components/Field.svelte';
 	import { fieldMessage, message } from '#lib/messages.ts';
 	import { profile, setProfile } from '#lib/profile.svelte.ts';
 	import { loadHousehold, session } from '#lib/session.svelte.ts';
@@ -29,6 +31,45 @@
 	});
 
 	const changed = $derived(!!profile.data && name.trim() !== profile.data.display_name);
+
+	// The address: changed by a link mailed to the new one, so only when
+	// the server sends mail.
+	const mailOn = $derived(session.me?.email_required ?? false);
+	let changing = $state(false);
+	let newEmail = $state('');
+	let password = $state('');
+	let emailBusy = $state(false);
+	let emailError = $state('');
+	let emailFields = $state<Record<string, string>>({});
+	let emailSent = $state('');
+
+	function startChange() {
+		changing = true;
+		emailError = emailSent = '';
+		emailFields = {};
+	}
+
+	async function saveEmail(e: SubmitEvent) {
+		e.preventDefault();
+		emailBusy = true;
+		emailError = '';
+		emailFields = {};
+		try {
+			const to = newEmail.trim();
+			await changeEmail(to, password);
+			emailSent = `Poslali smo link na novu adresu, ${to}. Adresa se menja kada je potvrdite.`;
+			changing = false;
+			newEmail = password = '';
+		} catch (err) {
+			if (err instanceof ApiError && err.code === 'disposable_email') emailFields = { email: 'disposable' };
+			else {
+				emailError = emailMessage(err, 'change');
+				if (err instanceof ApiError) emailFields = err.fields;
+			}
+		} finally {
+			emailBusy = false;
+		}
+	}
 
 	async function after(p: Profile) {
 		setProfile(p);
@@ -124,7 +165,44 @@
 			{#if saved}<p class="small muted" role="status">Ime je sačuvano.</p>{/if}
 		</form>
 
-		<p class="small muted">Email: {profile.data.email}</p>
+		<div class="stack divider">
+			<div>
+				<div class="small muted">Adresa e-pošte</div>
+				<div class="spread">
+					<strong class="address">{profile.data.email}</strong>
+					{#if mailOn || profile.data.email_verified}
+						<span class="badge" class:on={profile.data.email_verified}>{profile.data.email_verified ? 'Potvrđena' : 'Nepotvrđena'}</span>
+					{/if}
+				</div>
+			</div>
+			{#if mailOn && !profile.data.email_verified}
+				<p class="small muted">Potvrdite je linkom iz poruke koju smo poslali. <a href="/verify-email">Pošalji ponovo</a></p>
+			{/if}
+			{#if emailSent}<div class="notice" role="status">{emailSent}</div>{/if}
+			{#if !mailOn}
+				<p class="small muted">Slanje pošte nije podešeno na serveru, pa adresa ne može da se promeni.</p>
+			{/if}
+			{#if changing && mailOn}
+				<form class="stack" onsubmit={saveEmail}>
+					{#if emailError}<div class="alert" role="alert">{emailError}</div>{/if}
+					<div class="two">
+						<Field label="Nova adresa e-pošte" error={emailFields.email}>
+							<input type="email" bind:value={newEmail} autocomplete="email" required />
+						</Field>
+						<Field label="Lozinka" error={emailFields.password}>
+							<input type="password" bind:value={password} autocomplete="current-password" required />
+						</Field>
+					</div>
+					<p class="small muted">Link stiže na novu adresu, a obaveštenje na staru. Adresa se menja kada otvorite link.</p>
+					<div class="row">
+						<button class="btn primary" disabled={emailBusy}>{#if emailBusy}<span class="spinner"></span>{/if} Pošalji link</button>
+						<button type="button" class="btn ghost" onclick={() => (changing = false)}>Otkaži</button>
+					</div>
+				</form>
+			{:else}
+				<div><button type="button" class="btn small" disabled={!mailOn} onclick={startChange}>Promeni adresu</button></div>
+			{/if}
+		</div>
 	{:else}
 		<p class="muted"><span class="spinner"></span> Učitavanje…</p>
 	{/if}
@@ -157,5 +235,36 @@
 
 	.error {
 		color: var(--danger);
+	}
+
+	.divider {
+		padding-top: var(--space);
+		border-top: 1px solid var(--border);
+	}
+
+	.divider p {
+		margin: 0;
+	}
+
+	.address {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+
+	.badge.on {
+		background: var(--accent-soft);
+		color: var(--accent-strong);
+	}
+
+	.two {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 12px;
+	}
+
+	@media (max-width: 720px) {
+		.two {
+			grid-template-columns: 1fr;
+		}
 	}
 </style>

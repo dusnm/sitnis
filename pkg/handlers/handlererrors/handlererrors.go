@@ -78,6 +78,13 @@ var rules = []rule{
 	{auth.ErrPendingToken, http.StatusUnauthorized, "Complete the TOTP step first.", "totp_required"},
 	{auth.ErrInvalidToken, http.StatusUnauthorized, "The session has ended; sign in again.", "invalid_token"},
 	{auth.ErrTooManyAttempts, http.StatusTooManyRequests, "Too many failed attempts; try again later.", "rate_limited"},
+	{auth.ErrEmailRateLimited, http.StatusTooManyRequests, "Too many emails asked for; try again later.", "rate_limited"},
+
+	{auth.ErrDisposableEmail, http.StatusUnprocessableEntity, "Addresses at disposable-mail services aren't accepted; use your own address.", "disposable_email"},
+	{auth.ErrEmailUnverified, http.StatusForbidden, "Confirm your email address first: open the link we sent you.", "email_unverified"},
+	{auth.ErrInvalidEmailToken, http.StatusUnprocessableEntity, "The link is invalid, expired or already used.", "invalid_link"},
+	{auth.ErrEmailDisabled, http.StatusConflict, "Email is not set up on this server.", "email_disabled"},
+	{auth.ErrSameEmail, http.StatusUnprocessableEntity, "That is already your address.", "same_email"},
 
 	{auth.ErrSessionNotFound, http.StatusNotFound, "The session was not found.", "session_not_found"},
 	{auth.ErrTOTPAlreadyEnabled, http.StatusConflict, "Two-factor authentication is already on.", "totp_already_enabled"},

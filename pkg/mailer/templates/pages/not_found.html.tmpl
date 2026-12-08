@@ -1,0 +1,6 @@
+{{define "title"}}Link nije važeći{{end}}
+{{define "content"}}
+<h1>Link nije važeći</h1>
+<p>Ovaj link za odjavu ne postoji ili više ne važi. Obaveštenja e-poštom možete isključiti i u podešavanjima naloga.</p>
+{{if .SiteURL}}<p><a href="{{.SiteURL}}">Otvori Sitniš</a></p>{{end}}
+{{end}}

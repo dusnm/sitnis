@@ -1,0 +1,10 @@
+{{define "subject"}}Potvrdite novu adresu e-pošte{{end}}
+{{define "content"}}
+{{template "greeting" .}}
+
+Zatražili ste da vaš nalog na Sitnišu ubuduće koristi adresu {{.NewEmail}}. Potvrdite promenu otvaranjem ovog linka:
+
+{{.URL}}
+
+Link važi {{.ValidFor}}. Dok ne potvrdite, nalog koristi staru adresu. Ako niste tražili promenu, zanemarite ovu poruku.
+{{end}}

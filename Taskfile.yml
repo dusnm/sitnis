@@ -53,6 +53,17 @@ tasks:
     cmds:
       - npm run check
       - npm test
+  emaildomains:update:
+    desc: Refresh the bundled disposable-mail list (pkg/emaildomains) from disposable-email-domains at the pinned commit; review the diff
+    vars:
+      # github.com/disposable-email-domains/disposable-email-domains (CC0), main on 2026-12-07.
+      COMMIT: dca9932d56b7a38a6337efe296c8838bf0562a87
+      # Upstream dropped allowlist.conf in 0bccfe34; this is the last commit that has it (2026-04-12).
+      ALLOWLIST_COMMIT: de9d20d740fb58c972e54f0a9fe1f2112a31ac00
+      RAW: https://raw.githubusercontent.com/disposable-email-domains/disposable-email-domains
+    cmds:
+      - curl -fsSL -o pkg/emaildomains/blocklist.conf {{.RAW}}/{{.COMMIT}}/disposable_email_blocklist.conf
+      - curl -fsSL -o pkg/emaildomains/allowlist.conf {{.RAW}}/{{.ALLOWLIST_COMMIT}}/allowlist.conf
   fmt:
     cmds:
       - gofmt -w -s .

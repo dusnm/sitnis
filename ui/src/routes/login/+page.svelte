@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { ApiError, post } from '#lib/api.ts';
+	import { ApiError, authOptions, post } from '#lib/api.ts';
 	import Field from '#lib/components/Field.svelte';
 	import { message } from '#lib/messages.ts';
 	import { signedIn } from '#lib/session.svelte.ts';
@@ -14,6 +14,11 @@
 	let error = $state('');
 	let fields = $state<Record<string, string>>({});
 	let busy = $state(false);
+	// Recovery by mail, when the server sends it.
+	let canRecover = $state(false);
+	authOptions()
+		.then((o) => (canRecover = o.email))
+		.catch(() => {});
 
 	function next() {
 		const n = page.url.searchParams.get('next');
@@ -77,6 +82,7 @@
 		<Field label="Lozinka" error={fields.password}>
 			<input type="password" bind:value={password} autocomplete="current-password" required />
 		</Field>
+		{#if canRecover}<p class="small forgot"><a href="/forgot-password">Zaboravljena lozinka?</a></p>{/if}
 	{/if}
 
 	<button class="btn primary wide" disabled={busy}>
@@ -121,6 +127,11 @@
 
 	.wide {
 		width: 100%;
+	}
+
+	.forgot {
+		margin: 4px 0 0 !important;
+		text-align: right;
 	}
 
 	.center {

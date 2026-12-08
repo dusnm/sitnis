@@ -275,9 +275,10 @@ func (s sessionStore) DeleteOthers(_ context.Context, userID, keep pgtype.UUID) 
 }
 
 type env struct {
-	svc   *auth.Service
-	store *store
-	now   time.Time
+	svc    *auth.Service
+	store  *store
+	signer *tokens.Signer
+	now    time.Time
 }
 
 func (e *env) clock() time.Time { return e.now }
@@ -285,6 +286,14 @@ func (e *env) clock() time.Time { return e.now }
 var cheap = models.Argon2Params{Time: 1, Memory: 64, Threads: 1}
 
 func newEnv(t *testing.T) *env {
+	t.Helper()
+
+	return newEnvWith(t, nil)
+}
+
+// newEnvWith is newEnv with deps changed by with (nil changes nothing),
+// e.g. to send email.
+func newEnvWith(t *testing.T, with func(e *env, d *auth.Deps)) *env {
 	t.Helper()
 
 	e := &env{now: time.Unix(1_800_000_000, 0)}
@@ -295,13 +304,14 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	signer = signer.WithClock(e.clock)
+	e.signer = signer
 
 	box, err := seal.New(bytes.Repeat([]byte{9}, seal.KeySize))
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	e.svc = auth.New(auth.Deps{
+	d := auth.Deps{
 		Users:       e.store,
 		Accounts:    e.store,
 		Credentials: e.store,
@@ -310,7 +320,12 @@ func newEnv(t *testing.T) *env {
 		TOTPKeys:    box,
 		Argon2:      cheap,
 		Now:         e.clock,
-	})
+	}
+	if with != nil {
+		with(e, &d)
+	}
+
+	e.svc = auth.New(d)
 
 	return e
 }

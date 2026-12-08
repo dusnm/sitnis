@@ -85,9 +85,33 @@ func (s *Signer) WithClock(now func() time.Time) *Signer {
 	return &c
 }
 
+// IssueOption changes how Issue signs one token.
+type IssueOption func(*issueOptions)
+
+type issueOptions struct {
+	apiOnly bool
+}
+
+// APIOnly issues a token for Audience alone, without the extra audiences
+// (PowerSync's): the API accepts it, PowerSync does not. Users whose
+// email address is not verified yet get such tokens, so they cannot sync.
+func APIOnly() IssueOption {
+	return func(o *issueOptions) { o.apiOnly = true }
+}
+
 // Issue signs a token for a user's session. It returns the token and when
 // it expires.
-func (s *Signer) Issue(userID, sessionID string) (string, time.Time, error) {
+func (s *Signer) Issue(userID, sessionID string, opts ...IssueOption) (string, time.Time, error) {
+	var o issueOptions
+	for _, opt := range opts {
+		opt(&o)
+	}
+
+	audiences := s.audiences
+	if o.apiOnly {
+		audiences = []string{Audience}
+	}
+
 	now := s.now()
 	exp := now.Add(s.lifetime)
 
@@ -103,7 +127,7 @@ func (s *Signer) Issue(userID, sessionID string) (string, time.Time, error) {
 			ID:        base64.RawURLEncoding.EncodeToString(jti),
 			Issuer:    Issuer,
 			Subject:   userID,
-			Audience:  s.audiences,
+			Audience:  audiences,
 			IssuedAt:  jwt.NewNumericDate(now),
 			ExpiresAt: jwt.NewNumericDate(exp),
 		},

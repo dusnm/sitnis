@@ -68,6 +68,12 @@
 			signedIn(data);
 			await goto('/home', { replace: true });
 		} catch (err) {
+			if (err instanceof ApiError && err.code === 'disposable_email') {
+				// Shown at the field (fieldMessage turns this into the Serbian message).
+				fields = { ...err.fields, email: 'disposable' };
+				return;
+			}
+
 			if (err instanceof ApiError && err.code === 'invalid_invite') {
 				checked = code;
 				check = 'invalid';

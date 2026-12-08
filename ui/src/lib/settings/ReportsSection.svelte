@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { put } from '#lib/api.ts';
+	import Toggle from '#lib/components/Toggle.svelte';
 	import { disablePush, enablePush, PushDenied, pushStatus, pushSupported } from '#lib/inbox.svelte.ts';
 	import { message } from '#lib/messages.ts';
 	import { profile, setProfile } from '#lib/profile.svelte.ts';
@@ -97,18 +98,20 @@
 		{:else if push && !push.enabled}
 			<p class="small muted">Server nije podešen za obaveštenja na uređaju; izveštaji stižu samo u obaveštenja u aplikaciji.</p>
 		{:else if push}
-			<p class="small muted">
-				{push.subscribed
-					? 'Uključeno: kada izveštaj bude spreman, stiže obaveštenje i kada je Sitniš zatvoren.'
-					: 'Neka telefon ili računar javi kada je izveštaj spreman, i kada je Sitniš zatvoren.'}
-			</p>
-			{#if pushError}<div class="alert" role="alert">{pushError}</div>{/if}
-			<div>
-				<button class="btn" class:primary={!push.subscribed} disabled={busy === 'push'} onclick={togglePush}>
-					{#if busy === 'push'}<span class="spinner"></span>{/if}
-					{push.subscribed ? 'Isključi obaveštenja' : 'Uključi obaveštenja'}
-				</button>
+			<div class="kind">
+				<div class="text">
+					<span id="izvestaji-push">Javi kada je izveštaj spreman</span>
+					<span class="small muted" id="izvestaji-push-help">Telefon ili računar javlja i kada je Sitniš zatvoren.</span>
+				</div>
+				<Toggle
+					checked={push.subscribed}
+					labelledby="izvestaji-push"
+					describedby="izvestaji-push-help"
+					busy={busy === 'push'}
+					onchange={togglePush}
+				/>
 			</div>
+			{#if pushError}<div class="alert" role="alert">{pushError}</div>{/if}
 		{/if}
 	</div>
 
@@ -131,6 +134,19 @@
 		margin-inline: 0;
 		margin-bottom: 0;
 		padding: 0;
+	}
+
+	.kind {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+	}
+
+	.text {
+		display: grid;
+		gap: 2px;
+		min-width: 0;
 	}
 
 	legend {

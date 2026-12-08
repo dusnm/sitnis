@@ -34,6 +34,168 @@
                 }
             }
         },
+        "/api/v1/auth/email/confirm": {
+            "post": {
+                "description": "Send the token from the link mailed to the new address (/confirm-email?token=…); the account's address changes to it, verified. The user's other sessions end; the caller's stays when signed in as that user. Each link works once, for 24 hours.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Confirm an address change",
+                "parameters": [
+                    {
+                        "description": "Token from the link",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/TokenRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The new address",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/EmailAddress"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "409": {
+                        "description": "Another account took the address meanwhile (code email_taken)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "422": {
+                        "description": "Unknown, expired or used link (code invalid_link)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests from this IP (code rate_limited)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/auth/email/resend": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Mails a new verification link to the account's address; older links stop working. 202 when sent, 204 when the address is already verified. At most once a minute and five times an hour.",
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Send the verification link again",
+                "responses": {
+                    "202": {
+                        "description": "Sent"
+                    },
+                    "204": {
+                        "description": "Already verified"
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "409": {
+                        "description": "The server sends no email (code email_disabled)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "429": {
+                        "description": "Too many links asked for (code rate_limited)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/auth/email/verify": {
+            "post": {
+                "description": "Send the token from a verification link (/verify-email?token=…). Works signed in or out. Each link works once, for 48 hours, and only while the account still has the address it was sent to; a newer link replaces older ones. After verifying, refresh the session token (POST /api/v1/auth/refresh) to get one PowerSync accepts.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Verify the email address",
+                "parameters": [
+                    {
+                        "description": "Token from the link",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/TokenRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The address is verified",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/EmailAddress"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "422": {
+                        "description": "Unknown, expired, used or stale link (code invalid_link)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests from this IP (code rate_limited)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/auth/invites/{code}": {
             "get": {
                 "description": "Whether an invite code can be used, and who sent it. No sign-in needed; rate-limited.",
@@ -264,6 +426,44 @@
                 }
             }
         },
+        "/api/v1/auth/options": {
+            "get": {
+                "description": "What the server offers before signing in: email is true when it sends email (addresses are verified, and forgotten passwords can be reset by email).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Sign-in options",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AuthOptions"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests from this IP (code rate_limited)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/auth/password": {
             "post": {
                 "security": [
@@ -308,6 +508,98 @@
                     },
                     "429": {
                         "description": "Too many requests from this IP (code rate_limited)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/auth/password/forgot": {
+            "post": {
+                "description": "Mails a password reset link (valid for an hour) if an account has the address and it is verified. Always 202, whether or not there is such an account. At most three times an hour per address.",
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Forgotten password",
+                "parameters": [
+                    {
+                        "description": "The account's address",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/ForgotPasswordRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "Mailed, if there is such an account"
+                    },
+                    "409": {
+                        "description": "The server sends no email (code email_disabled)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid fields (code validation_error)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests (code rate_limited)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/auth/password/reset": {
+            "post": {
+                "description": "Sets a new password with the token from a reset link (/reset-password?token=…). With two-factor on, a current code is needed too (totp_code; without it 422 totp_required, and the link keeps working). Every session ends: sign in again. A notice is mailed.",
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Reset the password",
+                "parameters": [
+                    {
+                        "description": "Token, new password and, with two-factor, a code",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/ResetPasswordRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "description": "Wrong two-factor code (code invalid_credentials)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "422": {
+                        "description": "Unknown, expired or used link (invalid_link), a code is needed (totp_required), or an invalid password (password_length)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests (code rate_limited)",
                         "schema": {
                             "$ref": "#/definitions/Problem"
                         }
@@ -421,7 +713,7 @@
                         }
                     },
                     "422": {
-                        "description": "Invite missing, unknown, used or revoked (code invalid_invite), or invalid fields",
+                        "description": "Invite missing, unknown, used or revoked (code invalid_invite), a disposable-mail address (code disposable_email), or invalid fields",
                         "schema": {
                             "$ref": "#/definitions/Problem"
                         }
@@ -2625,6 +2917,7 @@
                         "BearerAuth": []
                     }
                 ],
+                "description": "email_verified is whether the address is confirmed; email_required is whether the server sends email, in which case an unverified user may only verify it (other requests answer 403 email_unverified).",
                 "produces": [
                     "application/json"
                 ],
@@ -3016,7 +3309,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Replaces your display name and, when sent, the currency amounts are shown in (RSD, EUR, USD, CHF or GBP), the secondary currency the app can switch them to (\"\" clears it; not the display currency, code same_currency) and whose expenses your monthly report covers. A personal household still named after you follows.",
+                "description": "Replaces your display name and, when sent, the currency amounts are shown in (RSD, EUR, USD, CHF or GBP), the secondary currency the app can switch them to (\"\" clears it; not the display currency, code same_currency), whose expenses your monthly report covers, and which notification emails you want (email_notifications: only the fields sent change). A personal household still named after you follows.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3065,6 +3358,63 @@
                     },
                     "422": {
                         "description": "Invalid display name (code validation_error)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/profile/email": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Needs your password. A confirmation link (valid for 24 hours) goes to the new address and a notice to the current one; the address changes only when the link is opened (POST /api/v1/auth/email/confirm). Works while your address is unverified, to fix a mistyped one. Addresses at disposable-mail services are refused.",
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "profile"
+                ],
+                "summary": "Change your email address",
+                "parameters": [
+                    {
+                        "description": "New address and your password",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/ChangeEmailRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "Link sent to the new address"
+                    },
+                    "401": {
+                        "description": "Not signed in, or wrong password (invalid_credentials)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "409": {
+                        "description": "Another account has the address (email_taken), or the server sends no email (email_disabled)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "422": {
+                        "description": "A disposable-mail address (disposable_email), your current address (same_email), or invalid fields (validation_error)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests from this IP (code rate_limited)",
                         "schema": {
                             "$ref": "#/definitions/Problem"
                         }
@@ -3668,6 +4018,15 @@
         }
     },
     "definitions": {
+        "AuthOptions": {
+            "type": "object",
+            "properties": {
+                "email": {
+                    "description": "Email is true when the server sends email: addresses are verified,\nand forgotten passwords can be reset by email.",
+                    "type": "boolean"
+                }
+            }
+        },
         "Category": {
             "type": "object",
             "properties": {
@@ -3756,6 +4115,22 @@
                 }
             }
         },
+        "ChangeEmailRequest": {
+            "type": "object",
+            "required": [
+                "email",
+                "password"
+            ],
+            "properties": {
+                "email": {
+                    "type": "string",
+                    "example": "ana.nova@example.com"
+                },
+                "password": {
+                    "type": "string"
+                }
+            }
+        },
         "CreateExpenseItem": {
             "type": "object",
             "required": [
@@ -3834,6 +4209,46 @@
                 "total": {
                     "type": "integer",
                     "example": 45000
+                }
+            }
+        },
+        "EmailAddress": {
+            "type": "object",
+            "properties": {
+                "email": {
+                    "type": "string",
+                    "example": "ana@example.com"
+                }
+            }
+        },
+        "EmailNotifications": {
+            "type": "object",
+            "properties": {
+                "household": {
+                    "description": "Household: someone joined your household, or you were removed.",
+                    "type": "boolean"
+                },
+                "monthly_report": {
+                    "description": "MonthlyReport: the monthly report, its PDF attached.",
+                    "type": "boolean"
+                },
+                "security": {
+                    "description": "Security: a sign-in on a new device, password and two-factor\nchanges.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "EmailNotificationsUpdate": {
+            "type": "object",
+            "properties": {
+                "household": {
+                    "type": "boolean"
+                },
+                "monthly_report": {
+                    "type": "boolean"
+                },
+                "security": {
+                    "type": "boolean"
                 }
             }
         },
@@ -3995,6 +4410,18 @@
                 "pointer": {
                     "type": "string",
                     "example": "/password"
+                }
+            }
+        },
+        "ForgotPasswordRequest": {
+            "type": "object",
+            "required": [
+                "email"
+            ],
+            "properties": {
+                "email": {
+                    "type": "string",
+                    "example": "ana@example.com"
                 }
             }
         },
@@ -4220,6 +4647,14 @@
         "Me": {
             "type": "object",
             "properties": {
+                "email_required": {
+                    "description": "EmailRequired is true when the server sends email, so the address\nmust be verified before the app can be used.",
+                    "type": "boolean"
+                },
+                "email_verified": {
+                    "description": "EmailVerified is false while the address is unconfirmed; with\nEmailRequired, the app then only allows verifying it.",
+                    "type": "boolean"
+                },
                 "id": {
                     "type": "string"
                 }
@@ -4401,6 +4836,18 @@
                 },
                 "email": {
                     "type": "string"
+                },
+                "email_notifications": {
+                    "description": "EmailNotifications are the notification emails the user wants.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/EmailNotifications"
+                        }
+                    ]
+                },
+                "email_verified": {
+                    "description": "EmailVerified is true once the address was confirmed by a mailed\nlink. While the server sends email, unverified users can only\nverify (or change the address).",
+                    "type": "boolean"
                 },
                 "id": {
                     "type": "string"
@@ -4592,6 +5039,29 @@
                 "limit": {
                     "type": "integer",
                     "example": 10
+                }
+            }
+        },
+        "ResetPasswordRequest": {
+            "type": "object",
+            "required": [
+                "password",
+                "token"
+            ],
+            "properties": {
+                "password": {
+                    "type": "string",
+                    "maxLength": 1024,
+                    "minLength": 8
+                },
+                "token": {
+                    "description": "Token is from the reset link (/reset-password?token=…).",
+                    "type": "string"
+                },
+                "totp_code": {
+                    "description": "TOTPCode is required when two-factor is on (code totp_required).",
+                    "type": "string",
+                    "example": "123456"
                 }
             }
         },
@@ -5157,6 +5627,17 @@
                 }
             }
         },
+        "TokenRequest": {
+            "type": "object",
+            "required": [
+                "token"
+            ],
+            "properties": {
+                "token": {
+                    "type": "string"
+                }
+            }
+        },
         "UnreadCount": {
             "type": "object",
             "properties": {
@@ -5262,6 +5743,14 @@
                 },
                 "display_name": {
                     "type": "string"
+                },
+                "email_notifications": {
+                    "description": "EmailNotifications turns notification emails on or off; omitted,\nor a field of it omitted, it stays as it is.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/EmailNotificationsUpdate"
+                        }
+                    ]
                 },
                 "report_scope": {
                     "description": "ReportScope is whose expenses the monthly report covers: the\nhousehold's or only your own; omitted, it stays as it is.",

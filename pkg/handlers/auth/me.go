@@ -10,22 +10,36 @@ import (
 	dto "sitnis/pkg/dto/auth"
 )
 
-// Me returns the authenticated principal.
+// EmailVerifier is a principal that knows whether its address is
+// verified; identity.User implements it.
+type EmailVerifier interface {
+	IsEmailVerified() bool
+}
+
+// Me returns the authenticated principal, with whether its address is
+// verified and whether the server requires that (it sends email). A nil
+// svc means a server without email.
 //
-//	@Summary	Current principal
-//	@Tags		auth
-//	@Produce	json
-//	@Security	BearerAuth
-//	@Success	200	{object}	apidoc.Envelope{data=dto.Me}
-//	@Failure	401	{object}	apidoc.Problem	"Not signed in"
-//	@Router		/api/v1/me [get]
-func Me() sienna.HandlerFunc {
+//	@Summary		Current principal
+//	@Description	email_verified is whether the address is confirmed; email_required is whether the server sends email, in which case an unverified user may only verify it (other requests answer 403 email_unverified).
+//	@Tags			auth
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Success		200	{object}	apidoc.Envelope{data=dto.Me}
+//	@Failure		401	{object}	apidoc.Problem	"Not signed in"
+//	@Router			/api/v1/me [get]
+func Me(svc EmailService) sienna.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) error {
 		p := auth.Current(r.Context())
 		if p == nil {
 			return sienna.Unauthorized("Authentication is required.")
 		}
 
-		return sienna.OK(w, dto.Me{ID: p.PrincipalID()})
+		out := dto.Me{ID: p.PrincipalID(), EmailRequired: svc != nil && svc.EmailEnabled()}
+		if v, ok := p.(EmailVerifier); ok {
+			out.EmailVerified = v.IsEmailVerified()
+		}
+
+		return sienna.OK(w, out)
 	}
 }

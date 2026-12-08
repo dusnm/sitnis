@@ -94,6 +94,13 @@ func Serve(res container.Resources, version string, _ []string) int {
 		c.MonthlyReportsScheduler().Start()
 	}
 
+	// Send queued email (verification links, notifications).
+	if c.Config.SMTP.Enabled() {
+		c.EmailWorker().Start()
+	} else {
+		logger.Info("APP_SMTP_* not set; no email is sent and addresses are not verified")
+	}
+
 	if !c.Config.VAPID.Enabled() {
 		logger.Info("APP_VAPID_* not set; notifications stay in the app's inbox (no push)")
 	}

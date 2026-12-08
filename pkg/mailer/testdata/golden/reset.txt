@@ -1,0 +1,24 @@
+Subject: Promena lozinke
+
+Zdravo, Ana Petrović!
+
+Neko je zatražio promenu lozinke za vaš nalog na Sitnišu. Ako ste to bili vi,
+izaberite novu lozinku na ovoj adresi:
+
+https://sitnis.example.com/reset-password?token=r3s3t
+
+Link važi 1 sat i radi samo jednom. Ako niste tražili promenu, zanemarite ovu
+poruku; vaša lozinka ostaje ista.
+
+--
+Sitniš
+Ova poruka je poslata automatski sa sitnis.example.com.
+
+Podešavanja obaveštenja:
+https://sitnis.example.com/settings#obavestenja
+
+Odjava od obaveštenja e-poštom:
+https://sitnis.example.com/email/unsubscribe/tok_AbC-123
+
+Poruke potrebne za nalog, kao što su potvrda adrese i zaboravljena lozinka,
+stižu i posle odjave.

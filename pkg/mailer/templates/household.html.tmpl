@@ -1,0 +1,22 @@
+{{define "subject"}}
+{{- if eq .Event "member_joined"}}{{.Member}} se pridružio/la domaćinstvu {{.Household}}
+{{- else}}Uklonjeni ste iz domaćinstva {{.Household}}{{end}}
+{{- end}}
+{{define "preheader"}}
+{{- if eq .Event "member_joined"}}Od sada zajedno vodite troškove domaćinstva.
+{{- else}}Vaši troškovi su prešli u novo, lično domaćinstvo.{{end}}
+{{- end}}
+{{define "content"}}
+{{- if eq .Event "member_joined"}}
+<h1 class="text" style="{{style "h1"}}">Novi član domaćinstva</h1>
+{{template "greeting" .}}
+<p class="text" style="{{style "p"}}"><strong class="text" style="{{style "strong"}}">{{.Member}}</strong> se pridružio/la domaćinstvu <strong class="text" style="{{style "strong"}}">{{.Household}}</strong>. Od sada zajedno vodite troškove.</p>
+{{template "button" (button .HouseholdURL "Otvori domaćinstvo")}}
+<p class="muted" style="{{style "small"}}">Ako ne poznajete ovu osobu, uklonite je na stranici domaćinstva.</p>
+{{- else}}
+<h1 class="text" style="{{style "h1"}}">Uklonjeni ste iz domaćinstva</h1>
+{{template "greeting" .}}
+<p class="text" style="{{style "p"}}">Uklonjeni ste iz domaćinstva <strong class="text" style="{{style "strong"}}">{{.Household}}</strong>, pa njegove troškove više ne vidite. Troškovi koje ste vi dodali prešli su sa vama u novo, lično domaćinstvo.</p>
+{{template "button" (button .HouseholdURL "Otvori domaćinstvo")}}
+{{- end}}
+{{end}}

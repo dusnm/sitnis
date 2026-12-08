@@ -1,0 +1,24 @@
+Subject: Potvrdite adresu e-pošte
+
+Zdravo, Ana Petrović!
+
+Hvala što koristite Sitniš. Da bismo bili sigurni da je ova adresa vaša,
+potvrdite je otvaranjem ovog linka:
+
+https://sitnis.example.com/verify-email?token=v3r1fy
+
+Link važi 48 sati. Ako niste napravili nalog na Sitnišu, slobodno zanemarite
+ovu poruku.
+
+--
+Sitniš
+Ova poruka je poslata automatski sa sitnis.example.com.
+
+Podešavanja obaveštenja:
+https://sitnis.example.com/settings#obavestenja
+
+Odjava od obaveštenja e-poštom:
+https://sitnis.example.com/email/unsubscribe/tok_AbC-123
+
+Poruke potrebne za nalog, kao što su potvrda adrese i zaboravljena lozinka,
+stižu i posle odjave.

@@ -20,6 +20,12 @@ import (
 // Me is the body of GET /api/v1/me: the authenticated principal.
 type Me struct {
 	ID string `json:"id"`
+	// EmailVerified is false while the address is unconfirmed; with
+	// EmailRequired, the app then only allows verifying it.
+	EmailVerified bool `json:"email_verified"`
+	// EmailRequired is true when the server sends email, so the address
+	// must be verified before the app can be used.
+	EmailRequired bool `json:"email_required"`
 } //	@name	Me
 
 // RegisterRequest is the body of POST /api/v1/auth/register.
@@ -235,6 +241,66 @@ func (r TOTPDisableRequest) Validate() error {
 
 	if r.Code == "" {
 		v.Add("/code", "is required")
+	}
+
+	return v.Err()
+}
+
+// Options is the body of GET /api/v1/auth/options: what this server
+// offers before signing in.
+type Options struct {
+	// Email is true when the server sends email: addresses are verified,
+	// and forgotten passwords can be reset by email.
+	Email bool `json:"email"`
+} //	@name	AuthOptions
+
+// TokenRequest carries a one-time token from a mailed link: the body of
+// POST /api/v1/auth/email/verify and /api/v1/auth/email/confirm.
+type TokenRequest struct {
+	Token string `json:"token" validate:"required"`
+} //	@name	TokenRequest
+
+// Validate implements sienna.Validator.
+func (r TokenRequest) Validate() error {
+	var v sienna.ValidationError
+	if r.Token == "" || len(r.Token) > 200 {
+		v.Add("/token", "is required")
+	}
+
+	return v.Err()
+}
+
+// ForgotPasswordRequest is the body of POST /api/v1/auth/password/forgot.
+type ForgotPasswordRequest struct {
+	Email string `json:"email" validate:"required" example:"ana@example.com"`
+} //	@name	ForgotPasswordRequest
+
+// Validate implements sienna.Validator.
+func (r ForgotPasswordRequest) Validate() error {
+	var v sienna.ValidationError
+	users.CheckEmail(&v, "/email", r.Email)
+
+	return v.Err()
+}
+
+// ResetPasswordRequest is the body of POST /api/v1/auth/password/reset.
+type ResetPasswordRequest struct {
+	// Token is from the reset link (/reset-password?token=…).
+	Token    string `json:"token" validate:"required"`
+	Password string `json:"password" validate:"required" minLength:"8" maxLength:"1024"`
+	// TOTPCode is required when two-factor is on (code totp_required).
+	TOTPCode string `json:"totp_code,omitempty" example:"123456"`
+} //	@name	ResetPasswordRequest
+
+// Validate implements sienna.Validator.
+func (r ResetPasswordRequest) Validate() error {
+	var v sienna.ValidationError
+	if r.Token == "" || len(r.Token) > 200 {
+		v.Add("/token", "is required")
+	}
+
+	if len(r.Password) < 8 || len(r.Password) > 1024 {
+		v.Add("/password", "must be 8 to 1024 bytes")
 	}
 
 	return v.Err()

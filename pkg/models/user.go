@@ -24,7 +24,15 @@ type User struct {
 	SecondaryCurrency string
 	// ReportScope is whose expenses the user's monthly report covers.
 	ReportScope ReportScope
+	// EmailVerifiedAt is when the user confirmed Email by a mailed link;
+	// zero while unverified.
+	EmailVerifiedAt time.Time
+	// EmailPrefs are the notification emails the user wants.
+	EmailPrefs EmailPrefs
 }
+
+// EmailVerified reports whether the user's address is confirmed.
+func (u User) EmailVerified() bool { return !u.EmailVerifiedAt.IsZero() }
 
 // Argon2Params are the Argon2id cost parameters a password hash was made
 // with.

@@ -1,0 +1,22 @@
+Subject: Marko se pridružio/la domaćinstvu Petrovići
+
+Zdravo, Ana Petrović!
+
+Marko se pridružio/la domaćinstvu Petrovići. Od sada zajedno vodite troškove.
+
+Ako ne poznajete ovu osobu, uklonite je na stranici domaćinstva:
+
+https://sitnis.example.com/household
+
+--
+Sitniš
+Ova poruka je poslata automatski sa sitnis.example.com.
+
+Podešavanja obaveštenja:
+https://sitnis.example.com/settings#obavestenja
+
+Odjava od obaveštenja e-poštom:
+https://sitnis.example.com/email/unsubscribe/tok_AbC-123
+
+Poruke potrebne za nalog, kao što su potvrda adrese i zaboravljena lozinka,
+stižu i posle odjave.

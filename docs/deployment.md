@@ -92,6 +92,49 @@ Optional settings:
   push service can reach you, as `mailto:you@example.com` or an `https://`
   URL. Keep the same keys afterwards: new ones turn off notifications on
   every device until each turns them on again.
+- `APP_SMTP_*` and `APP_PUBLIC_URL`: email. See [Email](#email) below.
+
+### Email
+
+With a mail server configured, Sitniš verifies addresses, resets forgotten
+passwords and changes addresses by emailed links, and sends notification
+emails: the monthly report with its PDF attached, security alerts (sign-in
+on a new device, password and two-factor changes) and household changes.
+Each user turns the notification emails on or off in Podešavanja →
+Obaveštenja, or with the one-click unsubscribe link at the bottom of every
+email; mail the account needs (verification, password reset) is always sent.
+Without `APP_SMTP_HOST` the app sends no email and doesn't verify addresses.
+
+**While email is on, new users must confirm their address before they can
+use the app.** Accounts from before 0.0.19 count as confirmed. Accounts
+made while email was off are asked to confirm once it's turned on.
+
+| Setting | |
+|---|---|
+| `APP_SMTP_HOST` | The mail server, e.g. `smtp.example.com`. Empty turns email off. |
+| `APP_SMTP_PORT` | Default 587. |
+| `APP_SMTP_SECURITY` | `starttls` (the default; the server must offer it), `tls` (the default on port 465), or `none`, allowed only for a server on the same machine. |
+| `APP_SMTP_USERNAME`, `APP_SMTP_PASSWORD` | Set both to sign in, or neither. |
+| `APP_SMTP_FROM` | The sender, e.g. `Sitniš <sitnis@example.com>`. |
+| `APP_PUBLIC_URL` | The site's address, e.g. `https://sitnis.example.com`, for links in emails. Required with `APP_SMTP_HOST`. |
+| `APP_EMAIL_BLOCKED_DOMAINS`, `APP_EMAIL_ALLOWED_DOMAINS` | Registration refuses addresses at disposable-mail services (a bundled list: mailinator.com and thousands more), with or without email. Add domains to refuse, or exempt some, comma-separated. |
+
+Send a test email after starting:
+
+```sh
+docker compose -f docker/prod/docker-compose.yml exec sitnis /bin/sitnis mail-test -to you@example.com
+```
+
+It prints the server's answer when sending fails. Mail is sent in the
+background and retried for about a day when the server is unavailable.
+For it to reach inboxes rather than spam, send from a domain whose SPF,
+DKIM and DMARC records allow the mail server (your provider documents
+them). When someone can't receive the verification email, confirm their
+address by hand:
+
+```sh
+docker compose -f docker/prod/docker-compose.yml exec sitnis /bin/sitnis verify-email -email ana@example.com
+```
 
 ## 3. Start
 
@@ -178,7 +221,9 @@ notifications and push). Upgrading to 0.0.8 or later from an older
 version needs `docs/upgrade/0.0.8.sql` (the secondary currency), and to
 0.0.12 or later `docs/upgrade/0.0.12.sql` (category groups, and
 learning categories from your choices), and to 0.0.17 or later
-`docs/upgrade/0.0.17.sql` (a category group for receipts without items).
+`docs/upgrade/0.0.17.sql` (a category group for receipts without items),
+and to 0.0.19 or later `docs/upgrade/0.0.19.sql` (email; existing accounts
+are marked confirmed).
 Run the files in order, skipping those for versions you already have.
 
 ## Backups

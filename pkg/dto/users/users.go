@@ -2,6 +2,7 @@
 package users
 
 import (
+	"net/mail"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -28,6 +29,83 @@ type UpdateRequest struct {
 	// ReportScope is whose expenses the monthly report covers: the
 	// household's or only your own; omitted, it stays as it is.
 	ReportScope string `json:"report_scope,omitempty" enums:"household,own" example:"household"`
+	// EmailNotifications turns notification emails on or off; omitted,
+	// or a field of it omitted, it stays as it is.
+	EmailNotifications *EmailNotificationsUpdate `json:"email_notifications,omitempty"`
+}
+
+// EmailNotificationsUpdate changes which notification emails the user
+// wants; an omitted field stays as it is.
+type EmailNotificationsUpdate struct {
+	MonthlyReport *bool `json:"monthly_report,omitempty"`
+	Security      *bool `json:"security,omitempty"`
+	Household     *bool `json:"household,omitempty"`
+} //	@name	EmailNotificationsUpdate
+
+// Apply returns p with the fields set in u changed.
+func (u EmailNotificationsUpdate) Apply(p models.EmailPrefs) models.EmailPrefs {
+	if u.MonthlyReport != nil {
+		p.Reports = *u.MonthlyReport
+	}
+
+	if u.Security != nil {
+		p.Security = *u.Security
+	}
+
+	if u.Household != nil {
+		p.Household = *u.Household
+	}
+
+	return p
+}
+
+// EmailNotifications are the notification emails the user wants. Mail
+// the account needs (address verification, password reset, address
+// change) is always sent.
+type EmailNotifications struct {
+	// MonthlyReport: the monthly report, its PDF attached.
+	MonthlyReport bool `json:"monthly_report"`
+	// Security: a sign-in on a new device, password and two-factor
+	// changes.
+	Security bool `json:"security"`
+	// Household: someone joined your household, or you were removed.
+	Household bool `json:"household"`
+} //	@name	EmailNotifications
+
+// FromEmailPrefs converts preferences for an API response.
+func FromEmailPrefs(p models.EmailPrefs) EmailNotifications {
+	return EmailNotifications{MonthlyReport: p.Reports, Security: p.Security, Household: p.Household}
+}
+
+// ChangeEmailRequest is the body of PUT /api/v1/profile/email: asks to
+// change the account's address. A link goes to the new address; the
+// address changes when it is opened.
+type ChangeEmailRequest struct {
+	Email    string `json:"email" validate:"required" example:"ana.nova@example.com"`
+	Password string `json:"password" validate:"required"`
+} //	@name	ChangeEmailRequest
+
+// Validate implements sienna.Validator.
+func (r ChangeEmailRequest) Validate() error {
+	var v sienna.ValidationError
+	CheckEmail(&v, "/email", r.Email)
+
+	if r.Password == "" {
+		v.Add("/password", "is required")
+	}
+
+	return v.Err()
+}
+
+// MaxEmail is the longest email address, in bytes (RFC 5321).
+const MaxEmail = 254
+
+// CheckEmail adds a problem to v when email is not a bare address
+// (user@domain, no name or brackets), or is too long.
+func CheckEmail(v *sienna.ValidationError, pointer, email string) {
+	if a, err := mail.ParseAddress(email); err != nil || a.Address != email || len(email) > MaxEmail {
+		v.Add(pointer, "must be an email address")
+	}
 }
 
 // Validate implements sienna.Validator.
@@ -133,6 +211,12 @@ type OwnProfile struct {
 	PhotoVersion string `json:"photo_version,omitempty"`
 	TOTPEnabled  bool   `json:"totp_enabled"`
 	Invites      Quota  `json:"invites"`
+	// EmailVerified is true once the address was confirmed by a mailed
+	// link. While the server sends email, unverified users can only
+	// verify (or change the address).
+	EmailVerified bool `json:"email_verified"`
+	// EmailNotifications are the notification emails the user wants.
+	EmailNotifications EmailNotifications `json:"email_notifications"`
 } //	@name	Profile
 
 // Quota is how many registration invites the user may issue.
@@ -144,14 +228,16 @@ type Quota struct {
 // FromOwn converts the user's own profile.
 func FromOwn(u models.User, totp bool, invitesLeft int) OwnProfile {
 	return OwnProfile{
-		ID:                dto.FormatID(u.ID),
-		Email:             u.Email,
-		DisplayName:       u.DisplayName,
-		Currency:          u.Currency,
-		SecondaryCurrency: u.SecondaryCurrency,
-		ReportScope:       string(u.ReportScope),
-		PhotoVersion:      models.PhotoVersion(u.PhotoKey),
-		TOTPEnabled:       totp,
-		Invites:           Quota{Limit: models.InvitesPerUser, Left: invitesLeft},
+		ID:                 dto.FormatID(u.ID),
+		Email:              u.Email,
+		DisplayName:        u.DisplayName,
+		Currency:           u.Currency,
+		SecondaryCurrency:  u.SecondaryCurrency,
+		ReportScope:        string(u.ReportScope),
+		PhotoVersion:       models.PhotoVersion(u.PhotoKey),
+		TOTPEnabled:        totp,
+		Invites:            Quota{Limit: models.InvitesPerUser, Left: invitesLeft},
+		EmailVerified:      u.EmailVerified(),
+		EmailNotifications: FromEmailPrefs(u.EmailPrefs),
 	}
 }

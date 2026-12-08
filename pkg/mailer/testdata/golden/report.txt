@@ -1,0 +1,26 @@
+Subject: Mesečni izveštaj za novembar 2026.
+
+Zdravo, Ana Petrović!
+
+Izveštaj za novembar 2026. je spreman i obuhvata troškove domaćinstva
+Petrovići.
+
+Ukupno potrošeno: 45.320,50 RSD
+
+Izveštaj u PDF-u je u prilogu ove poruke, a naći ćete ga i u obaveštenjima u
+aplikaciji:
+
+https://sitnis.example.com/inbox
+
+--
+Sitniš
+Ova poruka je poslata automatski sa sitnis.example.com.
+
+Podešavanja obaveštenja:
+https://sitnis.example.com/settings#obavestenja
+
+Odjava od obaveštenja e-poštom:
+https://sitnis.example.com/email/unsubscribe/tok_AbC-123
+
+Poruke potrebne za nalog, kao što su potvrda adrese i zaboravljena lozinka,
+stižu i posle odjave.

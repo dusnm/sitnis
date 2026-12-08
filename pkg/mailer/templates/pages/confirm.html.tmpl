@@ -1,0 +1,9 @@
+{{define "title"}}Odjava od obaveštenja e-poštom{{end}}
+{{define "content"}}
+<h1>Odjava od obaveštenja e-poštom</h1>
+<p>Adresa <strong>{{.Email}}</strong> više neće dobijati obaveštenja: mesečne izveštaje, bezbednosna upozorenja i vesti o domaćinstvu.</p>
+<form method="post" action="{{.UnsubscribeURL}}">
+<button type="submit">Odjavi me</button>
+</form>
+<p class="muted">Poruke potrebne za nalog (potvrda adrese, zaboravljena lozinka) i dalje stižu. Pojedinačna obaveštenja birate u <a href="{{.SettingsURL}}">podešavanjima</a>.</p>
+{{end}}

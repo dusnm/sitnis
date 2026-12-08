@@ -31,7 +31,7 @@ func router() *sienna.Router {
 	})))
 	r.Route("/api/v1", func(api *sienna.Router) {
 		api.API()
-		api.Get("/me", handlers.Me(), auth.Require())
+		api.Get("/me", handlers.Me(nil), auth.Require())
 	})
 
 	return r

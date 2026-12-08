@@ -11,7 +11,8 @@
 	import { untrack } from 'svelte';
 	import { loadCategories, resetCategories } from '#lib/categories.svelte.ts';
 	import { initials } from '#lib/format.ts';
-	import { loadHousehold, session, signOut } from '#lib/session.svelte.ts';
+	import { emailGated, gateRedirect } from '#lib/email.ts';
+	import { loadHousehold, loadMe, session, signOut } from '#lib/session.svelte.ts';
 	import { apply, loadSettings } from '#lib/settings.svelte.ts';
 	import { clearPhotos } from '#lib/avatars.ts';
 	import Avatar from '#lib/components/Avatar.svelte';
@@ -23,15 +24,20 @@
 
 	let { children } = $props();
 
-	// Sign-in pages, for the signed out only; open pages, for everyone.
-	const publicPaths = ['/login', '/register'];
+	// Sign-in pages, for the signed out only; open pages, for everyone; the
+	// pages of links from mail, for everyone and shown like the sign-in pages.
+	const publicPaths = ['/login', '/register', '/forgot-password'];
 	const openPaths = ['/about'];
+	const mailPaths = ['/verify-email', '/confirm-email', '/reset-password'];
 	const isPublic = $derived(publicPaths.includes(page.url.pathname));
 	const isOpen = $derived(openPaths.includes(page.url.pathname));
+	const isMail = $derived(mailPaths.includes(page.url.pathname));
+	// An unconfirmed address blocks the app (when the server sends email).
+	const gated = $derived(session.signedIn && emailGated(session.me));
 
 	// Signed out: only the sign-in pages. Signed in: not those.
 	$effect(() => {
-		if (!session.signedIn && !isPublic && !isOpen) {
+		if (!session.signedIn && !isPublic && !isOpen && !isMail) {
 			const next = page.url.pathname + page.url.search;
 			goto(`/login${next !== '/' ? `?next=${encodeURIComponent(next)}` : ''}`, { replace: true });
 		} else if (session.signedIn && isPublic) {
@@ -39,19 +45,30 @@
 			// so this runs first: go where the sign-in page was asked to.
 			const n = page.url.searchParams.get('next');
 			goto(n && n.startsWith('/') && !n.startsWith('//') ? n : '/home', { replace: true });
+		} else if (session.signedIn) {
+			const to = gateRedirect(page.url.pathname, session.me);
+			if (to) goto(to, { replace: true });
 		}
 	});
 
-	// Runs when signing in or out only: the loaders read and write state
-	// that mustn't make this run again.
+	// Whether the address must be confirmed first: on signing in.
+	$effect(() => {
+		if (session.signedIn) untrack(() => loadMe().catch(() => {}));
+	});
+
+	// Runs when signing in or out, and when the address gets confirmed,
+	// only: the loaders read and write state that mustn't make this run
+	// again. An unconfirmed account loads only what the server allows it.
 	$effect(() => {
 		const signedIn = session.signedIn;
+		const blocked = gated;
 		untrack(() => {
 			if (signedIn) {
-				loadHousehold().catch(() => {});
-				loadCategories().catch(() => {});
 				loadSettings().catch(() => {});
 				loadProfile().catch(() => {});
+				if (blocked) return;
+				loadHousehold().catch(() => {});
+				loadCategories().catch(() => {});
 				loadRates();
 				refreshUnread();
 			} else {
@@ -73,8 +90,11 @@
 
 		const visible = () => {
 			if (document.visibilityState !== 'visible') return;
-			refreshUnread();
+			// The address may have been confirmed on another device.
+			loadMe().catch(() => {});
 			loadProfile().catch(() => {});
+			if (gated) return;
+			refreshUnread();
 			loadHousehold().catch(() => {});
 		};
 		const message = (e: MessageEvent) => {
@@ -161,7 +181,7 @@
      installed app. Draws nothing. -->
 <div class="remove-blur" aria-hidden="true"></div>
 
-{#if session.signedIn && !isPublic}
+{#if session.signedIn && !isPublic && !isMail && !gated}
 	<header class="top">
 		<div class="inner">
 			<a class="brand" href="/home"><img class="logo" src="/favicon.svg" alt="" width="28" height="28" /> Sitniš</a>
@@ -225,16 +245,18 @@
 			</a>
 		{/each}
 	</nav>
-{:else if isPublic}
+{:else if isPublic || isMail}
 	<main class="auth">
 		{@render children()}
 		{@render footer()}
 	</main>
-{:else if isOpen}
+{:else if isOpen || gated}
+	<!-- Signed in with an unconfirmed address (settings, about): the way back is the confirmation. -->
+	{@const home = gated ? '/verify-email' : '/login'}
 	<header class="top">
 		<div class="inner">
-			<a class="brand" href="/login"><img class="logo" src="/favicon.svg" alt="" width="28" height="28" /> Sitniš</a>
-			<a class="btn small" href="/login">Prijava</a>
+			<a class="brand" href={home}><img class="logo" src="/favicon.svg" alt="" width="28" height="28" /> Sitniš</a>
+			<a class="btn small" href={home}>{gated ? 'Potvrda adrese' : 'Prijava'}</a>
 		</div>
 	</header>
 	<main class="page open">
