@@ -14,6 +14,7 @@ import (
 	invitesrepo "sitnis/pkg/repositories/invites"
 	"sitnis/pkg/services/auth"
 	categorysvc "sitnis/pkg/services/categories"
+	"sitnis/pkg/services/dataexport"
 	"sitnis/pkg/services/expenses"
 	"sitnis/pkg/services/households"
 	invitesvc "sitnis/pkg/services/invites"
@@ -97,6 +98,12 @@ var rules = []rule{
 	{expenses.ErrGroupNotOwned, http.StatusUnprocessableEntity, "The category group does not exist.", "group_not_found"},
 	{expenses.ErrOwnerNotMember, http.StatusUnprocessableEntity, "The expense's owner must be a member of your household.", "owner_not_member"},
 	{expensesrepo.ErrNotMember, http.StatusUnprocessableEntity, "The expense's owner must be a member of your household.", "owner_not_member"},
+	{auth.ErrConfirmationRequired, http.StatusUnprocessableEntity, "To delete the account, type the confirmation phrase exactly.", "confirmation_required"},
+	{auth.ErrExportPending, http.StatusConflict, "Your data is still being prepared; you can delete the account once it's ready.", "export_pending"},
+	{auth.ErrGiveToNotMember, http.StatusUnprocessableEntity, "Expenses can only be given to another member of your household.", "owner_not_member"},
+	{dataexport.ErrNotFound, http.StatusNotFound, "The data export was not found.", ""},
+	{dataexport.ErrNotReady, http.StatusConflict, "The data export isn't ready, or has expired.", "export_not_ready"},
+	{dataexport.ErrTooSoon, http.StatusTooManyRequests, "You can ask for a copy of your data once a day.", "export_too_soon"},
 	{users.ErrSameCurrency, http.StatusUnprocessableEntity, "The secondary currency must differ from the display currency.", "same_currency"},
 	{users.ErrInvalidPhoto, http.StatusUnprocessableEntity, "The photo must be a JPEG, PNG, WebP or HEIF (HEIC) image.", "invalid_photo"},
 	{users.ErrPhotoTooLarge, http.StatusRequestEntityTooLarge, "The photo must be at most 15 MiB and 40 megapixels.", "photo_too_large"},

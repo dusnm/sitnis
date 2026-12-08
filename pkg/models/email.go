@@ -24,12 +24,17 @@ const (
 	// EmailHousehold is a household change: someone joined, or the user
 	// was removed.
 	EmailHousehold EmailKind = "household"
+	// EmailAccountDeleted confirms the account was deleted; sent right
+	// away, never queued (the queue's rows go with the account).
+	EmailAccountDeleted EmailKind = "account_deleted"
+	// EmailDataExport says a requested copy of the user's data is ready.
+	EmailDataExport EmailKind = "data_export"
 )
 
 // EmailKinds lists every kind.
 var EmailKinds = []EmailKind{
 	EmailVerify, EmailReset, EmailChangeConfirm, EmailChangeNotice, EmailPasswordChanged,
-	EmailReport, EmailSecurity, EmailHousehold,
+	EmailReport, EmailSecurity, EmailHousehold, EmailAccountDeleted, EmailDataExport,
 }
 
 // Critical reports whether the account needs this mail: it is sent even
@@ -37,7 +42,8 @@ var EmailKinds = []EmailKind{
 // an unverified address when it is about verifying one.
 func (k EmailKind) Critical() bool {
 	switch k {
-	case EmailVerify, EmailReset, EmailChangeConfirm, EmailChangeNotice, EmailPasswordChanged:
+	case EmailVerify, EmailReset, EmailChangeConfirm, EmailChangeNotice, EmailPasswordChanged,
+		EmailAccountDeleted, EmailDataExport:
 		return true
 	}
 

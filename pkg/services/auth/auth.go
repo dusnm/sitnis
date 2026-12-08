@@ -65,6 +65,10 @@ const (
 	SHA256Warning = "Use SHA-256 only if you know your authenticator app supports it; otherwise the codes will not work."
 )
 
+// DeletePhrase is what a user types to confirm deleting their account.
+// It is compared after trimming spaces, ignoring case.
+const DeletePhrase = "obriši moj nalog"
+
 var (
 	// ErrEmailTaken means an account with the email already exists.
 	ErrEmailTaken = errors.New("email already registered")
@@ -109,6 +113,18 @@ var (
 	// ErrInvalidTOTPSetup means the secret or algorithm sent back to
 	// confirm TOTP is malformed.
 	ErrInvalidTOTPSetup = errors.New("invalid totp secret or algorithm")
+
+	// ErrConfirmationRequired is an account deletion without the typed
+	// phrase DeletePhrase.
+	ErrConfirmationRequired = errors.New("account deletion not confirmed")
+
+	// ErrExportPending is an account deletion while a copy of the user's
+	// data is still being compiled.
+	ErrExportPending = errors.New("data export pending")
+
+	// ErrGiveToNotMember is an account deletion handing the expenses to
+	// someone outside the household, or to the user themself.
+	ErrGiveToNotMember = errors.New("give_to is not another household member")
 )
 
 // Users reads accounts.

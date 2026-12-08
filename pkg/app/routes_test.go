@@ -67,7 +67,9 @@ func TestCSRFTrustedOrigins(t *testing.T) {
 }
 
 func TestSwaggerMounted(t *testing.T) {
-	r := newRouter(t, &config.Config{})
+	// In development the spec is read from docs/api in the repository.
+	t.Chdir("../..")
+	r := newRouter(t, &config.Config{Dev: true})
 
 	for path, want := range map[string]int{
 		"/swagger/doc.json":   http.StatusOK,
@@ -78,6 +80,25 @@ func TestSwaggerMounted(t *testing.T) {
 		r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 		if rec.Code != want {
 			t.Errorf("%s: %d, want %d", path, rec.Code, want)
+		}
+	}
+}
+
+// Outside development the API docs aren't served: a plain 404, not the
+// app's page, even with the UI on /.
+func TestSwaggerHiddenInProduction(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte("<p>sitnis ui</p>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	r := newRouter(t, &config.Config{UIDir: dir})
+
+	for _, path := range []string{"/swagger/doc.json", "/swagger/index.html", "/swagger/", "/swagger"} {
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusNotFound || strings.Contains(rec.Body.String(), "sitnis ui") {
+			t.Errorf("%s: %d %q, want a plain 404", path, rec.Code, rec.Body.String())
 		}
 	}
 }

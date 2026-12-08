@@ -151,6 +151,30 @@ type PasswordChangedData struct {
 	IP   string
 }
 
+// AccountDeletedData is models.EmailAccountDeleted: the account was
+// deleted. It is sent once the account is gone, so it has no unsubscribe
+// link (Common.UnsubscribeURL stays empty).
+type AccountDeletedData struct {
+	Common
+	// Email is the deleted account's address.
+	Email string
+	When  time.Time
+	// GivenTo names the member the user's expenses went to; empty when
+	// they were deleted.
+	GivenTo string
+}
+
+// DataExportData is models.EmailDataExport: a copy of the user's data is
+// ready to download (signed in; the file isn't attached).
+type DataExportData struct {
+	Common
+	// Expires is when it is deleted, formatted, e.g. "15. decembra 2026."
+	Expires string
+	// FilesURL opens the Datoteke page at the export (SiteURL +
+	// "/files#podaci").
+	FilesURL string
+}
+
 // ReportData is models.EmailReport: the monthly report is ready.
 type ReportData struct {
 	Common

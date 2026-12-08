@@ -321,6 +321,10 @@ func TestEnqueuePreferences(t *testing.T) {
 			return &mailer.ReportData{}
 		case models.EmailSecurity:
 			return &mailer.SecurityData{}
+		case models.EmailAccountDeleted:
+			return &mailer.AccountDeletedData{}
+		case models.EmailDataExport:
+			return &mailer.DataExportData{}
 		}
 
 		return &mailer.HouseholdData{}
@@ -344,15 +348,15 @@ func TestEnqueuePreferences(t *testing.T) {
 		{"verified, all on", verifiedUser(), models.EmailKinds},
 		{"unsubscribed", unsubscribed, []models.EmailKind{
 			models.EmailVerify, models.EmailReset, models.EmailChangeConfirm, models.EmailChangeNotice,
-			models.EmailPasswordChanged,
+			models.EmailPasswordChanged, models.EmailAccountDeleted, models.EmailDataExport,
 		}},
 		{"unverified", unverified, []models.EmailKind{
 			models.EmailVerify, models.EmailReset, models.EmailChangeConfirm, models.EmailChangeNotice,
-			models.EmailPasswordChanged,
+			models.EmailPasswordChanged, models.EmailAccountDeleted, models.EmailDataExport,
 		}},
 		{"only reports", onlyReports, []models.EmailKind{
 			models.EmailVerify, models.EmailReset, models.EmailChangeConfirm, models.EmailChangeNotice,
-			models.EmailPasswordChanged, models.EmailReport,
+			models.EmailPasswordChanged, models.EmailReport, models.EmailAccountDeleted, models.EmailDataExport,
 		}},
 	}
 

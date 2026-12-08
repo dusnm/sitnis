@@ -48,6 +48,9 @@ func samples() []sample {
 		{"password_changed", models.EmailPasswordChanged, &PasswordChangedData{Common: c, When: sampleTime, IP: "203.0.113.7"}},
 		{"report", models.EmailReport, &ReportData{Common: c, Month: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC), MonthName: "novembar 2026.", Total: "45.320,50 RSD", Household: "Petrovići", InboxURL: "https://sitnis.example.com/inbox", Attached: true}},
 		{"report-link", models.EmailReport, &ReportData{Common: c, Month: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC), MonthName: "novembar 2026.", Total: "3.456,00 RSD", InboxURL: "https://sitnis.example.com/inbox"}},
+		{"account_deleted", models.EmailAccountDeleted, &AccountDeletedData{Common: Common{SiteURL: c.SiteURL}, Email: "ana@example.com", When: sampleTime, GivenTo: "Marko"}},
+		{"account_deleted-all", models.EmailAccountDeleted, &AccountDeletedData{Common: Common{SiteURL: c.SiteURL}, Email: "ana@example.com", When: sampleTime}},
+		{"data_export", models.EmailDataExport, &DataExportData{Common: c, Expires: "15. decembra 2026.", FilesURL: "https://sitnis.example.com/files#podaci"}},
 	}
 	for _, e := range []SecurityEvent{SecurityNewSignIn, SecurityPasswordChanged, SecurityTOTPEnabled, SecurityTOTPDisabled} {
 		out = append(out, sample{"security-" + string(e), models.EmailSecurity, &SecurityData{
@@ -88,7 +91,7 @@ func TestRenderEveryKind(t *testing.T) {
 			}
 			seen[s.kind] = true
 
-			if got.UnsubscribeURL != unsubscribeURL {
+			if got.UnsubscribeURL != unsubscribeURL && s.kind != models.EmailAccountDeleted {
 				t.Errorf("UnsubscribeURL = %q, want the footer's %q", got.UnsubscribeURL, unsubscribeURL)
 			}
 
@@ -103,7 +106,7 @@ func TestRenderEveryKind(t *testing.T) {
 				if strings.Contains(body, "<no value>") {
 					t.Errorf("%s part has <no value>", part)
 				}
-				if !strings.Contains(body, unsubscribeURL) {
+				if !strings.Contains(body, unsubscribeURL) && s.kind != models.EmailAccountDeleted {
 					t.Errorf("%s part lacks the unsubscribe URL", part)
 				}
 				if !strings.Contains(body, "Ova poruka je poslata automatski sa sitnis.example.com.") {
@@ -111,7 +114,7 @@ func TestRenderEveryKind(t *testing.T) {
 				}
 			}
 
-			if !strings.Contains(got.Text, "\n"+unsubscribeURL+"\n") {
+			if s.kind != models.EmailAccountDeleted && !strings.Contains(got.Text, "\n"+unsubscribeURL+"\n") {
 				t.Error("text part: unsubscribe URL isn't on its own line")
 			}
 			for line := range strings.SplitSeq(got.Text, "\n") {

@@ -1,0 +1,8 @@
+{{define "subject"}}Vaš nalog je obrisan{{end}}
+{{define "preheader"}}Nalog i lični podaci su uklonjeni sa Sitniša.{{end}}
+{{define "content"}}
+<h1 class="text" style="{{style "h1"}}">Vaš nalog je obrisan</h1>
+<p class="text" style="{{style "p"}}">Nalog {{.Email}} obrisan je {{when .When}}, zajedno sa vašim ličnim podacima{{if .GivenTo}}. Vaše troškove ste predali članu domaćinstva {{.GivenTo}}{{else}} i vašim troškovima{{end}}.</p>
+<p class="text" style="{{style "p"}}">Troškovi koje ste uneli za druge članove domaćinstva ostaju njima. Ovo je poslednja poruka koju vam šaljemo.</p>
+{{template "warning" "Ako niste vi obrisali nalog, odmah se obratite administratoru ove instance Sitniša."}}
+{{end}}

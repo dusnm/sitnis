@@ -305,3 +305,30 @@ func (r ResetPasswordRequest) Validate() error {
 
 	return v.Err()
 }
+
+// DeleteAccountRequest deletes the signed-in user's account
+// (POST /api/v1/me/delete).
+type DeleteAccountRequest struct {
+	Password string `json:"password" validate:"required"`
+	// Code is a current TOTP code; required when two-factor is on.
+	Code string `json:"code,omitempty" example:"123456"`
+	// GiveTo is the household member who takes over the user's expenses;
+	// without it they are deleted with the account.
+	GiveTo string `json:"give_to,omitempty" format:"uuid"`
+	// Confirm is the phrase "obriši moj nalog", typed by the user (spaces
+	// around it and case don't matter). Anything else is refused with
+	// confirmation_required.
+	Confirm string `json:"confirm" validate:"required" example:"obriši moj nalog"`
+} //	@name	DeleteAccountRequest
+
+// Validate implements sienna.Validator. The phrase itself is checked by
+// the service, so a wrong one gets its own error code.
+func (r DeleteAccountRequest) Validate() error {
+	var v sienna.ValidationError
+
+	if r.Password == "" {
+		v.Add("/password", "is required")
+	}
+
+	return v.Err()
+}

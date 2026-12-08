@@ -213,10 +213,11 @@ cached for a year, everything else revalidated.
 The API is documented with [swag](https://github.com/swaggo/swag)
 annotations on the handlers (general information in `main.go`). Run
 `task swagger` after changing a handler or DTO; it writes a Swagger 2.0
-spec to `docs/api/swagger.json` and `.yaml`. The server shows it in Swagger
-UI at `/swagger/` (spec at `/swagger/doc.json`): embedded in the binary, and
-read from disk with `APP_DEV=1` so a regenerated spec shows without a
-rebuild. swag is pinned in `go.mod` as a tool (`go tool swag`).
+spec to `docs/api/swagger.json` and `.yaml`, the API's public reference.
+With `APP_DEV=1` the server shows it in Swagger UI at `/swagger/` (spec at
+`/swagger/doc.json`), read from disk so a regenerated spec shows without a
+rebuild; outside development `/swagger/` is a 404. swag is pinned in
+`go.mod` as a tool (`go tool swag`).
 
 - Response bodies are shown as `Envelope` composed with their payload,
   matching sienna's `{"data": ...}`; errors are `Problem`

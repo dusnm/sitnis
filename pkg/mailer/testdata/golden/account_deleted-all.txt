@@ -1,0 +1,14 @@
+Subject: Vaš nalog je obrisan
+
+Nalog ana@example.com obrisan je 2. 12. 2026. u 14:05, zajedno sa vašim ličnim
+podacima i vašim troškovima.
+
+Troškovi koje ste uneli za druge članove domaćinstva ostaju njima. Ovo je
+poslednja poruka koju vam šaljemo.
+
+Ako niste vi obrisali nalog, odmah se obratite administratoru ove instance
+Sitniša.
+
+--
+Sitniš
+Ova poruka je poslata automatski sa sitnis.example.com.

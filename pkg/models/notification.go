@@ -45,6 +45,9 @@ const (
 	// NotifyExpenseAssigned says another member added an expense for the
 	// user, or gave them one.
 	NotifyExpenseAssigned NotificationKind = "expense_assigned"
+	// NotifyDataExport says a copy of the user's data (ExportID) is ready
+	// to download.
+	NotifyDataExport NotificationKind = "data_export"
 )
 
 // Notification is an entry in a user's inbox: a kind and what it is
@@ -68,6 +71,8 @@ type Notification struct {
 	// and "" once they delete their account.
 	ActorID   pgtype.UUID
 	ActorName string
+	// ExportID is the data export a NotifyDataExport is about.
+	ExportID pgtype.UUID
 }
 
 // PushSubscription is a browser's Web Push subscription, valid while

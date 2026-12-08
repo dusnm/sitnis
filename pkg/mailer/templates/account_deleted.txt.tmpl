@@ -1,0 +1,8 @@
+{{define "subject"}}Vaš nalog je obrisan{{end}}
+{{define "content"}}
+Nalog {{.Email}} obrisan je {{when .When}}, zajedno sa vašim ličnim podacima{{if .GivenTo}}. Vaše troškove ste predali članu domaćinstva {{.GivenTo}}{{else}} i vašim troškovima{{end}}.
+
+Troškovi koje ste uneli za druge članove domaćinstva ostaju njima. Ovo je poslednja poruka koju vam šaljemo.
+
+Ako niste vi obrisali nalog, odmah se obratite administratoru ove instance Sitniša.
+{{end}}

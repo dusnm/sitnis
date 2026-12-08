@@ -56,6 +56,8 @@ var dataTypes = map[models.EmailKind]reflect.Type{
 	models.EmailReport:          reflect.TypeFor[*ReportData](),
 	models.EmailSecurity:        reflect.TypeFor[*SecurityData](),
 	models.EmailHousehold:       reflect.TypeFor[*HouseholdData](),
+	models.EmailAccountDeleted:  reflect.TypeFor[*AccountDeletedData](),
+	models.EmailDataExport:      reflect.TypeFor[*DataExportData](),
 }
 
 // pageStates lists the unsubscribe pages.

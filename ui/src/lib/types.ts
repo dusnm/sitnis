@@ -265,15 +265,41 @@ export interface MonthlyReport {
 /** An inbox entry; the app words it from its kind. */
 export interface Notification {
 	id: string;
-	/** expense_assigned: actor added expense for you, or gave it to you. */
-	kind: 'monthly_report' | 'expense_assigned';
+	/** expense_assigned: actor added expense for you, or gave it to you.
+	 * data_export: a copy of your data (export) is ready to download. */
+	kind: 'monthly_report' | 'expense_assigned' | 'data_export';
 	created_at: string;
 	read_at?: string;
 	report?: MonthlyReport;
 	expense?: { id: string; merchant: string; total: number; currency: string };
 	/** Absent once they deleted their account. */
 	actor?: { id: string; display_name: string };
+	/** The export a data_export is about. */
+	export?: { id: string; expires_at?: string };
 }
+
+/** A requested copy of the user's personal data (GET/POST /me/exports);
+ * once ready its ZIP is at /me/exports/{id}/zip until expires_at. */
+export interface DataExport {
+	id: string;
+	status: 'pending' | 'ready' | 'failed';
+	requested_at: string;
+	ready_at?: string;
+	expires_at?: string;
+	size?: number;
+}
+
+/** POST /me/delete: confirm is the phrase DELETE_PHRASE; code is needed
+ * when two-factor is on; give_to hands the user's expenses to a member. */
+export interface DeleteAccountRequest {
+	password: string;
+	code?: string;
+	give_to?: string;
+	confirm: string;
+}
+
+/** What a user types to confirm deleting their account. */
+export const DELETE_PHRASE = 'obriši moj nalog';
 
 export interface PushStatus {
 	enabled: boolean;

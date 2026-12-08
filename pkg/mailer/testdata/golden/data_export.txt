@@ -1,0 +1,21 @@
+Subject: Vaši podaci su spremni za preuzimanje
+
+Kopija vaših ličnih podataka koju ste zatražili je spremna. Preuzmite je u
+Sitnišu, u Datotekama, do 15. decembra 2026.; posle toga je brišemo:
+
+https://sitnis.example.com/files#podaci
+
+Iz bezbednosnih razloga datoteka nije priložena: za preuzimanje se prijavite.
+
+--
+Sitniš
+Ova poruka je poslata automatski sa sitnis.example.com.
+
+Podešavanja obaveštenja:
+https://sitnis.example.com/settings#obavestenja
+
+Odjava od obaveštenja e-poštom:
+https://sitnis.example.com/email/unsubscribe/tok_AbC-123
+
+Poruke potrebne za nalog, kao što su potvrda adrese i zaboravljena lozinka,
+stižu i posle odjave.

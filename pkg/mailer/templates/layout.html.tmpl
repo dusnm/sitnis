@@ -61,8 +61,10 @@ a[x-apple-data-detectors] { color: inherit !important; text-decoration: none !im
 <tr>
 <td class="muted" style="{{style "footer"}}">
 <p class="muted" style="{{style "footerP"}}">Ova poruka je poslata automatski sa {{host .SiteURL}}.</p>
+{{if .UnsubscribeURL -}}
 <p class="muted" style="{{style "footerP"}}">Ne želite obaveštenja e-poštom? <a href="{{.UnsubscribeURL}}" style="{{style "footLink"}}"><strong>Odjavite se jednim klikom</strong></a> · <a href="{{.SettingsURL}}" style="{{style "footLink"}}">Podešavanja obaveštenja</a></p>
 <p class="muted" style="{{style "footerP"}}">Poruke potrebne za nalog, kao što su potvrda adrese i zaboravljena lozinka, stižu i posle odjave.</p>
+{{end -}}
 </td>
 </tr>
 </table>

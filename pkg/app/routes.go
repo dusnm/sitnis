@@ -51,7 +51,14 @@ func New(c *container.Container) (*sienna.Router, error) {
 	r.Health("/healthz", sienna.HealthCheck{Name: "database", Check: dbCheck(c)})
 
 	r.Get("/.well-known/jwks.json", c.JWKSHandler())
-	r.Mount("/swagger", apidocs.Handler(c.APIDocs()))
+	// The API docs (Swagger UI) only in development; elsewhere a plain
+	// 404, never the app's page. docs/api/swagger.yaml is the reference.
+	if c.Config.Dev {
+		r.Mount("/swagger", apidocs.Handler(c.APIDocs()))
+	} else {
+		r.Get("/swagger", func(http.ResponseWriter, *http.Request) error { return sienna.ErrNotFound })
+		r.Mount("/swagger", http.NotFoundHandler())
+	}
 
 	// The web UI on /: in development proxied to Vite for hot reload, or
 	// the built files (APP_UI_DIR; the Docker image carries them).

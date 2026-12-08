@@ -1,0 +1,8 @@
+{{define "subject"}}Vaši podaci su spremni za preuzimanje{{end}}
+{{define "preheader"}}Preuzmite ih u Sitnišu do {{.Expires}}.{{end}}
+{{define "content"}}
+<h1 class="text" style="{{style "h1"}}">Vaši podaci su spremni</h1>
+<p class="text" style="{{style "p"}}">Kopija vaših ličnih podataka koju ste zatražili je spremna. Preuzmite je u Sitnišu, u Datotekama, do {{.Expires}}; posle toga je brišemo.</p>
+{{template "button" (button .FilesURL "Otvori Datoteke")}}
+<p class="text" style="{{style "p"}}">Iz bezbednosnih razloga datoteka nije priložena: za preuzimanje se prijavite.</p>
+{{end}}

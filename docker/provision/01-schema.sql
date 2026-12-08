@@ -425,21 +425,46 @@ CREATE TABLE monthly_reports (
     UNIQUE (user_id, month)
 );
 
+-- Copies of a user's personal data (GDPR / ZZPL access and portability),
+-- asked for in the app and compiled in the background into a ZIP kept in
+-- file storage under storage_key. 'pending' until the worker has built it
+-- ('ready') or given up ('failed'); while one is pending the account
+-- can't be deleted. Ready ones expire after a week. Server-only.
+CREATE TABLE data_exports (
+    id            uuid PRIMARY KEY DEFAULT uuidv7(),
+    user_id       uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    status        text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'ready', 'failed')),
+    storage_key   text CHECK (storage_key <> ''),
+    size          bigint CHECK (size > 0),
+    requested_at  timestamptz NOT NULL DEFAULT now(),
+    ready_at      timestamptz,
+    expires_at    timestamptz,
+    -- Why it failed, for the logs; not shown to the user.
+    error         text,
+    CHECK (status <> 'ready' OR (storage_key IS NOT NULL AND size IS NOT NULL AND ready_at IS NOT NULL AND expires_at IS NOT NULL))
+);
+CREATE INDEX data_exports_user_idx ON data_exports (user_id, requested_at DESC);
+-- One pending export per user.
+CREATE UNIQUE INDEX data_exports_pending_key ON data_exports (user_id) WHERE status = 'pending';
+
 -- A user's inbox. A notification is a kind and what it is about, not
 -- text: clients word it. read_at is NULL until the user has seen it.
 -- 'monthly_report': report_id is ready. 'expense_assigned': actor_id
--- added expense_id for the user, or gave it to them. Server-only.
+-- added expense_id for the user, or gave it to them. 'data_export':
+-- export_id is ready to download. Server-only.
 CREATE TABLE notifications (
     id          uuid PRIMARY KEY DEFAULT uuidv7(),
     user_id     uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    kind        text NOT NULL CHECK (kind IN ('monthly_report', 'expense_assigned')),
+    kind        text NOT NULL CHECK (kind IN ('monthly_report', 'expense_assigned', 'data_export')),
     report_id   uuid REFERENCES monthly_reports (id) ON DELETE CASCADE,
     expense_id  uuid REFERENCES expenses (id) ON DELETE CASCADE,
     actor_id    uuid REFERENCES users (id) ON DELETE SET NULL,
+    export_id   uuid REFERENCES data_exports (id) ON DELETE CASCADE,
     created_at  timestamptz NOT NULL DEFAULT now(),
     read_at     timestamptz,
     CHECK (kind <> 'monthly_report' OR report_id IS NOT NULL),
-    CHECK (kind <> 'expense_assigned' OR expense_id IS NOT NULL)
+    CHECK (kind <> 'expense_assigned' OR expense_id IS NOT NULL),
+    CHECK (kind <> 'data_export' OR export_id IS NOT NULL)
 );
 CREATE INDEX notifications_user_idx ON notifications (user_id, created_at DESC);
 
