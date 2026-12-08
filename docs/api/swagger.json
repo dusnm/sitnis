@@ -3012,6 +3012,206 @@
                 }
             }
         },
+        "/api/v1/me/delete": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Deletes the account and the user's personal data for good; every session ends. Needs the password, a current code when two-factor is on, and confirm set to the phrase \"obriši moj nalog\" (spaces around it and case don't matter). The user's expenses go to give_to, another member of their household, or are deleted without it; expenses they entered for others stay with them. A household they are the last member of is deleted. While a copy of their data is being prepared the account can't be deleted (export_pending). A confirmation is mailed while the server sends email.",
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Delete the account",
+                "parameters": [
+                    {
+                        "description": "Password, code, confirmation and who takes the expenses over",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/DeleteAccountRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "description": "Not signed in, or wrong password (invalid_credentials)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "409": {
+                        "description": "A data export is being prepared (export_pending)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "422": {
+                        "description": "Wrong or missing phrase (confirmation_required), give_to not another household member (owner_not_member), a missing (totp_required) or wrong (invalid_totp_code) code, or an invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests from this IP (code rate_limited)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/me/exports": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Your requested copies, newest first. A ready one can be downloaded until expires_at; expired ones are deleted soon after.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "profile"
+                ],
+                "summary": "List your data exports",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/DataExport"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Starts compiling your personal data (profile, expenses you own or added for others, sessions, devices, inbox, invites, monthly reports, photo) into a ZIP in the background. When it is ready you get a notification (and an email) and can download it for 7 days. While one is pending, asking again returns it; otherwise you can ask once a day.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "profile"
+                ],
+                "summary": "Ask for a copy of your data",
+                "responses": {
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/DataExport"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "429": {
+                        "description": "Asked less than a day after the previous request (export_too_soon)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/me/exports/{id}/zip": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The copy of your data as a ZIP (an attachment named sitnis-podaci-YYYY-MM-DD.zip, the day it was made). Its README.txt says what each file holds.",
+                "produces": [
+                    "application/zip"
+                ],
+                "tags": [
+                    "profile"
+                ],
+                "summary": "Download a data export",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Export ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "404": {
+                        "description": "No such export of yours",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "409": {
+                        "description": "Pending, failed or expired (export_not_ready)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/monthly-reports": {
             "get": {
                 "security": [
@@ -3313,6 +3513,44 @@
                     },
                     "404": {
                         "description": "No such notification of yours",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/privacy": {
+            "get": {
+                "description": "Who runs this instance (the controller of its users' personal data; omitted when the operator hasn't named themselves) and how long the server keeps sessions, sent mail, data exports and access logs. Everything else is kept until the user deletes it or their account. No sign-in needed.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "privacy"
+                ],
+                "summary": "Privacy notice details",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/Privacy"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests from this IP (code rate_limited)",
                         "schema": {
                             "$ref": "#/definitions/Problem"
                         }
@@ -4276,6 +4514,68 @@
                 }
             }
         },
+        "DataExport": {
+            "type": "object",
+            "properties": {
+                "expires_at": {
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "ready_at": {
+                    "description": "ReadyAt, ExpiresAt and Size are set once it is ready.",
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "requested_at": {
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "size": {
+                    "type": "integer",
+                    "example": 482133
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "pending",
+                        "ready",
+                        "failed"
+                    ],
+                    "example": "ready"
+                }
+            }
+        },
+        "DeleteAccountRequest": {
+            "type": "object",
+            "required": [
+                "confirm",
+                "password"
+            ],
+            "properties": {
+                "code": {
+                    "description": "Code is a current TOTP code; required when two-factor is on.",
+                    "type": "string",
+                    "example": "123456"
+                },
+                "confirm": {
+                    "description": "Confirm is the phrase \"obriši moj nalog\", typed by the user (spaces\naround it and case don't matter). Anything else is refused with\nconfirmation_required.",
+                    "type": "string",
+                    "example": "obriši moj nalog"
+                },
+                "give_to": {
+                    "description": "GiveTo is the household member who takes over the user's expenses;\nwithout it they are deleted with the account.",
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "password": {
+                    "type": "string"
+                }
+            }
+        },
         "EmailAddress": {
             "type": "object",
             "properties": {
@@ -4798,6 +5098,9 @@
                 "expense": {
                     "$ref": "#/definitions/NotificationExpense"
                 },
+                "export": {
+                    "$ref": "#/definitions/NotificationExport"
+                },
                 "id": {
                     "type": "string",
                     "format": "uuid"
@@ -4806,7 +5109,8 @@
                     "type": "string",
                     "enum": [
                         "monthly_report",
-                        "expense_assigned"
+                        "expense_assigned",
+                        "data_export"
                     ],
                     "example": "monthly_report"
                 },
@@ -4855,6 +5159,20 @@
                 }
             }
         },
+        "NotificationExport": {
+            "type": "object",
+            "properties": {
+                "expires_at": {
+                    "description": "ExpiresAt is when it is deleted; absent when unknown.",
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "id": {
+                    "type": "string",
+                    "format": "uuid"
+                }
+            }
+        },
         "PageMeta": {
             "type": "object",
             "properties": {
@@ -4900,6 +5218,65 @@
                     "description": "TOTPCode is required when two-factor is on.",
                     "type": "string",
                     "example": "123456"
+                }
+            }
+        },
+        "Privacy": {
+            "type": "object",
+            "properties": {
+                "operator": {
+                    "description": "Operator is omitted when the instance doesn't name one\n(APP_OPERATOR_* unset).",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/PrivacyOperator"
+                        }
+                    ]
+                },
+                "retention": {
+                    "$ref": "#/definitions/PrivacyRetention"
+                }
+            }
+        },
+        "PrivacyOperator": {
+            "type": "object",
+            "properties": {
+                "contact": {
+                    "description": "Contact is an email address or a postal address.",
+                    "type": "string",
+                    "example": "privatnost@example.com"
+                },
+                "country": {
+                    "type": "string",
+                    "example": "Srbija"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Ana Anić"
+                }
+            }
+        },
+        "PrivacyRetention": {
+            "type": "object",
+            "properties": {
+                "export_days": {
+                    "description": "ExportDays is how long a copy of the user's data can be downloaded\nbefore it is deleted.",
+                    "type": "integer",
+                    "example": 7
+                },
+                "log_rotation": {
+                    "description": "LogRotation describes how the access logs (IP address and user per\nrequest) are rotated by default; the operator may configure it\ndifferently.",
+                    "type": "string",
+                    "example": "Docker json-file: 5 files of up to 10 MB, the oldest overwritten"
+                },
+                "sent_mail_days": {
+                    "description": "SentMailDays is how long a sent (or undeliverable) email is kept.",
+                    "type": "integer",
+                    "example": 30
+                },
+                "session_days": {
+                    "description": "SessionDays is how long a session (with its IP address and browser)\nlasts without use; expired sessions are deleted within an hour.",
+                    "type": "integer",
+                    "example": 30
                 }
             }
         },

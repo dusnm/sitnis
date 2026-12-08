@@ -27,11 +27,12 @@ func (r *Repository) List(ctx context.Context, userID pgtype.UUID, limit int) ([
 	rows, err := r.db.Query(ctx, `
 		SELECT n.id, n.user_id, n.kind, n.created_at, n.read_at, n.report_id, m.month, COALESCE(m.scope, ''),
 			n.expense_id, COALESCE(e.merchant, ''), COALESCE(e.total, 0), COALESCE(e.currency, ''),
-			n.actor_id, COALESCE(a.display_name, ''), n.export_id
+			n.actor_id, COALESCE(a.display_name, ''), n.export_id, x.expires_at
 		FROM notifications n
 		LEFT JOIN monthly_reports m ON m.id = n.report_id
 		LEFT JOIN expenses e ON e.id = n.expense_id
 		LEFT JOIN users a ON a.id = n.actor_id
+		LEFT JOIN data_exports x ON x.id = n.export_id
 		WHERE n.user_id = $1
 		ORDER BY n.created_at DESC, n.id DESC
 		LIMIT $2`, userID, limit)
@@ -43,9 +44,10 @@ func (r *Repository) List(ctx context.Context, userID pgtype.UUID, limit int) ([
 		var n models.Notification
 		var read pgtype.Timestamptz
 		var month pgtype.Date
+		var expires pgtype.Timestamptz
 		err := row.Scan(&n.ID, &n.UserID, &n.Kind, &n.CreatedAt, &read, &n.ReportID, &month, &n.ReportScope,
-			&n.Expense.ID, &n.Expense.Merchant, &n.Expense.Total, &n.Expense.Currency, &n.ActorID, &n.ActorName, &n.ExportID)
-		n.ReadAt, n.ReportMonth = read.Time, month.Time
+			&n.Expense.ID, &n.Expense.Merchant, &n.Expense.Total, &n.Expense.Currency, &n.ActorID, &n.ActorName, &n.ExportID, &expires)
+		n.ReadAt, n.ReportMonth, n.ExportExpiresAt = read.Time, month.Time, expires.Time
 
 		return n, err
 	})

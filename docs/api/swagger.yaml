@@ -164,6 +164,57 @@ definitions:
     - merchant
     - total
     type: object
+  DataExport:
+    properties:
+      expires_at:
+        format: date-time
+        type: string
+      id:
+        format: uuid
+        type: string
+      ready_at:
+        description: ReadyAt, ExpiresAt and Size are set once it is ready.
+        format: date-time
+        type: string
+      requested_at:
+        format: date-time
+        type: string
+      size:
+        example: 482133
+        type: integer
+      status:
+        enum:
+        - pending
+        - ready
+        - failed
+        example: ready
+        type: string
+    type: object
+  DeleteAccountRequest:
+    properties:
+      code:
+        description: Code is a current TOTP code; required when two-factor is on.
+        example: "123456"
+        type: string
+      confirm:
+        description: |-
+          Confirm is the phrase "obriši moj nalog", typed by the user (spaces
+          around it and case don't matter). Anything else is refused with
+          confirmation_required.
+        example: obriši moj nalog
+        type: string
+      give_to:
+        description: |-
+          GiveTo is the household member who takes over the user's expenses;
+          without it they are deleted with the account.
+        format: uuid
+        type: string
+      password:
+        type: string
+    required:
+    - confirm
+    - password
+    type: object
   EmailAddress:
     properties:
       email:
@@ -563,6 +614,8 @@ definitions:
         type: string
       expense:
         $ref: '#/definitions/NotificationExpense'
+      export:
+        $ref: '#/definitions/NotificationExport'
       id:
         format: uuid
         type: string
@@ -570,6 +623,7 @@ definitions:
         enum:
         - monthly_report
         - expense_assigned
+        - data_export
         example: monthly_report
         type: string
       read_at:
@@ -604,6 +658,16 @@ definitions:
         example: 125000
         type: integer
     type: object
+  NotificationExport:
+    properties:
+      expires_at:
+        description: ExpiresAt is when it is deleted; absent when unknown.
+        format: date-time
+        type: string
+      id:
+        format: uuid
+        type: string
+    type: object
   PageMeta:
     properties:
       limit:
@@ -637,6 +701,56 @@ definitions:
     required:
     - current_password
     - new_password
+    type: object
+  Privacy:
+    properties:
+      operator:
+        allOf:
+        - $ref: '#/definitions/PrivacyOperator'
+        description: |-
+          Operator is omitted when the instance doesn't name one
+          (APP_OPERATOR_* unset).
+      retention:
+        $ref: '#/definitions/PrivacyRetention'
+    type: object
+  PrivacyOperator:
+    properties:
+      contact:
+        description: Contact is an email address or a postal address.
+        example: privatnost@example.com
+        type: string
+      country:
+        example: Srbija
+        type: string
+      name:
+        example: Ana Anić
+        type: string
+    type: object
+  PrivacyRetention:
+    properties:
+      export_days:
+        description: |-
+          ExportDays is how long a copy of the user's data can be downloaded
+          before it is deleted.
+        example: 7
+        type: integer
+      log_rotation:
+        description: |-
+          LogRotation describes how the access logs (IP address and user per
+          request) are rotated by default; the operator may configure it
+          differently.
+        example: 'Docker json-file: 5 files of up to 10 MB, the oldest overwritten'
+        type: string
+      sent_mail_days:
+        description: SentMailDays is how long a sent (or undeliverable) email is kept.
+        example: 30
+        type: integer
+      session_days:
+        description: |-
+          SessionDays is how long a session (with its IP address and browser)
+          lasts without use; expired sessions are deleted within an hour.
+        example: 30
+        type: integer
     type: object
   Problem:
     properties:
@@ -3387,6 +3501,142 @@ paths:
       summary: Current principal
       tags:
       - auth
+  /api/v1/me/delete:
+    post:
+      consumes:
+      - application/json
+      description: Deletes the account and the user's personal data for good; every
+        session ends. Needs the password, a current code when two-factor is on, and
+        confirm set to the phrase "obriši moj nalog" (spaces around it and case don't
+        matter). The user's expenses go to give_to, another member of their household,
+        or are deleted without it; expenses they entered for others stay with them.
+        A household they are the last member of is deleted. While a copy of their
+        data is being prepared the account can't be deleted (export_pending). A confirmation
+        is mailed while the server sends email.
+      parameters:
+      - description: Password, code, confirmation and who takes the expenses over
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/DeleteAccountRequest'
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Not signed in, or wrong password (invalid_credentials)
+          schema:
+            $ref: '#/definitions/Problem'
+        "409":
+          description: A data export is being prepared (export_pending)
+          schema:
+            $ref: '#/definitions/Problem'
+        "422":
+          description: Wrong or missing phrase (confirmation_required), give_to not
+            another household member (owner_not_member), a missing (totp_required)
+            or wrong (invalid_totp_code) code, or an invalid request
+          schema:
+            $ref: '#/definitions/Problem'
+        "429":
+          description: Too many requests from this IP (code rate_limited)
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: Delete the account
+      tags:
+      - auth
+  /api/v1/me/exports:
+    get:
+      description: Your requested copies, newest first. A ready one can be downloaded
+        until expires_at; expired ones are deleted soon after.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/Envelope'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/DataExport'
+                  type: array
+              type: object
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: List your data exports
+      tags:
+      - profile
+    post:
+      description: Starts compiling your personal data (profile, expenses you own
+        or added for others, sessions, devices, inbox, invites, monthly reports, photo)
+        into a ZIP in the background. When it is ready you get a notification (and
+        an email) and can download it for 7 days. While one is pending, asking again
+        returns it; otherwise you can ask once a day.
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            allOf:
+            - $ref: '#/definitions/Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/DataExport'
+              type: object
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "429":
+          description: Asked less than a day after the previous request (export_too_soon)
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: Ask for a copy of your data
+      tags:
+      - profile
+  /api/v1/me/exports/{id}/zip:
+    get:
+      description: The copy of your data as a ZIP (an attachment named sitnis-podaci-YYYY-MM-DD.zip,
+        the day it was made). Its README.txt says what each file holds.
+      parameters:
+      - description: Export ID
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/zip
+      responses:
+        "200":
+          description: OK
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "404":
+          description: No such export of yours
+          schema:
+            $ref: '#/definitions/Problem'
+        "409":
+          description: Pending, failed or expired (export_not_ready)
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: Download a data export
+      tags:
+      - profile
   /api/v1/monthly-reports:
     get:
       description: The PDF reports made for you on the 1st of each month, newest month
@@ -3576,6 +3826,31 @@ paths:
       summary: Count your unread notifications
       tags:
       - notifications
+  /api/v1/privacy:
+    get:
+      description: Who runs this instance (the controller of its users' personal data;
+        omitted when the operator hasn't named themselves) and how long the server
+        keeps sessions, sent mail, data exports and access logs. Everything else is
+        kept until the user deletes it or their account. No sign-in needed.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/Privacy'
+              type: object
+        "429":
+          description: Too many requests from this IP (code rate_limited)
+          schema:
+            $ref: '#/definitions/Problem'
+      summary: Privacy notice details
+      tags:
+      - privacy
   /api/v1/profile:
     get:
       description: 'Your account: email, display name, photo version, whether two-factor

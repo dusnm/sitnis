@@ -14,6 +14,7 @@ import (
 	"sitnis/pkg/services/auth"
 	categorysvc "sitnis/pkg/services/categories"
 	"sitnis/pkg/services/categorize"
+	"sitnis/pkg/services/dataexport"
 	"sitnis/pkg/services/expenses"
 	"sitnis/pkg/services/households"
 	"sitnis/pkg/services/httpclient"
@@ -55,6 +56,7 @@ type serviceGetters struct {
 	priceScheduler   lazy[*pricerefresh.Scheduler]
 	notifications    lazy[*notifications.Service]
 	monthlyReports   lazy[*monthlyreports.Service]
+	dataExports      lazy[*dataexport.Service]
 	reportScheduler  lazy[*monthlyreports.Scheduler]
 }
 
@@ -388,5 +390,25 @@ func (c *Container) HouseholdsService() *households.Service {
 			Users:  c.UsersRepository(),
 			Logger: c.Logger(),
 		})
+	})
+}
+
+// DataExportService compiles copies of users' data in the background and
+// serves them; it is also the worker (started by serve, closed with the
+// container).
+func (c *Container) DataExportService() *dataexport.Service {
+	return c.services.dataExports.get(func() *dataexport.Service {
+		loc, err := time.LoadLocation("Europe/Belgrade")
+		if err != nil {
+			loc = time.FixedZone("CET", 3600)
+		}
+
+		s := dataexport.New(dataexport.Deps{
+			Store: c.DataExportsRepository(), Files: c.Files(), Notifier: c.NotificationsService(),
+			Mailer: c.EmailService(), Users: c.UsersRepository(), Location: loc, Logger: c.Logger(),
+		})
+		c.OnClose(s)
+
+		return s
 	})
 }

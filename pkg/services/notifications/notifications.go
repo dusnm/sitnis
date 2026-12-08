@@ -43,6 +43,7 @@ const InboxLimit = 50
 type Store interface {
 	List(ctx context.Context, userID pgtype.UUID, limit int) ([]models.Notification, error)
 	AddExpenseAssigned(ctx context.Context, userID, expenseID, actorID pgtype.UUID) (actorName string, err error)
+	AddDataExport(ctx context.Context, userID, exportID pgtype.UUID) error
 	Unread(ctx context.Context, userID pgtype.UUID) (int, error)
 	MarkRead(ctx context.Context, userID, id pgtype.UUID) error
 	MarkAllRead(ctx context.Context, userID pgtype.UUID) error
@@ -52,13 +53,6 @@ type Store interface {
 	SessionSubscribed(ctx context.Context, userID, sessionID pgtype.UUID) (bool, error)
 	Subscriptions(ctx context.Context, userID pgtype.UUID) ([]models.PushSubscription, error)
 	DeleteSubscription(ctx context.Context, id pgtype.UUID) error
-}
-
-// ExportStore records data export notifications; the Store implements
-// it when it is a *repositories/notifications.Repository. It is apart
-// from Store so stores made for other uses needn't.
-type ExportStore interface {
-	AddDataExport(ctx context.Context, userID, exportID pgtype.UUID) error
 }
 
 // VAPID is the server's push identity (see config.VAPID); zero turns
@@ -175,13 +169,9 @@ func ExpenseMessage(e models.Expense, actor string) Message {
 // DataExportReady tells e's user their copy of their data is ready: an
 // entry in their inbox, pushed to their browsers. Errors are logged.
 func (s *Service) DataExportReady(ctx context.Context, e models.DataExport) {
-	if es, ok := s.store.(ExportStore); ok {
-		if err := es.AddDataExport(ctx, e.UserID, e.ID); err != nil {
-			s.logger.Warn("adding a data export notification", slog.Any("error", err))
-			return
-		}
-	} else {
-		s.logger.Warn("the notification store can't record data exports")
+	if err := s.store.AddDataExport(ctx, e.UserID, e.ID); err != nil {
+		s.logger.Warn("adding a data export notification", slog.Any("error", err))
+		return
 	}
 
 	if _, err := s.Push(ctx, e.UserID, DataExportMessage(e)); err != nil {

@@ -149,7 +149,7 @@ func FromNotification(n models.Notification) Notification {
 	}
 
 	if n.ExportID.Valid {
-		out.Export = &NotificationExport{ID: dto.FormatID(n.ExportID)}
+		out.Export = &NotificationExport{ID: dto.FormatID(n.ExportID), ExpiresAt: stamp(n.ExportExpiresAt)}
 	}
 
 	return out

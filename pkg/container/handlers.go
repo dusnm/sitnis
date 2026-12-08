@@ -5,6 +5,7 @@ import (
 
 	"sitnis/pkg/handlers/auth"
 	"sitnis/pkg/handlers/categories"
+	"sitnis/pkg/handlers/dataexports"
 	"sitnis/pkg/handlers/expenses"
 	"sitnis/pkg/handlers/households"
 	"sitnis/pkg/handlers/invites"
@@ -232,6 +233,21 @@ func (c *Container) DisableTOTPHandler() sienna.HandlerFunc {
 // DeleteAccountHandler handles POST /api/v1/me/delete.
 func (c *Container) DeleteAccountHandler() sienna.HandlerFunc {
 	return auth.DeleteAccount(c.AuthService())
+}
+
+// RequestDataExportHandler handles POST /api/v1/me/exports.
+func (c *Container) RequestDataExportHandler() sienna.HandlerFunc {
+	return dataexports.Request(c.DataExportService())
+}
+
+// DataExportsHandler handles GET /api/v1/me/exports.
+func (c *Container) DataExportsHandler() sienna.HandlerFunc {
+	return dataexports.List(c.DataExportService())
+}
+
+// DataExportZIPHandler handles GET /api/v1/me/exports/{id}/zip.
+func (c *Container) DataExportZIPHandler() sienna.HandlerFunc {
+	return dataexports.ZIP(c.DataExportService())
 }
 
 // PrivacyHandler handles GET /api/v1/privacy.

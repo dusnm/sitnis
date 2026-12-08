@@ -6,6 +6,7 @@ import (
 	"sitnis/pkg/repositories/categories"
 	"sitnis/pkg/repositories/choices"
 	"sitnis/pkg/repositories/companies"
+	"sitnis/pkg/repositories/dataexports"
 	"sitnis/pkg/repositories/expenses"
 	"sitnis/pkg/repositories/households"
 	"sitnis/pkg/repositories/invites"
@@ -21,28 +22,34 @@ import (
 )
 
 type repositoryGetters struct {
-	users      lazy[*users.Repository]
-	auth       lazy[*authrepo.Repository]
-	sessions   lazy[*sessions.Repository]
-	accounts   lazy[*accounts.Repository]
-	expenses   lazy[*expenses.Repository]
-	categories lazy[*categories.Repository]
-	choices    lazy[*choices.Repository]
-	products   lazy[*products.Repository]
-	downloads  lazy[*pricedownloads.Repository]
-	companies  lazy[*companies.Repository]
-	households lazy[*households.Repository]
-	settings   lazy[*settings.Repository]
-	invites    lazy[*invites.Repository]
-	rates      lazy[*rates.Repository]
-	stats      lazy[*stats.Repository]
-	reports    lazy[*monthlyreports.Repository]
-	notices    lazy[*notifications.Repository]
+	users       lazy[*users.Repository]
+	auth        lazy[*authrepo.Repository]
+	sessions    lazy[*sessions.Repository]
+	accounts    lazy[*accounts.Repository]
+	expenses    lazy[*expenses.Repository]
+	categories  lazy[*categories.Repository]
+	choices     lazy[*choices.Repository]
+	products    lazy[*products.Repository]
+	downloads   lazy[*pricedownloads.Repository]
+	companies   lazy[*companies.Repository]
+	households  lazy[*households.Repository]
+	settings    lazy[*settings.Repository]
+	invites     lazy[*invites.Repository]
+	rates       lazy[*rates.Repository]
+	stats       lazy[*stats.Repository]
+	reports     lazy[*monthlyreports.Repository]
+	dataExports lazy[*dataexports.Repository]
+	notices     lazy[*notifications.Repository]
 }
 
 // MonthlyReportsRepository stores the monthly reports made for users.
 func (c *Container) MonthlyReportsRepository() *monthlyreports.Repository {
 	return c.repos.reports.get(func() *monthlyreports.Repository { return monthlyreports.New(c.dbtx()) })
+}
+
+// DataExportsRepository stores requested copies of users' data.
+func (c *Container) DataExportsRepository() *dataexports.Repository {
+	return c.repos.dataExports.get(func() *dataexports.Repository { return dataexports.New(c.dbtx()) })
 }
 
 // NotificationsRepository stores inboxes and push subscriptions.

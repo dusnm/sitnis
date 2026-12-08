@@ -77,6 +77,9 @@ func Serve(res container.Resources, version string, _ []string) int {
 		logger.Info("recorded earlier category choices", slog.Int("items", n))
 	}
 
+	// Compile requested copies of users' data, and delete expired ones.
+	c.DataExportService().Start()
+
 	// Delete expired sessions (at start, then hourly).
 	c.SessionPurger().Start()
 

@@ -71,8 +71,10 @@ type Notification struct {
 	// and "" once they delete their account.
 	ActorID   pgtype.UUID
 	ActorName string
-	// ExportID is the data export a NotifyDataExport is about.
-	ExportID pgtype.UUID
+	// ExportID is the data export a NotifyDataExport is about, and
+	// ExportExpiresAt when it is deleted (zero until ready).
+	ExportID        pgtype.UUID
+	ExportExpiresAt time.Time
 }
 
 // PushSubscription is a browser's Web Push subscription, valid while
