@@ -27,7 +27,7 @@ func (r *Repository) List(ctx context.Context, userID pgtype.UUID, limit int) ([
 	rows, err := r.db.Query(ctx, `
 		SELECT n.id, n.user_id, n.kind, n.created_at, n.read_at, n.report_id, m.month, COALESCE(m.scope, ''),
 			n.expense_id, COALESCE(e.merchant, ''), COALESCE(e.total, 0), COALESCE(e.currency, ''),
-			n.actor_id, COALESCE(a.display_name, '')
+			n.actor_id, COALESCE(a.display_name, ''), n.export_id
 		FROM notifications n
 		LEFT JOIN monthly_reports m ON m.id = n.report_id
 		LEFT JOIN expenses e ON e.id = n.expense_id
@@ -44,7 +44,7 @@ func (r *Repository) List(ctx context.Context, userID pgtype.UUID, limit int) ([
 		var read pgtype.Timestamptz
 		var month pgtype.Date
 		err := row.Scan(&n.ID, &n.UserID, &n.Kind, &n.CreatedAt, &read, &n.ReportID, &month, &n.ReportScope,
-			&n.Expense.ID, &n.Expense.Merchant, &n.Expense.Total, &n.Expense.Currency, &n.ActorID, &n.ActorName)
+			&n.Expense.ID, &n.Expense.Merchant, &n.Expense.Total, &n.Expense.Currency, &n.ActorID, &n.ActorName, &n.ExportID)
 		n.ReadAt, n.ReportMonth = read.Time, month.Time
 
 		return n, err
@@ -61,6 +61,16 @@ func (r *Repository) AddExpenseAssigned(ctx context.Context, userID, expenseID, 
 		userID, models.NotifyExpenseAssigned, expenseID, actorID).Scan(&name)
 
 	return name, err
+}
+
+// AddDataExport puts a NotifyDataExport about the export in the user's
+// inbox.
+func (r *Repository) AddDataExport(ctx context.Context, userID, exportID pgtype.UUID) error {
+	_, err := r.db.Exec(ctx, `
+		INSERT INTO notifications (user_id, kind, export_id) VALUES ($1, $2, $3)`,
+		userID, models.NotifyDataExport, exportID)
+
+	return err
 }
 
 // Unread counts the user's unread notifications.

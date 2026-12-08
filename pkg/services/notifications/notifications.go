@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	_ "time/tzdata" // Europe/Belgrade without the system's zoneinfo
 
 	"github.com/SherClockHolmes/webpush-go"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -51,6 +52,13 @@ type Store interface {
 	SessionSubscribed(ctx context.Context, userID, sessionID pgtype.UUID) (bool, error)
 	Subscriptions(ctx context.Context, userID pgtype.UUID) ([]models.PushSubscription, error)
 	DeleteSubscription(ctx context.Context, id pgtype.UUID) error
+}
+
+// ExportStore records data export notifications; the Store implements
+// it when it is a *repositories/notifications.Repository. It is apart
+// from Store so stores made for other uses needn't.
+type ExportStore interface {
+	AddDataExport(ctx context.Context, userID, exportID pgtype.UUID) error
 }
 
 // VAPID is the server's push identity (see config.VAPID); zero turns
@@ -162,6 +170,56 @@ func ExpenseMessage(e models.Expense, actor string) Message {
 		URL:   "/expenses/" + e.ID.String(),
 		Tag:   "expense-" + e.ID.String(),
 	}
+}
+
+// DataExportReady tells e's user their copy of their data is ready: an
+// entry in their inbox, pushed to their browsers. Errors are logged.
+func (s *Service) DataExportReady(ctx context.Context, e models.DataExport) {
+	if es, ok := s.store.(ExportStore); ok {
+		if err := es.AddDataExport(ctx, e.UserID, e.ID); err != nil {
+			s.logger.Warn("adding a data export notification", slog.Any("error", err))
+			return
+		}
+	} else {
+		s.logger.Warn("the notification store can't record data exports")
+	}
+
+	if _, err := s.Push(ctx, e.UserID, DataExportMessage(e)); err != nil {
+		s.logger.Warn("pushing a data export notification", slog.Any("error", err))
+	}
+}
+
+// DataExportMessage is the push saying e is ready.
+func DataExportMessage(e models.DataExport) Message {
+	return Message{
+		Title: "Vaši podaci su spremni",
+		Body:  "Preuzmite ih u Datotekama do " + LongDate(e.ExpiresAt),
+		URL:   "/files#podaci",
+		Tag:   "export-" + e.ID.String(),
+	}
+}
+
+// genitive are the Serbian (Latin) month names as a date says them.
+var genitive = [...]string{
+	"januara", "februara", "marta", "aprila", "maja", "juna",
+	"jula", "avgusta", "septembra", "oktobra", "novembra", "decembra",
+}
+
+// belgrade is the time zone dates are told in.
+var belgrade = func() *time.Location {
+	loc, err := time.LoadLocation("Europe/Belgrade")
+	if err != nil {
+		return time.FixedZone("CET", 3600)
+	}
+
+	return loc
+}()
+
+// LongDate is a day as Serbian writes it, in Belgrade: "15. decembra
+// 2026.".
+func LongDate(t time.Time) string {
+	t = t.In(belgrade)
+	return fmt.Sprintf("%d. %s %d.", t.Day(), genitive[t.Month()-1], t.Year())
 }
 
 // PublicKey is the VAPID public key browsers subscribe with (base64url);
