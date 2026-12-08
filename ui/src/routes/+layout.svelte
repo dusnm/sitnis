@@ -12,6 +12,7 @@
 	import { loadCategories, resetCategories } from '#lib/categories.svelte.ts';
 	import { initials } from '#lib/format.ts';
 	import { emailGated, gateRedirect } from '#lib/email.ts';
+	import { farewell } from '#lib/account.ts';
 	import { loadHousehold, loadMe, session, signOut } from '#lib/session.svelte.ts';
 	import { apply, loadSettings } from '#lib/settings.svelte.ts';
 	import { clearPhotos } from '#lib/avatars.ts';
@@ -34,7 +35,7 @@
 	// Sign-in pages, for the signed out only; open pages, for everyone; the
 	// pages of links from mail, for everyone and shown like the sign-in pages.
 	const publicPaths = ['/login', '/register', '/forgot-password'];
-	const openPaths = ['/about'];
+	const openPaths = ['/about', '/privacy'];
 	const mailPaths = ['/verify-email', '/confirm-email', '/reset-password'];
 	const isPublic = $derived(publicPaths.includes(page.url.pathname));
 	const isOpen = $derived(openPaths.includes(page.url.pathname));
@@ -45,6 +46,8 @@
 	// Signed out: only the sign-in pages. Signed in: not those.
 	$effect(() => {
 		if (!session.signedIn && !isPublic && !isOpen && !isMail) {
+			// The account was just deleted: the app is already on its way.
+			if (farewell.leaving) return;
 			const next = page.url.pathname + page.url.search;
 			goto(`/login${next !== '/' ? `?next=${encodeURIComponent(next)}` : ''}`, { replace: true });
 		} else if (session.signedIn && isPublic) {
@@ -212,9 +215,10 @@
 				{#if menuOpen}
 					<div class="menu card" role="menu">
 						<a class="btn ghost small" role="menuitem" href="/household" onclick={() => (menuOpen = false)}>Domaćinstvo</a>
-						<a class="btn ghost small" role="menuitem" href="/reports" onclick={() => (menuOpen = false)}>Izveštaji</a>
+						<a class="btn ghost small" role="menuitem" href="/files" onclick={() => (menuOpen = false)}>Datoteke</a>
 						<a class="btn ghost small" role="menuitem" href="/settings" onclick={() => (menuOpen = false)}>Podešavanja</a>
 						<a class="btn ghost small" role="menuitem" href="/about" onclick={() => (menuOpen = false)}>O aplikaciji</a>
+						<a class="btn ghost small" role="menuitem" href="/privacy" onclick={() => (menuOpen = false)}>Privatnost</a>
 						<button class="btn ghost small" role="menuitem" onclick={() => { menuOpen = false; signOut(); }}>Odjavi se</button>
 					</div>
 				{/if}
@@ -266,11 +270,12 @@
 
 <ConfirmDialog />
 
-<!-- Signed in, "O aplikaciji" is in the user menu; elsewhere this link. -->
+<!-- Signed in, "O aplikaciji" and "Privatnost" are in the user menu; elsewhere these links. -->
 {#snippet footer()}
-	{#if page.url.pathname !== '/about'}
-		<footer class="foot small"><a href="/about">O aplikaciji</a></footer>
-	{/if}
+	<footer class="foot small">
+		{#if page.url.pathname !== '/about'}<a href="/about">O aplikaciji</a>{/if}
+		{#if page.url.pathname !== '/privacy'}<a href="/privacy">Privatnost</a>{/if}
+	</footer>
 {/snippet}
 
 <style>

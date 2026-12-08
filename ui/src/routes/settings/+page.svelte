@@ -1,6 +1,7 @@
 <script lang="ts">
 	import AppSection from '#lib/settings/AppSection.svelte';
 	import AppearanceSection from '#lib/settings/AppearanceSection.svelte';
+	import DeleteAccountSection from '#lib/settings/DeleteAccountSection.svelte';
 	import InvitesSection from '#lib/settings/InvitesSection.svelte';
 	import NotificationsSection from '#lib/settings/NotificationsSection.svelte';
 	import ProfileSection from '#lib/settings/ProfileSection.svelte';
@@ -20,7 +21,8 @@
 		{ id: 'bezbednost', label: 'Bezbednost' },
 		{ id: 'pozivnice', label: 'Pozivnice' },
 		{ id: 'sesije', label: 'Sesije' },
-		{ id: 'aplikacija', label: 'Aplikacija' }
+		{ id: 'aplikacija', label: 'Aplikacija' },
+		{ id: 'brisanje', label: 'Brisanje naloga' }
 	];
 
 	// Until the address is confirmed, the server allows only these.
@@ -136,6 +138,7 @@
 		{#if shown('pozivnice')}<InvitesSection />{/if}
 		<SessionsSection />
 		<AppSection />
+		{#if shown('brisanje')}<DeleteAccountSection />{/if}
 	</div>
 </div>
 
