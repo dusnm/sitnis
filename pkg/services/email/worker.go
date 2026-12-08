@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"sitnis/pkg/mailer"
+	"sitnis/pkg/models"
 	emailrepo "sitnis/pkg/repositories/email"
 	"sitnis/pkg/storage"
 )
@@ -182,9 +183,18 @@ func (w *Worker) send(q emailrepo.Queued) {
 		}
 	}
 
+	// Every attempt builds the same email: the date it was queued, and the
+	// outbox row's UUIDv7 as its Message-ID and in its idempotency key, so
+	// a retry after a lost reply isn't delivered twice.
+	date := q.CreatedAt
+	if date.IsZero() {
+		date = d.Now()
+	}
+
 	msg := mailer.Message{
 		From: d.From, To: mailer.Address{Address: q.To}, Subject: q.Subject, Text: q.Text, HTML: q.HTML,
-		UnsubscribeURL: q.UnsubscribeURL, Date: d.Now(), Inline: mailer.InlineFor(q.HTML),
+		UnsubscribeURL: q.UnsubscribeURL, Date: date, Inline: mailer.InlineFor(q.HTML),
+		ID: q.ID.String(), IdempotencyKey: idempotencyKey(q.Kind, q.ID),
 	}
 
 	if q.AttachmentKey != "" {
@@ -295,4 +305,14 @@ func (w *Worker) attachment(ctx context.Context, q emailrepo.Queued) (mailer.Att
 	}
 
 	return mailer.Attachment{Name: q.AttachmentName, ContentType: ct, Data: data}, nil
+}
+
+// idempotencyKey is <kind>/<outbox ID>, e.g. verify/0193…: Resend's
+// suggested <event-type>/<entity-id> form. Empty without an ID.
+func idempotencyKey(kind models.EmailKind, id pgtype.UUID) string {
+	if !id.Valid {
+		return ""
+	}
+
+	return string(kind) + "/" + id.String()
 }

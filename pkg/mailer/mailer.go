@@ -34,7 +34,7 @@ func Build(msg Message) ([]byte, error) {
 		return nil, err
 	}
 
-	messageID, err := newMessageID(msg.From.Address)
+	messageID, err := newMessageID(msg.From.Address, msg.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -60,6 +60,10 @@ func Build(msg Message) ([]byte, error) {
 	header(&out, "Message-ID", messageID)
 	header(&out, "MIME-Version", "1.0")
 	header(&out, "Auto-Submitted", "auto-generated")
+
+	if msg.IdempotencyKey != "" {
+		header(&out, "Resend-Idempotency-Key", msg.IdempotencyKey)
+	}
 
 	if msg.UnsubscribeURL != "" {
 		header(&out, "List-Unsubscribe", "<"+msg.UnsubscribeURL+">")
@@ -111,6 +115,14 @@ func validate(msg Message) error {
 			strings.ContainsAny(msg.UnsubscribeURL, " <>") || len(msg.UnsubscribeURL) > 900 {
 			return fmt.Errorf("mailer: invalid unsubscribe URL %q", msg.UnsubscribeURL)
 		}
+	}
+
+	if msg.ID != "" && (!printable(msg.ID) || strings.ContainsAny(msg.ID, "<>@()[]\\\",;:")) {
+		return fmt.Errorf("mailer: invalid message ID %q", msg.ID)
+	}
+
+	if msg.IdempotencyKey != "" && (!printable(msg.IdempotencyKey) || len(msg.IdempotencyKey) > maxIdempotencyKey) {
+		return fmt.Errorf("mailer: idempotency key must be 1-%d printable ASCII characters: %q", maxIdempotencyKey, msg.IdempotencyKey)
 	}
 
 	for _, in := range msg.Inline {
@@ -178,15 +190,40 @@ func header(b *bytes.Buffer, name, value string) {
 }
 
 // newMessageID returns a unique Message-ID in the sender's domain.
-func newMessageID(from string) (string, error) {
-	id := make([]byte, 16)
-	if _, err := rand.Read(id); err != nil {
-		return "", fmt.Errorf("mailer: message ID: %w", err)
+// newMessageID returns <id@domain of from>, with a random id when id is
+// empty.
+func newMessageID(from, id string) (string, error) {
+	if id == "" {
+		b := make([]byte, 16)
+		if _, err := rand.Read(b); err != nil {
+			return "", fmt.Errorf("mailer: message ID: %w", err)
+		}
+
+		id = hex.EncodeToString(b)
 	}
 
 	domain := from[strings.LastIndexByte(from, '@')+1:]
 
-	return "<" + hex.EncodeToString(id) + "@" + domain + ">", nil
+	return "<" + id + "@" + domain + ">", nil
+}
+
+// maxIdempotencyKey is the longest key Resend accepts.
+const maxIdempotencyKey = 256
+
+// printable reports whether s is non-empty visible ASCII (no spaces or
+// control characters), safe as a header value or a Message-ID part.
+func printable(s string) bool {
+	if s == "" {
+		return false
+	}
+
+	for i := range len(s) {
+		if s[i] < 0x21 || s[i] > 0x7e {
+			return false
+		}
+	}
+
+	return true
 }
 
 // writeBody writes the MIME body to b and returns its Content-Type.

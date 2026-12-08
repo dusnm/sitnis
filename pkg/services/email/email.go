@@ -128,7 +128,6 @@ func (s *Service) Enqueue(ctx context.Context, u models.User, m Mail) error {
 
 	unsubscribe := s.Link("/email/unsubscribe/" + token)
 	c := m.Data.Base()
-	c.Name = u.DisplayName
 	c.SiteURL = s.site
 	c.UnsubscribeURL = unsubscribe
 	c.SettingsURL = s.Link("/settings#obavestenja")
@@ -179,9 +178,11 @@ func (s *Service) SendNow(ctx context.Context, to mailer.Address, r mailer.Rende
 		return ErrDisabled
 	}
 
+	id := models.NewID()
 	raw, err := s.d.Build(mailer.Message{
 		From: s.d.From, To: to, Subject: r.Subject, Text: r.Text, HTML: r.HTML, Date: s.d.Now(),
-		Inline: mailer.InlineFor(r.HTML),
+		UnsubscribeURL: r.UnsubscribeURL, Inline: mailer.InlineFor(r.HTML),
+		ID: id.String(), IdempotencyKey: "direct/" + id.String(),
 	})
 	if err != nil {
 		return fmt.Errorf("building the message: %w", err)

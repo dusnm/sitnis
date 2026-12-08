@@ -24,7 +24,6 @@ var sampleTime = time.Date(2026, 12, 2, 13, 5, 0, 0, time.UTC)
 
 func sampleCommon() Common {
 	return Common{
-		Name:           "Ana Petrović",
 		SiteURL:        "https://sitnis.example.com",
 		UnsubscribeURL: unsubscribeURL,
 		SettingsURL:    "https://sitnis.example.com/settings#obavestenja",
@@ -89,6 +88,10 @@ func TestRenderEveryKind(t *testing.T) {
 			}
 			seen[s.kind] = true
 
+			if got.UnsubscribeURL != unsubscribeURL {
+				t.Errorf("UnsubscribeURL = %q, want the footer's %q", got.UnsubscribeURL, unsubscribeURL)
+			}
+
 			if got.Subject == "" || strings.ContainsAny(got.Subject, "\r\n") || got.Subject != strings.TrimSpace(got.Subject) {
 				t.Errorf("subject %q: want one non-empty trimmed line", got.Subject)
 			}
@@ -105,9 +108,6 @@ func TestRenderEveryKind(t *testing.T) {
 				}
 				if !strings.Contains(body, "Ova poruka je poslata automatski sa sitnis.example.com.") {
 					t.Errorf("%s part lacks the footer", part)
-				}
-				if !strings.Contains(body, "Ana Petrović") {
-					t.Errorf("%s part lacks the greeting", part)
 				}
 			}
 
@@ -133,6 +133,11 @@ func TestRenderEveryKind(t *testing.T) {
 			imgs := regexp.MustCompile(`<img [^>]*src="([^"]*)"`).FindAllStringSubmatch(got.HTML, -1)
 			if len(imgs) != 1 || imgs[0][1] != "cid:"+LogoCID || len(InlineFor(got.HTML)) != 1 {
 				t.Errorf("images %q, want only the inline logo", imgs)
+			}
+			// Mail never addresses the recipient: no greeting, no name to
+			// decline into the vocative.
+			if strings.Contains(got.Text, "Zdravo") || strings.Contains(got.HTML, "Zdravo") {
+				t.Error("has a greeting")
 			}
 			for _, bad := range []string{"<script", "<link", "@import", "ZgotmplZ"} {
 				if strings.Contains(got.HTML, bad) {
@@ -161,17 +166,16 @@ func TestRenderTimeInBelgrade(t *testing.T) {
 }
 
 func TestRenderEscapesUserData(t *testing.T) {
-	c := sampleCommon()
-	c.Name = `<script>alert("x")</script>`
+	member := `<script>alert("x")</script>`
 	got, err := newTestRenderer(t).Render(models.EmailHousehold, &HouseholdData{
-		Common: c, Event: HouseholdMemberJoined, Household: "<b>Kuća</b>", Member: "<i>Marko</i>",
+		Common: sampleCommon(), Event: HouseholdMemberJoined, Household: "<b>Kuća</b>", Member: member,
 		HouseholdURL: "https://sitnis.example.com/household",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	for _, raw := range []string{"<script>", "<b>Kuća</b>", "<i>Marko</i>"} {
+	for _, raw := range []string{"<script>", "<b>Kuća</b>"} {
 		if strings.Contains(got.HTML, raw) {
 			t.Errorf("html part has unescaped %s", raw)
 		}
@@ -179,7 +183,7 @@ func TestRenderEscapesUserData(t *testing.T) {
 	if !strings.Contains(got.HTML, "&lt;script&gt;") {
 		t.Error("html part lacks the escaped name")
 	}
-	if !strings.Contains(got.Text, c.Name) || !strings.Contains(got.Subject, "<i>Marko</i>") {
+	if !strings.Contains(got.Text, member) || !strings.Contains(got.Subject, member) {
 		t.Error("text part and subject should keep the name as is")
 	}
 }

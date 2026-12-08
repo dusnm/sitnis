@@ -60,6 +60,14 @@ type Message struct {
 	Inline []Inline
 	// Date is the Date header; zero uses the current time.
 	Date time.Time
+	// ID, when set, identifies this email for good, e.g. its outbox row's
+	// UUIDv7: the Message-ID becomes <ID@sender's domain>, the same on
+	// every retry. Empty makes a random one.
+	ID string
+	// IdempotencyKey, when set, goes in the Resend-Idempotency-Key header
+	// (1–256 printable ASCII characters). Resend sends a key it has seen in
+	// the last 24 hours only once; other servers ignore the header.
+	IdempotencyKey string
 }
 
 // Sender delivers a built message (Build's output) from one address to
@@ -73,13 +81,14 @@ type Rendered struct {
 	Subject string
 	Text    string
 	HTML    string
+	// UnsubscribeURL is the link the footer shows (Common.UnsubscribeURL);
+	// the message's List-Unsubscribe header points to it too.
+	UnsubscribeURL string
 }
 
 // Common is what every email shows besides its own content; services/email
 // fills it in before rendering.
 type Common struct {
-	// Name is the recipient's display name, for the greeting.
-	Name string
 	// SiteURL is the site's address (APP_PUBLIC_URL), without a trailing
 	// slash.
 	SiteURL string

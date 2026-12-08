@@ -1,7 +1,5 @@
 Subject: Dvostepena prijava je uključena
 
-Zdravo, Ana Petrović!
-
 Za vaš nalog na Sitnišu uključena je dvostepena prijava: uz lozinku se traži i
 kod iz aplikacije za potvrdu.
 

@@ -1,7 +1,5 @@
 Subject: Zatražena je promena adrese e-pošte
 
-Zdravo, Ana Petrović!
-
 Dana 2. 12. 2026. u 14:05 zatraženo je da vaš nalog na Sitnišu ubuduće koristi
 adresu ana.nova@example.com.
 

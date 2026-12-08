@@ -122,7 +122,10 @@ func (r *Renderer) Render(kind models.EmailKind, data Data) (Rendered, error) {
 		return Rendered{}, fmt.Errorf("mailer: %s html: %w", kind, err)
 	}
 
-	out := Rendered{Subject: oneLine(subject.String()), Text: tidyText(text.String()), HTML: body.String()}
+	out := Rendered{
+		Subject: oneLine(subject.String()), Text: tidyText(text.String()), HTML: body.String(),
+		UnsubscribeURL: data.Base().UnsubscribeURL,
+	}
 	if out.Subject == "" {
 		return Rendered{}, fmt.Errorf("mailer: %s: empty subject", kind)
 	}

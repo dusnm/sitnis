@@ -1,7 +1,5 @@
 Subject: Dvostepena prijava je isključena
 
-Zdravo, Ana Petrović!
-
 Za vaš nalog na Sitnišu isključena je dvostepena prijava, pa je za prijavu
 dovoljna lozinka.
 

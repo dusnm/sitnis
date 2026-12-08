@@ -2,7 +2,6 @@
 {{define "preheader"}}Ukupno potrošeno: {{.Total}}{{end}}
 {{define "content"}}
 <h1 class="text" style="{{style "h1"}}">Mesečni izveštaj za {{.MonthName}}</h1>
-{{template "greeting" .}}
 <p class="text" style="{{style "p"}}">Izveštaj za {{.MonthName}} je spreman{{if .Household}} i obuhvata troškove domaćinstva <strong class="text" style="{{style "strong"}}">{{.Household}}</strong>{{end}}.</p>
 <p class="muted" style="{{style "label"}}">Ukupno potrošeno</p>
 <p class="text amount" style="{{style "amount"}}">{{.Total}}</p>

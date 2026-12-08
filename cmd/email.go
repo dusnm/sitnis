@@ -45,7 +45,6 @@ func MailTest(res container.Resources, args []string) int {
 
 	data := &mailer.VerifyData{
 		Common: mailer.Common{
-			Name:           "Sitniš",
 			SiteURL:        svc.Link(""),
 			UnsubscribeURL: svc.Link("/email/unsubscribe/test"),
 			SettingsURL:    svc.Link("/settings#obavestenja"),

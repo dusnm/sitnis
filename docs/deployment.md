@@ -127,6 +127,9 @@ docker compose -f docker/prod/docker-compose.yml exec sitnis /bin/sitnis mail-te
 
 It prints the server's answer when sending fails. Mail is sent in the
 background and retried for about a day when the server is unavailable.
+Each email carries a `Resend-Idempotency-Key` header (its kind and queue
+ID, the same on every retry), so with [Resend](https://resend.com) a retry
+after a lost reply is never delivered twice; other servers ignore it.
 For it to reach inboxes rather than spam, send from a domain whose SPF,
 DKIM and DMARC records allow the mail server (your provider documents
 them). When someone can't receive the verification email, confirm their

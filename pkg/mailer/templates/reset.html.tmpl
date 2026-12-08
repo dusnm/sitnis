@@ -2,7 +2,6 @@
 {{define "preheader"}}Link za izbor nove lozinke važi {{.ValidFor}}.{{end}}
 {{define "content"}}
 <h1 class="text" style="{{style "h1"}}">Promena lozinke</h1>
-{{template "greeting" .}}
 <p class="text" style="{{style "p"}}">Neko je zatražio promenu lozinke za vaš nalog na Sitnišu. Ako ste to bili vi, izaberite novu lozinku:</p>
 {{template "button" (button .URL "Izaberi novu lozinku")}}
 <p class="muted" style="{{style "small"}}">Link važi {{.ValidFor}} i radi samo jednom. Ako niste tražili promenu, zanemarite ovu poruku; vaša lozinka ostaje ista.</p>

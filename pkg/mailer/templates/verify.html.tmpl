@@ -2,7 +2,6 @@
 {{define "preheader"}}Još samo jedan korak: potvrdite da je ova adresa vaša.{{end}}
 {{define "content"}}
 <h1 class="text" style="{{style "h1"}}">Potvrdite adresu e-pošte</h1>
-{{template "greeting" .}}
 <p class="text" style="{{style "p"}}">Hvala što koristite Sitniš. Da bismo bili sigurni da je ova adresa vaša, potvrdite je klikom na dugme.</p>
 {{template "button" (button .URL "Potvrdi adresu")}}
 <p class="muted" style="{{style "small"}}">Link važi {{.ValidFor}}. Ako niste napravili nalog na Sitnišu, slobodno zanemarite ovu poruku.</p>

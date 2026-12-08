@@ -1,7 +1,5 @@
 Subject: Potvrdite novu adresu e-pošte
 
-Zdravo, Ana Petrović!
-
 Zatražili ste da vaš nalog na Sitnišu ubuduće koristi adresu
 ana.nova@example.com. Potvrdite promenu otvaranjem ovog linka:
 

@@ -311,6 +311,56 @@ func TestBuildInline(t *testing.T) {
 	}
 }
 
+func TestBuildIdempotency(t *testing.T) {
+	msg := testMessage()
+	msg.ID = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b"
+	msg.IdempotencyKey = "verify/" + msg.ID
+
+	raw, err := Build(msg)
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+
+	p := parse(t, raw)
+	if got := p.msg.Header.Get("Resend-Idempotency-Key"); got != msg.IdempotencyKey {
+		t.Errorf("Resend-Idempotency-Key = %q", got)
+	}
+
+	if got := p.msg.Header.Get("Message-ID"); got != "<"+msg.ID+"@example.com>" {
+		t.Errorf("Message-ID = %q", got)
+	}
+
+	// Without them: a random Message-ID and no key.
+	raw, err = Build(testMessage())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if bytes.Contains(raw, []byte("Resend-Idempotency-Key")) {
+		t.Error("key header without a key")
+	}
+
+	for _, bad := range []Message{
+		{IdempotencyKey: strings.Repeat("k", 257)},
+		{IdempotencyKey: "has space"},
+		{IdempotencyKey: "line\r\nBcc: x@example.com"},
+		{ID: "a@b"},
+		{ID: "a>b"},
+	} {
+		msg := testMessage()
+		msg.ID, msg.IdempotencyKey = bad.ID, bad.IdempotencyKey
+		if _, err := Build(msg); err == nil {
+			t.Errorf("Build accepted ID %q, key %q", bad.ID, bad.IdempotencyKey)
+		}
+	}
+
+	msg = testMessage()
+	msg.IdempotencyKey = strings.Repeat("k", 256)
+	if _, err := Build(msg); err != nil {
+		t.Errorf("256-character key: %v", err)
+	}
+}
+
 func TestBuildUnsubscribe(t *testing.T) {
 	msg := testMessage()
 

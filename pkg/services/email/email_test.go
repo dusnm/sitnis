@@ -54,6 +54,7 @@ func (f *fakeStore) Insert(_ context.Context, q emailrepo.Queued) (pgtype.UUID, 
 	defer f.mu.Unlock()
 
 	q.ID = models.NewID()
+	q.CreatedAt = time.Now() // the column's default
 	f.rows = append(f.rows, q)
 
 	return q.ID, nil
@@ -146,7 +147,7 @@ type fakeRenderer struct{}
 
 func (fakeRenderer) Render(kind models.EmailKind, data mailer.Data) (mailer.Rendered, error) {
 	c := data.Base()
-	body := fmt.Sprintf("name=%s site=%s unsub=%s settings=%s", c.Name, c.SiteURL, c.UnsubscribeURL, c.SettingsURL)
+	body := fmt.Sprintf("site=%s unsub=%s settings=%s", c.SiteURL, c.UnsubscribeURL, c.SettingsURL)
 
 	return mailer.Rendered{Subject: "subject " + string(kind), Text: body, HTML: "<p>" + body + "</p>"}, nil
 }
@@ -250,7 +251,7 @@ func TestEnqueueFillsCommon(t *testing.T) {
 	}
 
 	want := mailer.Common{
-		Name: "Ana", SiteURL: "https://sitnis.example",
+		SiteURL:        "https://sitnis.example",
 		UnsubscribeURL: "https://sitnis.example/email/unsubscribe/" + token,
 		SettingsURL:    "https://sitnis.example/settings#obavestenja",
 	}
@@ -504,6 +505,63 @@ func TestWorkerRetries(t *testing.T) {
 	}
 }
 
+func TestWorkerIdempotency(t *testing.T) {
+	store := newFakeStore()
+	sender := &fakeSender{}
+	s := testService(t, store, sender)
+	now := time.Now().Add(time.Hour)
+	s.d.Now = func() time.Time { return now }
+
+	var built []mailer.Message
+	s.d.Build = func(m mailer.Message) ([]byte, error) {
+		built = append(built, m)
+		return mailer.Build(m)
+	}
+
+	failures := 1
+	sender.fail = func(string) error {
+		if failures > 0 {
+			failures--
+			return errors.New("421 try later")
+		}
+
+		return nil
+	}
+
+	w := NewWorker(s, fastConfig(), nil)
+	if err := s.Enqueue(t.Context(), verifiedUser(), Mail{Kind: models.EmailReset, Data: &mailer.ResetData{}}); err != nil {
+		t.Fatal(err)
+	}
+
+	w.RunOnce()
+	now = now.Add(time.Minute)
+	w.RunOnce()
+
+	if len(built) != 2 {
+		t.Fatalf("built %d times, want 2", len(built))
+	}
+
+	q := store.all()[0]
+	first, retry := built[0], built[1]
+	if want := "reset/" + q.ID.String(); first.IdempotencyKey != want {
+		t.Errorf("key %q, want %q", first.IdempotencyKey, want)
+	}
+
+	if first.ID != q.ID.String() || !first.Date.Equal(q.CreatedAt) {
+		t.Errorf("ID %q, date %v; want the row's %v, %v", first.ID, first.Date, q.ID, q.CreatedAt)
+	}
+
+	if retry.IdempotencyKey != first.IdempotencyKey || retry.ID != first.ID || !retry.Date.Equal(first.Date) {
+		t.Errorf("the retry differs: %+v", retry)
+	}
+
+	sent := sender.messages()
+	if len(sent) != 1 || !strings.Contains(sent[0], "Resend-Idempotency-Key: "+first.IdempotencyKey+"\r\n") ||
+		!strings.Contains(sent[0], "Message-ID: <"+first.ID+"@sitnis.example>\r\n") {
+		t.Fatalf("sent %q", sent)
+	}
+}
+
 func TestWorkerStartClose(t *testing.T) {
 	store := newFakeStore()
 	sender := &fakeSender{}
@@ -551,6 +609,21 @@ func TestSendNow(t *testing.T) {
 		t.Fatalf("sent %q", m)
 	}
 
+	// The footer's unsubscribe link becomes the List-Unsubscribe header.
+	unsub := "https://sitnis.example/email/unsubscribe/tok"
+	s.d.Build = mailer.Build
+	if err := s.SendNow(t.Context(), mailer.Address{Address: "x@example.com"}, mailer.Rendered{
+		Subject: "Test", Text: "t", HTML: "<p>t</p>", UnsubscribeURL: unsub,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if m := sender.messages(); len(m) != 2 || !strings.Contains(m[1], "List-Unsubscribe: <"+unsub+">\r\n") ||
+		!strings.Contains(m[1], "List-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n") {
+		t.Fatalf("sent %q", m)
+	}
+
+	s.d.Build = fakeBuild
 	sender.fail = func(string) error { return errors.New("535 auth failed") }
 	if err := s.SendNow(t.Context(), mailer.Address{Address: "x@example.com"}, mailer.Rendered{}); err == nil ||
 		err.Error() != "535 auth failed" {

@@ -2,7 +2,6 @@
 {{define "preheader"}}Ako to niste bili vi, promenite lozinku.{{end}}
 {{define "content"}}
 <h1 class="text" style="{{style "h1"}}">Zatražena je promena adrese</h1>
-{{template "greeting" .}}
 <p class="text" style="{{style "p"}}">Dana {{when .When}} zatraženo je da vaš nalog na Sitnišu ubuduće koristi adresu <strong class="text" style="{{style "strong"}}">{{.NewEmail}}</strong>.</p>
 <p class="text" style="{{style "p"}}">Promena važi tek kada se potvrdi sa nove adrese. Do tada nalog koristi ovu adresu.</p>
 {{template "warning" "Ako to niste bili vi, neko možda zna vašu lozinku. Prijavite se i promenite je što pre."}}
