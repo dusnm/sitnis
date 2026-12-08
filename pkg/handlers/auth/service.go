@@ -29,6 +29,7 @@ type Service interface {
 	StartTOTP(ctx context.Context, userID pgtype.UUID, algorithm string) (authsvc.TOTPSetup, error)
 	ConfirmTOTP(ctx context.Context, p authsvc.Principal, secret, algorithm, code string) error
 	DisableTOTP(ctx context.Context, p authsvc.Principal, password, code string) error
+	DeleteAccount(ctx context.Context, p authsvc.Principal, password, code, confirm string, giveTo pgtype.UUID) error
 }
 
 const maxBody = 16 << 10

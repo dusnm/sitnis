@@ -43,6 +43,7 @@ import (
 	"sitnis/pkg/security/totp"
 	"sitnis/pkg/services/email"
 	"sitnis/pkg/services/invites"
+	"sitnis/pkg/storage"
 )
 
 const (
@@ -207,6 +208,18 @@ type Deps struct {
 	// Domains refuses disposable addresses at registration and address
 	// change, with or without email; nil allows every address.
 	Domains Domains
+
+	// Deleter deletes accounts (DeleteAccount); nil refuses to.
+	Deleter AccountDeleter
+	// Files holds the users' files, which DeleteAccount deletes after the
+	// account; nil leaves them.
+	Files storage.Storage
+	// Mail and MailRenderer send the confirmation of a deleted account at
+	// once, as the outbox can't hold it; it isn't sent without them or
+	// while Email is off.
+	Mail         DirectMailer
+	MailRenderer MailRenderer
+
 	// Logger logs mail that could not be queued; nil uses slog.Default().
 	Logger *slog.Logger
 }
