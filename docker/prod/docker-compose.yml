@@ -43,6 +43,14 @@ services:
       timeout: 3s
       retries: 10
       start_period: 10s
+    # Logs hold IP addresses and user IDs: keep 5 files of up to 10 MB,
+    # overwriting the oldest (see "Personal data and retention" in
+    # docs/deployment.md).
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "5"
 
   sitnis:
     # Pin a release in .env (SITNIS_VERSION=0.0.21); see docs/deployment.md.
@@ -77,8 +85,20 @@ services:
       APP_PUBLIC_URL: ${APP_PUBLIC_URL:-}
       APP_EMAIL_BLOCKED_DOMAINS: ${APP_EMAIL_BLOCKED_DOMAINS:-}
       APP_EMAIL_ALLOWED_DOMAINS: ${APP_EMAIL_ALLOWED_DOMAINS:-}
+      # Who runs this instance, for the privacy page (/privacy).
+      APP_OPERATOR_NAME: ${APP_OPERATOR_NAME:-}
+      APP_OPERATOR_CONTACT: ${APP_OPERATOR_CONTACT:-}
+      APP_OPERATOR_COUNTRY: ${APP_OPERATOR_COUNTRY:-}
+    # Logs hold IP addresses and user IDs: keep 5 files of up to 10 MB,
+    # overwriting the oldest (see "Personal data and retention" in
+    # docs/deployment.md).
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "5"
     volumes:
-      # Profile photos and monthly reports.
+      # Profile photos, monthly reports and data exports.
       - storage:/var/lib/sitnis
 
 volumes:
