@@ -37,7 +37,10 @@ type Disk struct {
 	root string
 }
 
-var _ storage.Storage = (*Disk)(nil)
+var (
+	_ storage.Storage = (*Disk)(nil)
+	_ storage.Lister  = (*Disk)(nil)
+)
 
 // New returns a store under root (made absolute). Directories, the root
 // included, are created on the first write, owner-only.
@@ -161,4 +164,49 @@ func (d *Disk) Delete(_ context.Context, key string) error {
 	}
 
 	return nil
+}
+
+// Walk implements storage.Lister: every regular file under the root whose
+// path is a valid key, temporary files of unfinished writes included
+// (".put-…"). Anything else there (other names, links) is not the store's
+// and is skipped. A root that doesn't exist yet holds nothing.
+func (d *Disk) Walk(ctx context.Context, fn func(storage.Object) error) error {
+	return filepath.WalkDir(d.root, func(p string, e fs.DirEntry, err error) error {
+		if err != nil {
+			if p == d.root && errors.Is(err, fs.ErrNotExist) {
+				return fs.SkipAll
+			}
+
+			return err
+		}
+
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+
+		if !e.Type().IsRegular() {
+			return nil
+		}
+
+		rel, err := filepath.Rel(d.root, p)
+		if err != nil {
+			return nil
+		}
+
+		key := filepath.ToSlash(rel)
+		if _, err := d.path(key); err != nil {
+			return nil
+		}
+
+		st, err := e.Info()
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil // deleted meanwhile
+		}
+
+		if err != nil {
+			return err
+		}
+
+		return fn(storage.Object{Key: key, Size: st.Size(), Modified: st.ModTime()})
+	})
 }

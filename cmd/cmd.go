@@ -23,12 +23,13 @@ const (
 	vapidKeys     Command = "vapid-keys"
 	mailTest      Command = "mail-test"
 	verifyEmail   Command = "verify-email"
+	storageCmd    Command = "storage"
 	routes        Command = "routes"
 	versionCmd    Command = "version"
 	help          Command = "help"
 )
 
-var commands = []Command{serve, seed, invite, refreshPrices, refreshRates, monthly, vapidKeys, mailTest, verifyEmail, routes, versionCmd, help}
+var commands = []Command{serve, seed, invite, refreshPrices, refreshRates, monthly, vapidKeys, mailTest, verifyEmail, storageCmd, routes, versionCmd, help}
 
 func (c Command) description() string {
 	switch c {
@@ -50,6 +51,8 @@ func (c Command) description() string {
 		return "send a test email now through APP_SMTP_* (-to address) and print the server's error, if any"
 	case verifyEmail:
 		return "mark a user's email address verified (-email address), e.g. when mail can't reach them"
+	case storageCmd:
+		return "storage check: list stored files no row refers to (-delete deletes them; -min-age 1h)"
 	case routes:
 		return "print the registered routes (--json for machine-readable output)"
 	case versionCmd:
@@ -105,6 +108,8 @@ func Run(args []string, version string, res container.Resources) int {
 		return MailTest(res, args[1:])
 	case verifyEmail:
 		return VerifyEmail(res, args[1:])
+	case storageCmd:
+		return StorageCheck(res, args[1:])
 	case routes:
 		return Routes(res, args[1:])
 	case versionCmd:

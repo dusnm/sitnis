@@ -267,6 +267,15 @@ journalctl -u sitnis -f</code></pre>
 					volume <code>sitnis_storage</code>), and <code>APP_TOTP_KEY</code> apart from both. The exact commands for Docker are
 					in the <a href="https://github.com/dusnm/sitnis/blob/main/docs/deployment.md#backups">guide in the repository</a>.
 				</p>
+
+				<h3>Personal data</h3>
+				<p>
+					You are the controller of your users' data. Put your name and contact in <code>APP_OPERATOR_NAME</code>,
+					<code>APP_OPERATOR_CONTACT</code> and <code>APP_OPERATOR_COUNTRY</code>, so the app's privacy page shows them, and
+					keep backups for at most 30 days. The rest (the email provider, access logs, users' requests) is in the
+					<a href="https://github.com/dusnm/sitnis/blob/main/docs/deployment.md#personal-data-and-retention">guide</a> and on
+					the <a href="/en/privacy/">Privacy</a> page.
+				</p>
 			</section>
 		</main>
 
@@ -274,7 +283,8 @@ journalctl -u sitnis -f</code></pre>
 			<p>
 				<img src="/favicon.svg" alt="" width="20" height="20" /> Sitniš · © 2026 <a href="https://dusanmitrovic.rs">Dušan Mitrović</a> ·
 				<a href="https://github.com/dusnm/sitnis/blob/main/LICENSE">MIT License</a> ·
-				<a href="https://github.com/dusnm/sitnis">GitHub</a>
+				<a href="https://github.com/dusnm/sitnis">GitHub</a> ·
+				<a href="/en/privacy/">Privacy</a>
 			</p>
 		</footer>
 	</body>

@@ -4,6 +4,7 @@ The site for [sitnis.rs](https://sitnis.rs): a static brochure page and an insta
 
 - `index.html` (Serbian, the default) and `en/index.html` (English): the brochure page, linked to each other with `hreflang`. Keep the two in step.
 - `instalacija/index.html` (Serbian, the default) and `en/installation/index.html` (English): how to run Sitniš with Docker or by hand, linked to each other with `hreflang`. Keep them in step with each other and with `docs/deployment.md`, and update the release in their `git clone --branch` commands with each release.
+- `privatnost/index.html` (Serbian, the default) and `en/privacy/index.html` (English): the privacy notice for the software in general (each instance's own is the app's `/privacy` page, naming its operator), linked from every page's footer and to each other with `hreflang`. Keep them in step with each other, the app's page (`ui/src/routes/privacy/+page.svelte`) and the retention periods in the code.
 - `style.css`: the styles of all pages.
 - Icons: [Lucide](https://lucide.dev)'s (ISC License, © Lucide Contributors), the same set as the app, pasted inline from `ui/node_modules/@lucide/svelte/dist/icons/<name>.svelte` (the `node` list, each entry an SVG element). `style.css` gives them their stroke.
 - `og-sr.jpg`, `og-en.jpg`: the 1200×630 link-preview images (OpenGraph and Twitter tags on every page): the coin, the name, a tagline and the light desktop shot. Made by `mockup/build-og.sh` from `mockup/og.svg`; run it after `build-desktop.sh`, since it uses that shot.

@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Privacy · Sitniš</title>
+		<meta
+			name="description"
+			content="What Sitniš stores, who is responsible for it, who receives it, how long it is kept, and how to download or delete it."
+		/>
+		<meta name="theme-color" content="#007a72" />
+		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+		<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+		<link rel="canonical" href="https://sitnis.rs/en/privacy/" />
+		<link rel="alternate" hreflang="sr" href="https://sitnis.rs/privatnost/" />
+		<link rel="alternate" hreflang="en" href="https://sitnis.rs/en/privacy/" />
+		<link rel="alternate" hreflang="x-default" href="https://sitnis.rs/privatnost/" />
+		<!-- Link previews (OpenGraph, Twitter); the image comes from mockup/build-og.sh. -->
+		<meta property="og:type" content="website" />
+		<meta property="og:site_name" content="Sitniš" />
+		<meta property="og:locale" content="en_US" />
+		<meta property="og:locale:alternate" content="sr_RS" />
+		<meta property="og:url" content="https://sitnis.rs/en/privacy/" />
+		<meta property="og:title" content="Privacy · Sitniš" />
+		<meta property="og:description" content="What Sitniš stores, who is responsible for it, who receives it, how long it is kept, and how to download or delete it." />
+		<meta property="og:image" content="https://sitnis.rs/og-en.jpg" />
+		<meta property="og:image:type" content="image/jpeg" />
+		<meta property="og:image:width" content="1200" />
+		<meta property="og:image:height" content="630" />
+		<meta property="og:image:alt" content="Sitniš: household expenses from Serbian fiscal receipts, next to the app's home screen." />
+		<meta name="twitter:card" content="summary_large_image" />
+		<link rel="stylesheet" href="/style.css" />
+	</head>
+	<body>
+		<a class="skip" href="#content">Skip to content</a>
+
+		<header class="top">
+			<div class="inner">
+				<a class="brand" href="/en/"><img src="/favicon.svg" alt="" width="28" height="28" /> Sitniš</a>
+				<nav class="nav" aria-label="Sections">
+					<a href="#data">Data</a>
+					<a href="#retention">Retention</a>
+					<a href="#rights">Your rights</a>
+				</nav>
+				<a class="btn small" href="/privatnost/" hreflang="sr" lang="sr-Latn">Srpski</a>
+			</div>
+		</header>
+
+		<main id="content" class="wrap doc">
+			<p class="crumbs"><a href="/en/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 19-7-7 7-7" /><path d="M19 12H5" /></svg> Sitniš</a></p>
+			<h1>Privacy</h1>
+			<p class="lead">
+				Sitniš is open-source software that anyone can run on their own server. This page describes what it stores and what
+				you can do about it. Each instance has its own notice in the app, on the <strong>Privatnost</strong> page
+				(<code>/privacy</code>), naming who runs it.
+			</p>
+
+			<section id="controller">
+				<h2>Who is responsible for your data</h2>
+				<p>
+					The controller of your data, under Serbia's Law on Personal Data Protection (ZZPL) and the EU's General Data
+					Protection Regulation (GDPR), is whoever runs the instance you use: the person or organization that installed it.
+					Send them your questions and requests. The software's author doesn't run other people's instances and has no
+					access to their data.
+				</p>
+			</section>
+
+			<section id="data">
+				<h2>What Sitniš stores and why</h2>
+				<ul>
+					<li><strong>Account:</strong> name, email address, password (only its hash), the encrypted two-step sign-in secret, and a profile photo if you set one.</li>
+					<li><strong>Expenses:</strong> receipts, amounts, shops, items, categories and notes, and the household you share them with.</li>
+					<li><strong>Monthly reports</strong> as PDFs, and copies of your data you request (ZIP).</li>
+					<li><strong>Sessions:</strong> IP address, device and browser, and when each was last used, so you can see where you're signed in and sign other devices out.</li>
+					<li><strong>Settings and notifications:</strong> appearance per device, in-app notifications, and device and email notification subscriptions if you turn them on.</li>
+					<li><strong>Sent email:</strong> address confirmation, password changes, notifications and reports.</li>
+					<li><strong>Access logs:</strong> IP address and user for every request to the server, for security and troubleshooting.</li>
+				</ul>
+				<p>
+					The legal basis is performing the service you asked for by opening an account (a contract), and for sessions and
+					access logs also the legitimate interest of keeping the service secure. Sitniš has no analytics, ads or tracking
+					cookies.
+				</p>
+			</section>
+
+			<section id="recipients">
+				<h2>Who receives data</h2>
+				<ul>
+					<li><strong>The email provider</strong> the operator chose (e.g. Resend), when the server sends email: your address and the messages' content.</li>
+					<li><strong>Your browser's push service</strong> (Google, Mozilla, Apple or Microsoft), if you turn on device notifications. The content is encrypted and the service can't read it.</li>
+					<li><strong>The Serbian Tax Administration:</strong> when you scan a receipt, the server fetches it from the receipt verification portal (<code>suf.purs.gov.rs</code>) by the address in its QR code, without your data.</li>
+					<li><strong>The National Bank of Serbia</strong> receives nothing: the server only downloads its exchange rates.</li>
+					<li><strong>Your household's members:</strong> your name, photo and shared expenses.</li>
+				</ul>
+				<p>Some of these services are outside Serbia and the European Union. Data goes to no one else.</p>
+			</section>
+
+			<section id="retention">
+				<h2>How long it is kept</h2>
+				<div class="table">
+					<table>
+						<thead>
+							<tr><th>Data</th><th>Kept</th></tr>
+						</thead>
+						<tbody>
+							<tr><td>Account, expenses, household, reports</td><td>Until you delete them or your account.</td></tr>
+							<tr><td>Sessions</td><td>Expire after 30 days without use; expired ones are deleted.</td></tr>
+							<tr><td>Sent email</td><td>30 days.</td></tr>
+							<tr><td>Data copy (ZIP)</td><td>7 days.</td></tr>
+							<tr><td>Access logs</td><td>Rotated by size (with Docker, by default five files of up to 10 MB).</td></tr>
+							<tr><td>Backups</td><td>As the operator decides; at most 30 days is recommended.</td></tr>
+						</tbody>
+					</table>
+				</div>
+			</section>
+
+			<section id="rights">
+				<h2>Your rights</h2>
+				<ul>
+					<li><strong>Access and portability:</strong> download a copy of all your data on the <strong>Datoteke</strong> (Files) page.</li>
+					<li><strong>Rectification:</strong> change your name, address and photo in <strong>Podešavanja</strong> (Settings), and expenses in the app.</li>
+					<li><strong>Erasure:</strong> delete your account in <strong>Podešavanja → Brisanje naloga</strong>; all your data goes with it.</li>
+					<li><strong>Restriction and objection:</strong> contact the instance's operator, who should answer within 30 days.</li>
+				</ul>
+				<p>
+					You can complain to Serbia's
+					<a href="https://www.poverenik.rs">Commissioner for Information of Public Importance and Personal Data Protection</a>
+					or to the supervisory authority of your EU country.
+				</p>
+			</section>
+
+			<section id="site">
+				<h2>This site</h2>
+				<p>
+					sitnis.rs is a static site with no cookies, analytics or requests to other sites. The web server keeps ordinary
+					access logs (IP address, time, page).
+				</p>
+			</section>
+
+			<section id="operators">
+				<h2>If you run an instance</h2>
+				<p>
+					You are the controller of your users' data. Set <code>APP_OPERATOR_NAME</code>,
+					<code>APP_OPERATOR_CONTACT</code> and <code>APP_OPERATOR_COUNTRY</code> so the app shows who you are, and read the
+					section on personal data in the
+					<a href="https://github.com/dusnm/sitnis/blob/main/docs/deployment.md#personal-data-and-retention">deployment guide</a>.
+				</p>
+			</section>
+		</main>
+
+		<footer class="foot wrap">
+			<p>
+				<img src="/favicon.svg" alt="" width="20" height="20" /> Sitniš · © 2026 <a href="https://dusanmitrovic.rs">Dušan Mitrović</a> ·
+				<a href="https://github.com/dusnm/sitnis/blob/main/LICENSE">MIT License</a> ·
+				<a href="https://github.com/dusnm/sitnis">GitHub</a>
+			</p>
+		</footer>
+	</body>
+</html>

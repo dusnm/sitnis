@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="sr-Latn">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Privatnost · Sitniš</title>
+		<meta
+			name="description"
+			content="Koje podatke Sitniš čuva, ko je za njih odgovoran, kome se šalju, koliko dugo se čuvaju i kako da ih preuzmete ili obrišete."
+		/>
+		<meta name="theme-color" content="#007a72" />
+		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+		<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+		<link rel="canonical" href="https://sitnis.rs/privatnost/" />
+		<link rel="alternate" hreflang="sr" href="https://sitnis.rs/privatnost/" />
+		<link rel="alternate" hreflang="en" href="https://sitnis.rs/en/privacy/" />
+		<link rel="alternate" hreflang="x-default" href="https://sitnis.rs/privatnost/" />
+		<!-- Link previews (OpenGraph, Twitter); the image comes from mockup/build-og.sh. -->
+		<meta property="og:type" content="website" />
+		<meta property="og:site_name" content="Sitniš" />
+		<meta property="og:locale" content="sr_RS" />
+		<meta property="og:locale:alternate" content="en_US" />
+		<meta property="og:url" content="https://sitnis.rs/privatnost/" />
+		<meta property="og:title" content="Privatnost · Sitniš" />
+		<meta property="og:description" content="Koje podatke Sitniš čuva, ko je za njih odgovoran, kome se šalju, koliko dugo se čuvaju i kako da ih preuzmete ili obrišete." />
+		<meta property="og:image" content="https://sitnis.rs/og-sr.jpg" />
+		<meta property="og:image:type" content="image/jpeg" />
+		<meta property="og:image:width" content="1200" />
+		<meta property="og:image:height" content="630" />
+		<meta property="og:image:alt" content="Sitniš: troškovi domaćinstva sa fiskalnih računa, pored početnog ekrana aplikacije." />
+		<meta name="twitter:card" content="summary_large_image" />
+		<link rel="stylesheet" href="/style.css" />
+	</head>
+	<body>
+		<a class="skip" href="#sadrzaj">Preskoči na sadržaj</a>
+
+		<header class="top">
+			<div class="inner">
+				<a class="brand" href="/"><img src="/favicon.svg" alt="" width="28" height="28" /> Sitniš</a>
+				<nav class="nav" aria-label="Odeljci">
+					<a href="#podaci">Podaci</a>
+					<a href="#rokovi">Rokovi</a>
+					<a href="#prava">Vaša prava</a>
+				</nav>
+				<a class="btn small" href="/en/privacy/" hreflang="en" lang="en">English</a>
+			</div>
+		</header>
+
+		<main id="sadrzaj" class="wrap doc">
+			<p class="crumbs"><a href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 19-7-7 7-7" /><path d="M19 12H5" /></svg> Sitniš</a></p>
+			<h1>Privatnost</h1>
+			<p class="lead">
+				Sitniš je softver otvorenog koda koji svako može da pokrene na svom serveru. Ova stranica opisuje koje podatke on
+				čuva i šta s njima možete da uradite. Svaka instanca ima svoj opis u aplikaciji, na stranici
+				<strong>Privatnost</strong> (<code>/privacy</code>), sa podacima o onome ko je vodi.
+			</p>
+
+			<section id="rukovalac">
+				<h2>Ko je odgovoran za vaše podatke</h2>
+				<p>
+					Rukovalac podacima, u smislu Zakona o zaštiti podataka o ličnosti (ZZPL) i Opšte uredbe o zaštiti podataka (GDPR),
+					je onaj ko vodi instancu koju koristite: osoba ili organizacija koja ju je instalirala. Njoj se obraćate sa
+					pitanjima i zahtevima. Autor softvera ne vodi tuđe instance i nema pristup podacima na njima.
+				</p>
+			</section>
+
+			<section id="podaci">
+				<h2>Koje podatke Sitniš čuva i zašto</h2>
+				<ul>
+					<li><strong>Nalog:</strong> ime, adresa e-pošte, lozinka (samo njen heš), šifrovana tajna za dvostepenu prijavu i profilna fotografija, ako je postavite.</li>
+					<li><strong>Troškovi:</strong> računi, iznosi, prodavci, stavke, kategorije i beleške, i domaćinstvo sa kojim ih delite.</li>
+					<li><strong>Mesečni izveštaji</strong> u PDF-u i kopije podataka koje zatražite (ZIP).</li>
+					<li><strong>Sesije:</strong> IP adresa, uređaj i pregledač i vreme poslednje upotrebe, da biste videli gde ste prijavljeni i odjavili druge uređaje.</li>
+					<li><strong>Podešavanja i obaveštenja:</strong> izgled po uređaju, obaveštenja u aplikaciji i pretplate na obaveštenja na uređaju i e-poštom, ako ih uključite.</li>
+					<li><strong>Poslata e-pošta:</strong> potvrda adrese, promena lozinke, obaveštenja i izveštaji.</li>
+					<li><strong>Zapisi pristupa:</strong> IP adresa i korisnik za svaki zahtev serveru, radi bezbednosti i otklanjanja grešaka.</li>
+				</ul>
+				<p>
+					Pravni osnov je izvršenje usluge koju ste zatražili otvaranjem naloga (ugovor), a za sesije i zapise pristupa i
+					legitimni interes bezbednosti usluge. Sitniš nema analitiku, reklame ni kolačiće za praćenje.
+				</p>
+			</section>
+
+			<section id="primaoci">
+				<h2>Kome se podaci šalju</h2>
+				<ul>
+					<li><strong>Provajderu e-pošte</strong> koga izabere operater (npr. Resend), ako server šalje e-poštu: vaša adresa i sadržaj poruka.</li>
+					<li><strong>Servisu za obaveštenja vašeg pregledača</strong> (Google, Mozilla, Apple ili Microsoft), ako uključite obaveštenja na uređaju. Sadržaj je šifrovan i servis ne može da ga pročita.</li>
+					<li><strong>Poreskoj upravi:</strong> kada skenirate račun, server ga preuzima sa portala za proveru računa (<code>suf.purs.gov.rs</code>) po adresi iz QR koda, bez vaših podataka.</li>
+					<li><strong>Narodnoj banci Srbije</strong> ne šalje se ništa: server od nje samo preuzima kursnu listu.</li>
+					<li><strong>Članovima vašeg domaćinstva:</strong> vaše ime, fotografija i zajednički troškovi.</li>
+				</ul>
+				<p>Neki od ovih servisa su van Srbije i Evropske unije. Nikome drugom se podaci ne šalju.</p>
+			</section>
+
+			<section id="rokovi">
+				<h2>Koliko dugo se čuvaju</h2>
+				<div class="table">
+					<table>
+						<thead>
+							<tr><th>Podaci</th><th>Rok</th></tr>
+						</thead>
+						<tbody>
+							<tr><td>Nalog, troškovi, domaćinstvo, izveštaji</td><td>Dok ih ne obrišete ili ne obrišete nalog.</td></tr>
+							<tr><td>Sesije</td><td>Ističu posle 30 dana bez upotrebe, a istekle se brišu.</td></tr>
+							<tr><td>Poslata e-pošta</td><td>30 dana.</td></tr>
+							<tr><td>Kopija podataka (ZIP)</td><td>7 dana.</td></tr>
+							<tr><td>Zapisi pristupa</td><td>Smenjuju se po veličini (uz Docker podrazumevano pet datoteka do 10 MB).</td></tr>
+							<tr><td>Rezervne kopije</td><td>Koliko odredi operater; preporuka je najviše 30 dana.</td></tr>
+						</tbody>
+					</table>
+				</div>
+			</section>
+
+			<section id="prava">
+				<h2>Vaša prava</h2>
+				<ul>
+					<li><strong>Pristup i prenosivost:</strong> preuzmite kopiju svih svojih podataka na stranici <strong>Datoteke</strong>.</li>
+					<li><strong>Ispravka:</strong> ime, adresu i fotografiju menjate u <strong>Podešavanjima</strong>, a troškove u aplikaciji.</li>
+					<li><strong>Brisanje:</strong> obrišite nalog u <strong>Podešavanja → Brisanje naloga</strong>; brišu se i svi vaši podaci.</li>
+					<li><strong>Ograničenje obrade i prigovor:</strong> obratite se operateru instance, koji treba da odgovori u roku od 30 dana.</li>
+				</ul>
+				<p>
+					Pritužbu možete podneti
+					<a href="https://www.poverenik.rs">Povereniku za informacije od javnog značaja i zaštitu podataka o ličnosti</a>
+					ili nadzornom organu u svojoj zemlji Evropske unije.
+				</p>
+			</section>
+
+			<section id="sajt">
+				<h2>Ovaj sajt</h2>
+				<p>
+					sitnis.rs je statičan sajt bez kolačića, analitike i zahteva ka drugim sajtovima. Veb server beleži uobičajene
+					zapise pristupa (IP adresa, vreme, stranica).
+				</p>
+			</section>
+
+			<section id="operateri">
+				<h2>Ako vodite instancu</h2>
+				<p>
+					Vi ste rukovalac podacima svojih korisnika. Upišite svoje podatke u <code>APP_OPERATOR_NAME</code>,
+					<code>APP_OPERATOR_CONTACT</code> i <code>APP_OPERATOR_COUNTRY</code>, da ih aplikacija prikaže, i pročitajte
+					odeljak o ličnim podacima u
+					<a href="https://github.com/dusnm/sitnis/blob/main/docs/deployment.md#personal-data-and-retention">uputstvu za instalaciju</a>.
+				</p>
+			</section>
+		</main>
+
+		<footer class="foot wrap">
+			<p>
+				<img src="/favicon.svg" alt="" width="20" height="20" /> Sitniš · © 2026 <a href="https://dusanmitrovic.rs">Dušan Mitrović</a> ·
+				<a href="https://github.com/dusnm/sitnis/blob/main/LICENSE">MIT licenca</a> ·
+				<a href="https://github.com/dusnm/sitnis">GitHub</a>
+			</p>
+		</footer>
+	</body>
+</html>
