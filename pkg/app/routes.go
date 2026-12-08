@@ -92,7 +92,7 @@ func New(c *container.Container) (*sienna.Router, error) {
 		api.Post("/me/exports", c.RequestDataExportHandler(), auth.Require())
 		api.Get("/me/exports", c.DataExportsHandler(), auth.Require())
 		api.Get("/me/exports/{id}/zip", c.DataExportZIPHandler(), auth.Require())
-		api.Get("/privacy", c.PrivacyHandler(), limited)
+		api.Get("/privacy", c.PrivacyHandler())
 		api.Get("/settings", c.SettingsHandler(), auth.Require())
 		api.Put("/settings", c.PutSettingsHandler(), auth.Require())
 		api.Get("/stats", c.StatsHandler(), auth.Require())

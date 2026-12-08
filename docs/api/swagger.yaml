@@ -3844,10 +3844,6 @@ paths:
                 data:
                   $ref: '#/definitions/Privacy'
               type: object
-        "429":
-          description: Too many requests from this IP (code rate_limited)
-          schema:
-            $ref: '#/definitions/Problem'
       summary: Privacy notice details
       tags:
       - privacy

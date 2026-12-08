@@ -34,7 +34,6 @@ const LogRotation = "Docker json-file: 5 files of up to 10 MB, the oldest overwr
 //	@Tags			privacy
 //	@Produce		json
 //	@Success		200	{object}	apidoc.Envelope{data=dto.Privacy}
-//	@Failure		429	{object}	apidoc.Problem	"Too many requests from this IP (code rate_limited)"
 //	@Router			/api/v1/privacy [get]
 func Get(op Operator) sienna.HandlerFunc {
 	out := dto.Privacy{
