@@ -168,7 +168,9 @@ CREATE TABLE households (
 CREATE TABLE household_members (
     user_id       uuid PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
     household_id  uuid NOT NULL REFERENCES households (id) ON DELETE CASCADE,
-    joined_at     timestamptz NOT NULL DEFAULT now()
+    joined_at     timestamptz NOT NULL DEFAULT now(),
+    -- For expenses' owner check.
+    UNIQUE (user_id, household_id)
 );
 CREATE INDEX household_members_household_idx ON household_members (household_id);
 
@@ -227,8 +229,12 @@ CREATE INDEX categories_group_idx ON categories (group_id);
 
 CREATE TABLE expenses (
     id              uuid PRIMARY KEY DEFAULT uuidv7(),
-    -- The user who added it; it moves with them between households.
+    -- Whose expense it is: a member of its household, who may have added
+    -- it or had another member add it for them. It moves with them
+    -- between households.
     owner_id        uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    -- Who entered it; NULL once they delete their account.
+    added_by        uuid REFERENCES users (id) ON DELETE SET NULL,
     -- The household that can see and change it: always its owner's.
     household_id    uuid NOT NULL REFERENCES households (id) ON DELETE CASCADE,
     -- invoiceResult.invoiceNumber, e.g. Z8XCEWBB-Z8XCEWBB-91159; identifies
@@ -258,7 +264,11 @@ CREATE TABLE expenses (
     UNIQUE (id, owner_id),
     UNIQUE (id, household_id),
     FOREIGN KEY (category_group_id, household_id) REFERENCES category_groups (id, household_id)
-        DEFERRABLE INITIALLY DEFERRED
+        DEFERRABLE INITIALLY DEFERRED,
+    -- The owner is a member of the household. Checked at the end of the
+    -- transaction: a household move updates both.
+    CONSTRAINT expenses_owner_member_fkey FOREIGN KEY (owner_id, household_id)
+        REFERENCES household_members (user_id, household_id) DEFERRABLE INITIALLY DEFERRED
 );
 CREATE INDEX expenses_household_issued_idx ON expenses (household_id, issued_at DESC);
 CREATE INDEX expenses_owner_idx ON expenses (owner_id);
@@ -294,8 +304,9 @@ CREATE TABLE expense_items (
     -- An item can't point at another user's expense, nor at another
     -- household's expense or category. When an expense moves to another
     -- household its items follow; the category check waits for the end
-    -- of the transaction, so the move can remap their categories.
-    FOREIGN KEY (expense_id, owner_id) REFERENCES expenses (id, owner_id) ON DELETE CASCADE,
+    -- of the transaction, so the move can remap their categories. Given
+    -- to another member, its items follow too.
+    FOREIGN KEY (expense_id, owner_id) REFERENCES expenses (id, owner_id) ON UPDATE CASCADE ON DELETE CASCADE,
     FOREIGN KEY (expense_id, household_id) REFERENCES expenses (id, household_id)
         ON UPDATE CASCADE ON DELETE CASCADE,
     FOREIGN KEY (category_id, household_id) REFERENCES categories (id, household_id)
@@ -416,15 +427,19 @@ CREATE TABLE monthly_reports (
 
 -- A user's inbox. A notification is a kind and what it is about, not
 -- text: clients word it. read_at is NULL until the user has seen it.
--- Server-only.
+-- 'monthly_report': report_id is ready. 'expense_assigned': actor_id
+-- added expense_id for the user, or gave it to them. Server-only.
 CREATE TABLE notifications (
     id          uuid PRIMARY KEY DEFAULT uuidv7(),
     user_id     uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    kind        text NOT NULL CHECK (kind IN ('monthly_report')),
+    kind        text NOT NULL CHECK (kind IN ('monthly_report', 'expense_assigned')),
     report_id   uuid REFERENCES monthly_reports (id) ON DELETE CASCADE,
+    expense_id  uuid REFERENCES expenses (id) ON DELETE CASCADE,
+    actor_id    uuid REFERENCES users (id) ON DELETE SET NULL,
     created_at  timestamptz NOT NULL DEFAULT now(),
     read_at     timestamptz,
-    CHECK (kind <> 'monthly_report' OR report_id IS NOT NULL)
+    CHECK (kind <> 'monthly_report' OR report_id IS NOT NULL),
+    CHECK (kind <> 'expense_assigned' OR expense_id IS NOT NULL)
 );
 CREATE INDEX notifications_user_idx ON notifications (user_id, created_at DESC);
 

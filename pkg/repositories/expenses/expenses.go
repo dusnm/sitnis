@@ -2,7 +2,8 @@
 //
 // Access is by household: every method that reads or changes an expense
 // takes the acting user's household and only sees that household's
-// expenses, whoever added them. owner_id records who added an expense.
+// expenses, whoever added them. owner_id is the member whose expense it
+// is, added_by who entered it: a member may add one for another.
 package expenses
 
 import (
@@ -25,6 +26,40 @@ var ErrDuplicateInvoice = errors.New("invoice already imported")
 // ErrIDTaken means an expense or item outside the household has this ID.
 var ErrIDTaken = errors.New("ID already in use")
 
+// ErrNotMember means an expense's owner isn't a member of its household.
+var ErrNotMember = errors.New("owner is not a member of the household")
+
+// ownerMember is the foreign key that keeps an expense's owner a member of
+// its household. It is deferred, so a violation shows at commit.
+const ownerMember = "expenses_owner_member_fkey"
+
+// checkMember returns ErrNotMember unless userID is a member of the
+// household. ownerMember would refuse it too, but only at commit, which a
+// transaction nested in another doesn't reach.
+func checkMember(ctx context.Context, tx pgx.Tx, householdID, userID pgtype.UUID) error {
+	var ok bool
+	if err := tx.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM household_members WHERE household_id = $1 AND user_id = $2)`,
+		householdID, userID).Scan(&ok); err != nil {
+		return err
+	}
+
+	if !ok {
+		return ErrNotMember
+	}
+
+	return nil
+}
+
+// notMember maps a violation of ownerMember to ErrNotMember.
+func notMember(err error) error {
+	if repositories.IsForeignKeyViolation(err, ownerMember) {
+		return ErrNotMember
+	}
+
+	return err
+}
+
 // ErrReceiptReadOnly means the expense was imported from a receipt, whose
 // details can't be edited.
 var ErrReceiptReadOnly = errors.New("receipt expenses can't be edited")
@@ -39,13 +74,19 @@ func New(db repositories.DBTX) *Repository {
 	return &Repository{db: db}
 }
 
-// Insert stores an expense with its items as s.UserID's, in s's
-// household. Inserting an ID the household already has is a no-op, so
+// Insert stores an expense with its items in s's household, as e.OwnerID's
+// (s.UserID's when invalid), added by s.UserID. An owner outside the
+// household returns ErrNotMember. Inserting an ID the household already has is a no-op, so
 // client retries are safe; an ID outside it returns ErrIDTaken. An
 // invoice number the household (or the user) already has returns
 // ErrDuplicateInvoice. Items without an ID get one.
 func (r *Repository) Insert(ctx context.Context, s models.Scope, e models.Expense) error {
-	return repositories.InTx(ctx, r.db, func(tx pgx.Tx) error {
+	owner := e.OwnerID
+	if !owner.Valid {
+		owner = s.UserID
+	}
+
+	return notMember(repositories.InTx(ctx, r.db, func(tx pgx.Tx) error {
 		// An existing ID: a retry when it's the household's.
 		var household pgtype.UUID
 		err := tx.QueryRow(ctx, `SELECT household_id FROM expenses WHERE id = $1`, e.ID).Scan(&household)
@@ -56,6 +97,12 @@ func (r *Repository) Insert(ctx context.Context, s models.Scope, e models.Expens
 			return ErrIDTaken
 		case !errors.Is(err, pgx.ErrNoRows):
 			return err
+		}
+
+		if owner != s.UserID {
+			if err := checkMember(ctx, tx, s.HouseholdID, owner); err != nil {
+				return err
+			}
 		}
 
 		if e.InvoiceNumber != "" {
@@ -72,11 +119,11 @@ func (r *Repository) Insert(ctx context.Context, s models.Scope, e models.Expens
 		}
 
 		tag, err := tx.Exec(ctx, `
-			INSERT INTO expenses (id, owner_id, household_id, invoice_number, issued_at, total, currency, tax_id, merchant, location, url, category_group_id)
-			VALUES ($1, $2, $3, NULLIF($4, ''), $5, $6, $7, NULLIF($8, ''), $9, NULLIF($10, ''), NULLIF($11, ''), $12)
+			INSERT INTO expenses (id, owner_id, household_id, invoice_number, issued_at, total, currency, tax_id, merchant, location, url, category_group_id, added_by)
+			VALUES ($1, $2, $3, NULLIF($4, ''), $5, $6, $7, NULLIF($8, ''), $9, NULLIF($10, ''), NULLIF($11, ''), $12, $13)
 			ON CONFLICT (id) DO NOTHING`,
-			e.ID, s.UserID, s.HouseholdID, e.InvoiceNumber, e.IssuedAt, e.Total, e.Currency, e.TaxID, e.Merchant, e.Location, e.URL,
-			wholeBillGroup(e))
+			e.ID, owner, s.HouseholdID, e.InvoiceNumber, e.IssuedAt, e.Total, e.Currency, e.TaxID, e.Merchant, e.Location, e.URL,
+			wholeBillGroup(e), s.UserID)
 		if repositories.IsUniqueViolation(err, "expenses_owner_id_invoice_number_key") {
 			return ErrDuplicateInvoice
 		}
@@ -99,17 +146,17 @@ func (r *Repository) Insert(ctx context.Context, s models.Scope, e models.Expens
 			return nil
 		}
 
-		return insertItems(ctx, tx, s.UserID, s.HouseholdID, e.ID, e.Items)
-	})
+		return insertItems(ctx, tx, owner, s.HouseholdID, e.ID, e.Items)
+	}))
 }
 
 // columns selects an expense row; optional text columns read as "".
-const columns = `e.id, e.owner_id, e.household_id, COALESCE(e.invoice_number, ''), e.issued_at, e.total, e.currency,
+const columns = `e.id, e.owner_id, e.added_by, e.household_id, COALESCE(e.invoice_number, ''), e.issued_at, e.total, e.currency,
 	COALESCE(e.tax_id, ''), e.merchant, COALESCE(e.location, ''), COALESCE(e.url, ''), e.category_group_id`
 
 func scanExpense(row pgx.Row) (models.Expense, error) {
 	var e models.Expense
-	err := row.Scan(&e.ID, &e.OwnerID, &e.HouseholdID, &e.InvoiceNumber, &e.IssuedAt, &e.Total, &e.Currency,
+	err := row.Scan(&e.ID, &e.OwnerID, &e.AddedBy, &e.HouseholdID, &e.InvoiceNumber, &e.IssuedAt, &e.Total, &e.Currency,
 		&e.TaxID, &e.Merchant, &e.Location, &e.URL, &e.GroupID)
 
 	return e, err
@@ -248,7 +295,7 @@ func (r *Repository) List(ctx context.Context, householdID pgtype.UUID, f models
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (models.Expense, error) {
 		var e models.Expense
 		var m pgtype.Int8
-		err := row.Scan(&e.ID, &e.OwnerID, &e.HouseholdID, &e.InvoiceNumber, &e.IssuedAt, &e.Total, &e.Currency,
+		err := row.Scan(&e.ID, &e.OwnerID, &e.AddedBy, &e.HouseholdID, &e.InvoiceNumber, &e.IssuedAt, &e.Total, &e.Currency,
 			&e.TaxID, &e.Merchant, &e.Location, &e.URL, &e.GroupID, &m)
 		if m.Valid {
 			a := models.Amount(m.Int64)
@@ -342,11 +389,13 @@ func (r *Repository) items(ctx context.Context, householdID pgtype.UUID, expense
 }
 
 // Update replaces a manual expense's fields (time, total, currency,
-// merchant, and without items its group) and items; any member may. A receipt expense returns
+// merchant, without items its group, and with a valid e.OwnerID its owner)
+// and items; any member may. A receipt expense returns
 // ErrReceiptReadOnly: its details come from the receipt. Unknown expenses
-// give repositories.ErrNotFound.
+// give repositories.ErrNotFound, an owner outside the household
+// ErrNotMember.
 func (r *Repository) Update(ctx context.Context, householdID pgtype.UUID, e models.Expense) error {
-	return repositories.InTx(ctx, r.db, func(tx pgx.Tx) error {
+	return notMember(repositories.InTx(ctx, r.db, func(tx pgx.Tx) error {
 		var receipt bool
 		var owner pgtype.UUID
 		err := tx.QueryRow(ctx, `
@@ -360,15 +409,53 @@ func (r *Repository) Update(ctx context.Context, householdID pgtype.UUID, e mode
 			return ErrReceiptReadOnly
 		}
 
+		if e.OwnerID.Valid && e.OwnerID != owner {
+			if err := checkMember(ctx, tx, householdID, e.OwnerID); err != nil {
+				return err
+			}
+
+			owner = e.OwnerID
+		}
+
+		// The items' owner follows the expense's (ON UPDATE CASCADE).
 		if _, err := tx.Exec(ctx, `
-			UPDATE expenses SET issued_at = $3, total = $4, currency = $5, merchant = $6, category_group_id = $7
+			UPDATE expenses SET issued_at = $3, total = $4, currency = $5, merchant = $6, category_group_id = $7, owner_id = $8
 			WHERE id = $1 AND household_id = $2`,
-			e.ID, householdID, e.IssuedAt, e.Total, e.Currency, e.Merchant, wholeBillGroup(e)); err != nil {
+			e.ID, householdID, e.IssuedAt, e.Total, e.Currency, e.Merchant, wholeBillGroup(e), owner); err != nil {
 			return err
 		}
 
 		return replaceItems(ctx, tx, owner, householdID, e.ID, e.Items)
+	}))
+}
+
+// SetOwner gives one of the household's expenses, receipt or not, to
+// another member, with its items; it returns the previous owner. An
+// owner outside the household is ErrNotMember, an unknown expense
+// repositories.ErrNotFound.
+func (r *Repository) SetOwner(ctx context.Context, householdID, id, ownerID pgtype.UUID) (pgtype.UUID, error) {
+	var previous pgtype.UUID
+	err := repositories.InTx(ctx, r.db, func(tx pgx.Tx) error {
+		err := tx.QueryRow(ctx, `
+			SELECT owner_id FROM expenses WHERE id = $1 AND household_id = $2 FOR UPDATE`, id, householdID).Scan(&previous)
+		if err != nil {
+			return repositories.NotFound(err)
+		}
+
+		if previous == ownerID {
+			return nil
+		}
+
+		if err := checkMember(ctx, tx, householdID, ownerID); err != nil {
+			return err
+		}
+
+		_, err = tx.Exec(ctx, `UPDATE expenses SET owner_id = $3 WHERE id = $1 AND household_id = $2`, id, householdID, ownerID)
+
+		return err
 	})
+
+	return previous, notMember(err)
 }
 
 // ErrHasItems means an expense with items can't have a group: its items'
@@ -412,7 +499,7 @@ func (r *Repository) ReplaceItems(ctx context.Context, householdID, expenseID pg
 	})
 }
 
-// expenseOwner returns who added one of the household's expenses, or
+// expenseOwner returns the owner of one of the household's expenses, or
 // repositories.ErrNotFound.
 func expenseOwner(ctx context.Context, tx pgx.Tx, householdID, expenseID pgtype.UUID) (pgtype.UUID, error) {
 	var owner pgtype.UUID

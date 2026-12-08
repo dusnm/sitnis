@@ -7,9 +7,10 @@
 	import { del, get, put } from '#lib/api.ts';
 	import CategorySelect from '#lib/components/CategorySelect.svelte';
 	import GroupSelect from '#lib/components/GroupSelect.svelte';
+	import MemberSelect from '#lib/components/MemberSelect.svelte';
 	import Money from '#lib/components/Money.svelte';
 	import { dateTime, money, quantity } from '#lib/format.ts';
-	import { memberName } from '#lib/members.ts';
+	import { addedByNote } from '#lib/members.ts';
 	import { message } from '#lib/messages.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import type { Expense } from '#lib/types.ts';
@@ -89,6 +90,22 @@
 		}
 	}
 
+	// Gives it to another member (receipts too); its items follow.
+	async function setOwner(ownerID: string) {
+		if (!expense || ownerID === expense.owner_id) return;
+		const previous = expense.owner_id;
+		expense.owner_id = ownerID;
+		saving = expense.id;
+		try {
+			await put(`/expenses/${expense.id}/owner`, { owner_id: ownerID });
+		} catch (err) {
+			expense.owner_id = previous;
+			error = message(err);
+		} finally {
+			saving = null;
+		}
+	}
+
 	async function remove() {
 		if (!expense) return;
 		const ok = await ask({
@@ -124,7 +141,13 @@
 					{dateTime(expense.issued_at)}
 					{#if expense.location}· {expense.location}{/if}
 				</div>
-				{#if shared}<div class="muted small">Dodao/la: {memberName(session.household, expense.owner_id)}</div>{/if}
+				{#if shared}
+					<div class="owner muted small">
+						<span>Član:</span>
+						<MemberSelect value={expense.owner_id} disabled={saving === expense.id} onchange={setOwner} label="Čiji je trošak" />
+						{#if addedByNote(session.household, expense)}<span>· {addedByNote(session.household, expense)}</span>{/if}
+					</div>
+				{/if}
 			</div>
 			<div class="total num"><Money amount={expense.total} currency={expense.currency} big /></div>
 		</div>
@@ -187,6 +210,14 @@
 {/if}
 
 <style>
+	.owner {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px;
+		margin-top: 6px;
+	}
+
 	h1 {
 		margin: 0 0 4px;
 	}

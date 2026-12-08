@@ -85,6 +85,12 @@ type Categorizer interface {
 	Apply(ctx context.Context, householdID pgtype.UUID, items []models.Item, shop models.Shop) ([]models.Item, error)
 }
 
+// Notifier tells a member that another imported a receipt for them;
+// *services/notifications.Service implements it.
+type Notifier interface {
+	ExpenseAssigned(ctx context.Context, e models.Expense, actorID pgtype.UUID)
+}
+
 // Service imports receipts.
 type Service struct {
 	expenses    Expenses
@@ -93,6 +99,9 @@ type Service struct {
 	queue       Queue
 	categorizer Categorizer
 	logger      *slog.Logger
+	// Notifier, when set, is told about receipts imported for another
+	// member.
+	Notifier Notifier
 }
 
 // New creates the service. queue may be nil: imported receipts are then
@@ -112,11 +121,19 @@ func New(expenses Expenses, store Store, portal Fetcher, queue Queue, categorize
 // down. Until the details arrive the expense has no merchant ("") and no
 // items.
 //
+// The expense is the member's, or with a valid ownerID another member's,
+// who is then notified.
+//
 // Training, pro forma and copy receipts are refused with ErrNotAPurchase;
 // a refund is recorded with a negative total. Errors are ErrInvalidQR,
-// ErrNotAPurchase, or repositories/expenses.ErrDuplicateInvoice when the
-// owner already imported the receipt.
-func (s *Service) Import(ctx context.Context, sc models.Scope, link string) (models.Expense, error) {
+// ErrNotAPurchase, repositories/expenses.ErrDuplicateInvoice when the
+// household already imported the receipt, or
+// repositories/expenses.ErrNotMember for an owner outside it.
+func (s *Service) Import(ctx context.Context, sc models.Scope, link string, ownerID pgtype.UUID) (models.Expense, error) {
+	if !ownerID.Valid {
+		ownerID = sc.UserID
+	}
+
 	// Store, decode and later fetch the one canonical form of the link
 	// (e.g. without an explicit :443), which CheckLink then accepts.
 	canonical, err := verificationurl.Canonical(link)
@@ -140,7 +157,8 @@ func (s *Service) Import(ctx context.Context, sc models.Scope, link string) (mod
 
 	e := models.Expense{
 		ID:            models.NewID(),
-		OwnerID:       sc.UserID,
+		OwnerID:       ownerID,
+		AddedBy:       sc.UserID,
 		HouseholdID:   sc.HouseholdID,
 		InvoiceNumber: invoiceNumber(p),
 		IssuedAt:      p.DateAndTime,
@@ -156,6 +174,10 @@ func (s *Service) Import(ctx context.Context, sc models.Scope, link string) (mod
 	if s.queue != nil {
 		// A full queue drops the job; the next sweep picks it up.
 		s.queue.Enqueue(models.ReceiptRef{HouseholdID: sc.HouseholdID, ExpenseID: e.ID})
+	}
+
+	if s.Notifier != nil && ownerID != sc.UserID {
+		s.Notifier.ExpenseAssigned(ctx, e, sc.UserID)
 	}
 
 	return e, nil

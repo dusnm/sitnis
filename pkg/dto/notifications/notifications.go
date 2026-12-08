@@ -18,15 +18,35 @@ const (
 )
 
 // Notification is an inbox entry. Clients word it from its kind:
-// monthly_report says report (with its month) is ready.
+// monthly_report says report (with its month) is ready; expense_assigned
+// says actor added expense for the user, or gave it to them.
 type Notification struct {
 	ID        string `json:"id" format:"uuid"`
-	Kind      string `json:"kind" enums:"monthly_report" example:"monthly_report"`
+	Kind      string `json:"kind" enums:"monthly_report,expense_assigned" example:"monthly_report"`
 	CreatedAt string `json:"created_at" format:"date-time"`
 	// ReadAt is absent while it is unread.
-	ReadAt string         `json:"read_at,omitempty" format:"date-time"`
-	Report *MonthlyReport `json:"report,omitempty"`
+	ReadAt  string               `json:"read_at,omitempty" format:"date-time"`
+	Report  *MonthlyReport       `json:"report,omitempty"`
+	Expense *NotificationExpense `json:"expense,omitempty"`
+	// Actor is who added or gave the expense; absent once they deleted
+	// their account.
+	Actor *Actor `json:"actor,omitempty"`
 } //	@name	Notification
+
+// NotificationExpense is the expense an expense_assigned is about.
+type NotificationExpense struct {
+	ID       string `json:"id" format:"uuid"`
+	Merchant string `json:"merchant" example:"Maxi"`
+	// Total is in minor units of Currency.
+	Total    int64  `json:"total" example:"125000"`
+	Currency string `json:"currency" example:"RSD"`
+} //	@name	NotificationExpense
+
+// Actor is a member a notification names.
+type Actor struct {
+	ID          string `json:"id" format:"uuid"`
+	DisplayName string `json:"display_name" example:"Milica"`
+} //	@name	NotificationActor
 
 // MonthlyReport is a month's report; its PDF is at
 // /api/v1/monthly-reports/{id}/pdf.
@@ -105,6 +125,17 @@ func FromNotification(n models.Notification) Notification {
 		out.Report = &MonthlyReport{
 			ID: dto.FormatID(n.ReportID), Month: n.ReportMonth.Format(dto.DateLayout), Scope: string(n.ReportScope),
 		}
+	}
+
+	if n.Expense.ID.Valid {
+		out.Expense = &NotificationExpense{
+			ID: dto.FormatID(n.Expense.ID), Merchant: n.Expense.Merchant,
+			Total: int64(n.Expense.Total), Currency: n.Expense.Currency,
+		}
+	}
+
+	if n.ActorID.Valid {
+		out.Actor = &Actor{ID: dto.FormatID(n.ActorID), DisplayName: n.ActorName}
 	}
 
 	return out

@@ -15,9 +15,11 @@ const DefaultCurrency = "RSD"
 // an expense entered by hand has no InvoiceNumber or URL.
 type Expense struct {
 	ID pgtype.UUID
-	// OwnerID is the user who added it; it moves with them between
-	// households.
+	// OwnerID is the member whose expense it is: they added it, or another
+	// member added it for them. It moves with them between households.
 	OwnerID pgtype.UUID
+	// AddedBy is who entered it; invalid once they delete their account.
+	AddedBy pgtype.UUID
 	// HouseholdID is the household that can see and change it: always
 	// its owner's.
 	HouseholdID pgtype.UUID
@@ -197,7 +199,8 @@ func (f ExpenseFilter) ItemFilters() bool {
 }
 
 // Scope is who acts on a household's data: a user and their household.
-// Every member may read and change all of it; new expenses are the user's.
+// Every member may read and change all of it; new expenses are the user's
+// unless they add them for another member.
 type Scope struct {
 	UserID      pgtype.UUID
 	HouseholdID pgtype.UUID
@@ -225,6 +228,8 @@ type ListedItem struct {
 	Missing       bool
 	GroupID       pgtype.UUID
 	GroupName     string
+	// AddedBy is who entered its expense (see Expense.AddedBy).
+	AddedBy pgtype.UUID
 }
 
 // ItemSort orders listed items; ties are broken by item ID.

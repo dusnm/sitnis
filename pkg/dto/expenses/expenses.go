@@ -37,6 +37,9 @@ type CreateRequest struct {
 	// CategoryGroupID is the category group of a receipt without items;
 	// not allowed with items.
 	CategoryGroupID string `json:"category_group_id,omitempty" format:"uuid"`
+	// OwnerID is the household member the expense is for, who is
+	// notified; optional, the signed-in user by default.
+	OwnerID string `json:"owner_id,omitempty" format:"uuid"`
 } //	@name	CreateExpenseRequest
 
 // ItemRequest is one line of a CreateRequest.
@@ -78,6 +81,7 @@ func (r CreateRequest) Validate() error {
 		v.Add("/items", fmt.Sprintf("must have at most %d items", MaxItems))
 	}
 
+	checkID(&v, "/owner_id", r.OwnerID)
 	checkID(&v, "/category_group_id", r.CategoryGroupID)
 	if r.CategoryGroupID != "" && len(r.Items) > 0 {
 		v.Add("/category_group_id", "is only for an expense without items")
@@ -127,9 +131,15 @@ func checkID(v *sienna.ValidationError, pointer, s string) {
 	}
 }
 
-// ToModel converts a validated request into an expense owned by ownerID.
-func (r CreateRequest) ToModel(ownerID pgtype.UUID) (models.Expense, error) {
+// ToModel converts a validated request into an expense; its OwnerID is
+// invalid when the request names none.
+func (r CreateRequest) ToModel() (models.Expense, error) {
 	id, err := dto.ParseID(r.ID)
+	if err != nil {
+		return models.Expense{}, err
+	}
+
+	ownerID, err := dto.ParseID(r.OwnerID)
 	if err != nil {
 		return models.Expense{}, err
 	}
@@ -195,8 +205,11 @@ func (r CreateRequest) ToModel(ownerID pgtype.UUID) (models.Expense, error) {
 // Expense is an expense in API responses.
 type Expense struct {
 	ID string `json:"id"`
-	// OwnerID is the household member who added it.
-	OwnerID       string `json:"owner_id"`
+	// OwnerID is the household member whose expense it is.
+	OwnerID string `json:"owner_id"`
+	// AddedBy is the member who entered it, the owner or another member
+	// for them; absent once they deleted their account.
+	AddedBy       string `json:"added_by,omitempty" format:"uuid"`
 	InvoiceNumber string `json:"invoice_number,omitempty"`
 	IssuedAt      string `json:"issued_at"`
 	Total         int64  `json:"total"`
@@ -243,6 +256,7 @@ func FromModel(e models.Expense) Expense {
 	out := Expense{
 		ID:              dto.FormatID(e.ID),
 		OwnerID:         dto.FormatID(e.OwnerID),
+		AddedBy:         dto.FormatID(e.AddedBy),
 		InvoiceNumber:   e.InvoiceNumber,
 		IssuedAt:        e.IssuedAt.UTC().Format(time.RFC3339),
 		Total:           int64(e.Total),
@@ -288,10 +302,14 @@ type UpdateRequest struct {
 	Items    []ItemRequest `json:"items"`
 	// CategoryGroupID as in CreateExpenseRequest.
 	CategoryGroupID string `json:"category_group_id,omitempty" format:"uuid"`
+	// OwnerID gives the expense to another household member, who is
+	// notified; optional, the owner stays by default.
+	OwnerID string `json:"owner_id,omitempty" format:"uuid"`
 } //	@name	UpdateExpenseRequest
 
 func (r UpdateRequest) create() CreateRequest {
-	return CreateRequest{IssuedAt: r.IssuedAt, Total: r.Total, Currency: r.Currency, Merchant: r.Merchant, Items: r.Items, CategoryGroupID: r.CategoryGroupID}
+	return CreateRequest{IssuedAt: r.IssuedAt, Total: r.Total, Currency: r.Currency, Merchant: r.Merchant, Items: r.Items,
+		CategoryGroupID: r.CategoryGroupID, OwnerID: r.OwnerID}
 }
 
 // Validate implements sienna.Validator, with the same rules as a create.
@@ -299,13 +317,31 @@ func (r UpdateRequest) Validate() error {
 	return r.create().Validate()
 }
 
-// ToModel converts a validated request into the expense id owned by
-// ownerID.
-func (r UpdateRequest) ToModel(ownerID, id pgtype.UUID) (models.Expense, error) {
+// ToModel converts a validated request into the expense id; its OwnerID
+// is invalid when the request names none.
+func (r UpdateRequest) ToModel(id pgtype.UUID) (models.Expense, error) {
 	c := r.create()
 	c.ID = id.String()
 
-	return c.ToModel(ownerID)
+	return c.ToModel()
+}
+
+// SetOwnerRequest is the body of PUT /api/v1/expenses/{id}/owner.
+type SetOwnerRequest struct {
+	// OwnerID is the household member to give the expense to.
+	OwnerID string `json:"owner_id" validate:"required" format:"uuid"`
+} //	@name	SetExpenseOwnerRequest
+
+// Validate implements sienna.Validator.
+func (r SetOwnerRequest) Validate() error {
+	var v sienna.ValidationError
+	if r.OwnerID == "" {
+		v.Add("/owner_id", "is required")
+	} else {
+		checkID(&v, "/owner_id", r.OwnerID)
+	}
+
+	return v.Err()
 }
 
 // SetCategoryRequest is the body of PUT /api/v1/items/{id}/category.

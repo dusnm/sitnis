@@ -451,6 +451,9 @@ func (s *Service) build(ctx context.Context, c repo.Candidate, month time.Time, 
 
 		if shared {
 			x.Member = cmp.Or(names[e.OwnerID], "Bivši član")
+			if e.AddedBy.Valid && e.AddedBy != e.OwnerID {
+				x.AddedBy = cmp.Or(names[e.AddedBy], "bivši član")
+			}
 		}
 
 		if e.Currency != r.Currency && r.Rates != nil {

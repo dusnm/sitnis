@@ -225,8 +225,9 @@ version needs `docs/upgrade/0.0.8.sql` (the secondary currency), and to
 0.0.12 or later `docs/upgrade/0.0.12.sql` (category groups, and
 learning categories from your choices), and to 0.0.17 or later
 `docs/upgrade/0.0.17.sql` (a category group for receipts without items),
-and to 0.0.19 or later `docs/upgrade/0.0.19.sql` (email; existing accounts
-are marked confirmed).
+to 0.0.19 or later `docs/upgrade/0.0.19.sql` (email; existing accounts
+are marked confirmed), and to 0.0.20 or later `docs/upgrade/0.0.20.sql`
+(expenses added for another household member).
 Run the files in order, skipping those for versions you already have.
 
 ## Backups

@@ -39,8 +39,13 @@ type MonthlyReport struct {
 // NotificationKind is what a notification is about.
 type NotificationKind string
 
-// NotifyMonthlyReport says a monthly report is ready.
-const NotifyMonthlyReport NotificationKind = "monthly_report"
+const (
+	// NotifyMonthlyReport says a monthly report is ready.
+	NotifyMonthlyReport NotificationKind = "monthly_report"
+	// NotifyExpenseAssigned says another member added an expense for the
+	// user, or gave them one.
+	NotifyExpenseAssigned NotificationKind = "expense_assigned"
+)
 
 // Notification is an entry in a user's inbox: a kind and what it is
 // about; clients word it.
@@ -56,6 +61,13 @@ type Notification struct {
 	ReportID    pgtype.UUID
 	ReportMonth time.Time
 	ReportScope ReportScope
+	// Expense is the expense a NotifyExpenseAssigned is about (its ID,
+	// merchant, total and currency).
+	Expense Expense
+	// ActorID and ActorName are the member who added or gave it; invalid
+	// and "" once they delete their account.
+	ActorID   pgtype.UUID
+	ActorName string
 }
 
 // PushSubscription is a browser's Web Push subscription, valid while

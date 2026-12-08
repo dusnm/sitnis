@@ -33,7 +33,7 @@ const listedColumns = `i.id, i.expense_id, i.owner_id, i.household_id, i.categor
 	COALESCE(i.gtin, ''), COALESCE(i.category_source, ''), COALESCE(c.name, ''),
 	e.issued_at, e.currency, COALESCE(e.invoice_number, ''),
 	e.merchant, COALESCE(e.tax_id, ''), COALESCE(e.location, ''),
-	i.missing, i.group_id, COALESCE(g.name, '')`
+	i.missing, i.group_id, COALESCE(g.name, ''), e.added_by`
 
 const listedFrom = `FROM ` + itemRows + ` i
 	JOIN expenses e ON e.id = i.expense_id AND e.household_id = i.household_id
@@ -55,7 +55,7 @@ func scanListed(row pgx.Row) (models.ListedItem, error) {
 		&it.GTIN, &it.CategorySource, &it.CategoryName,
 		&it.IssuedAt, &it.Currency, &it.InvoiceNumber,
 		&it.Merchant.Name, &it.Merchant.TaxID, &it.Merchant.Location,
-		&it.Missing, &it.GroupID, &it.GroupName)
+		&it.Missing, &it.GroupID, &it.GroupName, &it.AddedBy)
 
 	return it, err
 }

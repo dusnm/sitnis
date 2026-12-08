@@ -62,6 +62,11 @@ func (c *Container) SetExpenseGroupHandler() sienna.HandlerFunc {
 	return expenses.SetGroup(c.ExpensesService())
 }
 
+// SetExpenseOwnerHandler handles PUT /api/v1/expenses/{id}/owner.
+func (c *Container) SetExpenseOwnerHandler() sienna.HandlerFunc {
+	return expenses.SetOwner(c.ExpensesService())
+}
+
 // SetItemCategoryHandler handles PUT /api/v1/items/{id}/category.
 func (c *Container) SetItemCategoryHandler() sienna.HandlerFunc {
 	return expenses.SetItemCategory(c.ExpensesService())

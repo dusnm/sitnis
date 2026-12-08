@@ -41,6 +41,10 @@ var (
 	// ErrIDTaken means the expense or an item ID is already used by
 	// another expense.
 	ErrIDTaken = errors.New("ID already in use")
+
+	// ErrOwnerNotMember means the member an expense is for isn't in the
+	// household.
+	ErrOwnerNotMember = errors.New("owner is not a member of the household")
 )
 
 // Store persists expenses; *repositories/expenses.Repository implements it.
@@ -53,6 +57,7 @@ type Store interface {
 	ReplaceItems(ctx context.Context, householdID, expenseID pgtype.UUID, items []models.Item) error
 	SetItemCategory(ctx context.Context, householdID, itemID, categoryID pgtype.UUID) error
 	SetGroup(ctx context.Context, householdID, id, groupID pgtype.UUID) error
+	SetOwner(ctx context.Context, householdID, id, ownerID pgtype.UUID) (previous pgtype.UUID, err error)
 	Delete(ctx context.Context, householdID, id pgtype.UUID) error
 	ListItems(ctx context.Context, householdID pgtype.UUID, f models.ItemFilter, limit, offset int) ([]models.ListedItem, models.Totals, error)
 	GetItem(ctx context.Context, householdID, id pgtype.UUID) (models.ListedItem, error)
@@ -71,6 +76,12 @@ type Learner interface {
 	Learn(ctx context.Context, householdID pgtype.UUID, item models.Item) error
 }
 
+// Notifier tells a member that another added an expense for them or gave
+// them one; *services/notifications.Service implements it.
+type Notifier interface {
+	ExpenseAssigned(ctx context.Context, e models.Expense, actorID pgtype.UUID)
+}
+
 // Service records and categorizes expenses. Every method acts for a
 // member of a household (models.Scope) and sees all of the household's
 // expenses, whoever added them; anything outside it is ErrNotFound.
@@ -80,6 +91,9 @@ type Service struct {
 	// Learner, when set, is told about category choices on receipt
 	// items.
 	Learner Learner
+	// Notifier, when set, is told about expenses added for or given to
+	// another member.
+	Notifier Notifier
 }
 
 // New creates the service.
@@ -87,8 +101,10 @@ func New(store Store, categories Categories) *Service {
 	return &Service{store: store, categories: categories}
 }
 
-// Create records an expense entered by hand, with its items, as the
-// member's, in their household. Creating an existing ID again returns the
+// Create records an expense entered by hand, with its items, in the
+// member's household: theirs, or with a valid e.OwnerID another member's,
+// who is then notified. An owner outside the household is
+// ErrOwnerNotMember. Creating an existing ID again returns the
 // stored expense, so client retries are safe. Receipts are imported by
 // services/receipts instead, so an invoice number or link here is
 // dropped.
@@ -102,7 +118,17 @@ func (s *Service) Create(ctx context.Context, sc models.Scope, e models.Expense)
 		return models.Expense{}, translate(err)
 	}
 
-	return s.Get(ctx, sc, e.ID)
+	stored, err := s.Get(ctx, sc, e.ID)
+	if err != nil {
+		return models.Expense{}, err
+	}
+
+	// Not for an ID another member had already stored.
+	if stored.AddedBy == sc.UserID {
+		s.notify(ctx, sc, stored)
+	}
+
+	return stored, nil
 }
 
 // Get returns one of the household's expenses with its items.
@@ -119,12 +145,21 @@ func (s *Service) List(ctx context.Context, sc models.Scope, f models.ExpenseFil
 }
 
 // Update replaces an expense entered by hand, whoever added it: its time,
-// total, currency, merchant and items (item IDs kept where given), or
-// without items its group. A
-// receipt expense is ErrReceiptReadOnly. Returns the stored expense.
+// total, currency, merchant and items (item IDs kept where given),
+// without items its group, and with a valid e.OwnerID its owner (a new
+// owner other than the member is notified). A receipt expense is
+// ErrReceiptReadOnly. Returns the stored expense.
 func (s *Service) Update(ctx context.Context, sc models.Scope, e models.Expense) (models.Expense, error) {
 	if err := s.check(ctx, sc.HouseholdID, e); err != nil {
 		return models.Expense{}, err
+	}
+
+	var before models.Expense
+	if e.OwnerID.Valid {
+		var err error
+		if before, err = s.Get(ctx, sc, e.ID); err != nil {
+			return models.Expense{}, err
+		}
 	}
 
 	e = manual(sc, e)
@@ -132,7 +167,48 @@ func (s *Service) Update(ctx context.Context, sc models.Scope, e models.Expense)
 		return models.Expense{}, translate(err)
 	}
 
-	return s.Get(ctx, sc, e.ID)
+	stored, err := s.Get(ctx, sc, e.ID)
+	if err != nil {
+		return models.Expense{}, err
+	}
+
+	if before.ID.Valid && before.OwnerID != stored.OwnerID {
+		s.notify(ctx, sc, stored)
+	}
+
+	return stored, nil
+}
+
+// SetOwner gives one of the household's expenses, receipt or not, to
+// another member, with its items; the new owner is notified unless it's
+// the member acting. An owner outside the household is
+// ErrOwnerNotMember.
+func (s *Service) SetOwner(ctx context.Context, sc models.Scope, id, ownerID pgtype.UUID) error {
+	previous, err := s.store.SetOwner(ctx, sc.HouseholdID, id, ownerID)
+	if err != nil {
+		return translate(err)
+	}
+
+	if previous == ownerID {
+		return nil
+	}
+
+	e, err := s.Get(ctx, sc, id)
+	if err != nil {
+		return err
+	}
+
+	s.notify(ctx, sc, e)
+
+	return nil
+}
+
+// notify tells e's owner the member added it for them or gave it to them,
+// when they're someone else.
+func (s *Service) notify(ctx context.Context, sc models.Scope, e models.Expense) {
+	if s.Notifier != nil && e.OwnerID != sc.UserID {
+		s.Notifier.ExpenseAssigned(ctx, e, sc.UserID)
+	}
 }
 
 // ReplaceItems replaces an expense's items with ones a member gave;
@@ -204,11 +280,12 @@ func (s *Service) GetItem(ctx context.Context, sc models.Scope, id pgtype.UUID) 
 	return it, translate(err)
 }
 
-// manual prepares an expense entered by hand for storing: the member's,
-// in their household, with no receipt fields. (An update keeps the
-// stored owner.)
+// manual prepares an expense entered by hand for storing: in the member's
+// household, with no receipt fields. Without a valid OwnerID, a new
+// expense is the member's and an update keeps the stored owner; the store
+// sets the items' owner.
 func manual(sc models.Scope, e models.Expense) models.Expense {
-	e.OwnerID, e.HouseholdID = sc.UserID, sc.HouseholdID
+	e.HouseholdID, e.AddedBy = sc.HouseholdID, pgtype.UUID{}
 	e.InvoiceNumber, e.URL, e.TaxID, e.Location = "", "", "", ""
 
 	if e.Currency == "" {
@@ -217,7 +294,7 @@ func manual(sc models.Scope, e models.Expense) models.Expense {
 
 	e.Items = userCategories(e.Items)
 	for i := range e.Items {
-		e.Items[i].ExpenseID, e.Items[i].OwnerID, e.Items[i].HouseholdID = e.ID, sc.UserID, sc.HouseholdID
+		e.Items[i].ExpenseID, e.Items[i].OwnerID, e.Items[i].HouseholdID = e.ID, e.OwnerID, sc.HouseholdID
 	}
 
 	return e
@@ -314,6 +391,8 @@ func translate(err error) error {
 		return ErrIDTaken
 	case errors.Is(err, expensesrepo.ErrHasItems):
 		return ErrHasItems
+	case errors.Is(err, expensesrepo.ErrNotMember):
+		return ErrOwnerNotMember
 	}
 
 	return err

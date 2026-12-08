@@ -25,8 +25,13 @@ func New(db repositories.DBTX) *Repository {
 // List returns the user's newest notifications, at most limit.
 func (r *Repository) List(ctx context.Context, userID pgtype.UUID, limit int) ([]models.Notification, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT n.id, n.user_id, n.kind, n.created_at, n.read_at, n.report_id, m.month, COALESCE(m.scope, '')
-		FROM notifications n LEFT JOIN monthly_reports m ON m.id = n.report_id
+		SELECT n.id, n.user_id, n.kind, n.created_at, n.read_at, n.report_id, m.month, COALESCE(m.scope, ''),
+			n.expense_id, COALESCE(e.merchant, ''), COALESCE(e.total, 0), COALESCE(e.currency, ''),
+			n.actor_id, COALESCE(a.display_name, '')
+		FROM notifications n
+		LEFT JOIN monthly_reports m ON m.id = n.report_id
+		LEFT JOIN expenses e ON e.id = n.expense_id
+		LEFT JOIN users a ON a.id = n.actor_id
 		WHERE n.user_id = $1
 		ORDER BY n.created_at DESC, n.id DESC
 		LIMIT $2`, userID, limit)
@@ -38,11 +43,24 @@ func (r *Repository) List(ctx context.Context, userID pgtype.UUID, limit int) ([
 		var n models.Notification
 		var read pgtype.Timestamptz
 		var month pgtype.Date
-		err := row.Scan(&n.ID, &n.UserID, &n.Kind, &n.CreatedAt, &read, &n.ReportID, &month, &n.ReportScope)
+		err := row.Scan(&n.ID, &n.UserID, &n.Kind, &n.CreatedAt, &read, &n.ReportID, &month, &n.ReportScope,
+			&n.Expense.ID, &n.Expense.Merchant, &n.Expense.Total, &n.Expense.Currency, &n.ActorID, &n.ActorName)
 		n.ReadAt, n.ReportMonth = read.Time, month.Time
 
 		return n, err
 	})
+}
+
+// AddExpenseAssigned puts a NotifyExpenseAssigned about the expense in
+// the user's inbox, from actorID, and returns the actor's display name.
+func (r *Repository) AddExpenseAssigned(ctx context.Context, userID, expenseID, actorID pgtype.UUID) (string, error) {
+	var name string
+	err := r.db.QueryRow(ctx, `
+		INSERT INTO notifications (user_id, kind, expense_id, actor_id) VALUES ($1, $2, $3, $4)
+		RETURNING COALESCE((SELECT display_name FROM users WHERE id = $4), '')`,
+		userID, models.NotifyExpenseAssigned, expenseID, actorID).Scan(&name)
+
+	return name, err
 }
 
 // Unread counts the user's unread notifications.

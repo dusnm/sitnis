@@ -14,13 +14,44 @@ import (
 )
 
 // fakeStore keeps expenses in memory; err, when set, fails every write.
+// Owners must be in members (the scope's user always is), as the
+// database's foreign key requires.
 type fakeStore struct {
-	stored map[pgtype.UUID]models.Expense
-	items  map[pgtype.UUID]models.ListedItem
-	err    error
+	stored  map[pgtype.UUID]models.Expense
+	items   map[pgtype.UUID]models.ListedItem
+	members map[pgtype.UUID]bool
+	err     error
 }
 
-func newStore() *fakeStore { return &fakeStore{stored: map[pgtype.UUID]models.Expense{}} }
+func newStore() *fakeStore {
+	return &fakeStore{stored: map[pgtype.UUID]models.Expense{}, members: map[pgtype.UUID]bool{owner.UserID: true, other: true}}
+}
+
+// own sets e's and its items' owner as the repository does.
+func own(e models.Expense, ownerID pgtype.UUID) models.Expense {
+	e.OwnerID = ownerID
+	for i := range e.Items {
+		e.Items[i].OwnerID = ownerID
+	}
+
+	return e
+}
+
+func (f *fakeStore) SetOwner(_ context.Context, _, id, ownerID pgtype.UUID) (pgtype.UUID, error) {
+	e, ok := f.stored[id]
+	switch {
+	case f.err != nil:
+		return pgtype.UUID{}, f.err
+	case !ok:
+		return pgtype.UUID{}, repositories.ErrNotFound
+	case !f.members[ownerID]:
+		return pgtype.UUID{}, expensesrepo.ErrNotMember
+	}
+
+	f.stored[id] = own(e, ownerID)
+
+	return e.OwnerID, nil
+}
 
 func (f *fakeStore) SetGroup(_ context.Context, _, id, groupID pgtype.UUID) error {
 	e, ok := f.stored[id]
@@ -39,13 +70,22 @@ func (f *fakeStore) SetGroup(_ context.Context, _, id, groupID pgtype.UUID) erro
 	return nil
 }
 
-func (f *fakeStore) Insert(_ context.Context, _ models.Scope, e models.Expense) error {
+func (f *fakeStore) Insert(_ context.Context, s models.Scope, e models.Expense) error {
 	if f.err != nil {
 		return f.err
 	}
 
+	if !e.OwnerID.Valid {
+		e.OwnerID = s.UserID
+	}
+
+	if !f.members[e.OwnerID] {
+		return expensesrepo.ErrNotMember
+	}
+
 	if _, ok := f.stored[e.ID]; !ok {
-		f.stored[e.ID] = e
+		e.AddedBy = s.UserID
+		f.stored[e.ID] = own(e, e.OwnerID)
 	}
 
 	return nil
@@ -69,7 +109,17 @@ func (f *fakeStore) Update(_ context.Context, _ pgtype.UUID, e models.Expense) e
 		return f.err
 	}
 
-	f.stored[e.ID] = e
+	old := f.stored[e.ID]
+	if !e.OwnerID.Valid {
+		e.OwnerID = old.OwnerID
+	}
+
+	if !f.members[e.OwnerID] {
+		return expensesrepo.ErrNotMember
+	}
+
+	e.AddedBy = old.AddedBy
+	f.stored[e.ID] = own(e, e.OwnerID)
 
 	return nil
 }
@@ -125,8 +175,20 @@ func (f *fakeCategories) GroupExists(_ context.Context, _, id pgtype.UUID) (bool
 	return f.owned[id], nil
 }
 
+// notifier records the expenses it was told about, with their actors.
+type notifier struct {
+	told   []models.Expense
+	actors []pgtype.UUID
+}
+
+func (n *notifier) ExpenseAssigned(_ context.Context, e models.Expense, actorID pgtype.UUID) {
+	n.told, n.actors = append(n.told, e), append(n.actors, actorID)
+}
+
 var (
-	owner   = models.Scope{UserID: models.NewID(), HouseholdID: models.NewID()}
+	owner = models.Scope{UserID: models.NewID(), HouseholdID: models.NewID()}
+	// other is another member of owner's household.
+	other   = models.NewID()
 	food    = models.NewID()
 	unknown = models.NewID()
 )
@@ -286,6 +348,128 @@ func TestWholeBillGroup(t *testing.T) {
 	}
 
 	if err := svc.SetGroup(ctx, owner, models.NewID(), group); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unknown expense: %v", err)
+	}
+}
+
+func TestCreateForAnotherMember(t *testing.T) {
+	store, cats := newStore(), &fakeCategories{owned: map[pgtype.UUID]bool{food: true}}
+	n := &notifier{}
+	svc := New(store, cats)
+	svc.Notifier = n
+
+	// Your own: nobody is told.
+	mine, err := svc.Create(t.Context(), owner, expense(food))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if mine.OwnerID != owner.UserID || mine.AddedBy != owner.UserID || len(n.told) != 0 {
+		t.Fatalf("own expense %+v, told %d", mine, len(n.told))
+	}
+
+	// For another member: theirs, with its items, added by you; they're
+	// told.
+	e := expense(food)
+	e.OwnerID = other
+
+	got, err := svc.Create(t.Context(), owner, e)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got.OwnerID != other || got.AddedBy != owner.UserID || got.Items[0].OwnerID != other {
+		t.Fatalf("created %+v", got)
+	}
+
+	if len(n.told) != 1 || n.told[0].ID != e.ID || n.actors[0] != owner.UserID {
+		t.Fatalf("told %+v by %v", n.told, n.actors)
+	}
+
+	// Not a member.
+	e = expense()
+	e.OwnerID = unknown
+	if _, err := svc.Create(t.Context(), owner, e); !errors.Is(err, ErrOwnerNotMember) {
+		t.Fatalf("non-member owner: %v", err)
+	}
+}
+
+func TestUpdateOwner(t *testing.T) {
+	store, cats := newStore(), &fakeCategories{owned: map[pgtype.UUID]bool{food: true}}
+	n := &notifier{}
+	svc := New(store, cats)
+	svc.Notifier = n
+
+	e, err := svc.Create(t.Context(), owner, expense(food))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Without an owner, it keeps the stored one.
+	e.OwnerID, e.Merchant = pgtype.UUID{}, "Pekara"
+	got, err := svc.Update(t.Context(), owner, e)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got.OwnerID != owner.UserID || got.Merchant != "Pekara" || len(n.told) != 0 {
+		t.Fatalf("updated %+v, told %d", got, len(n.told))
+	}
+
+	// Given to another member, who is told.
+	e.OwnerID = other
+	if got, err = svc.Update(t.Context(), owner, e); err != nil {
+		t.Fatal(err)
+	}
+
+	if got.OwnerID != other || got.Items[0].OwnerID != other || got.AddedBy != owner.UserID || len(n.told) != 1 {
+		t.Fatalf("updated %+v, told %d", got, len(n.told))
+	}
+
+	// The same owner again tells nobody.
+	if _, err = svc.Update(t.Context(), owner, e); err != nil || len(n.told) != 1 {
+		t.Fatalf("same owner: %v, told %d", err, len(n.told))
+	}
+
+	e.OwnerID = unknown
+	if _, err := svc.Update(t.Context(), owner, e); !errors.Is(err, ErrOwnerNotMember) {
+		t.Fatalf("non-member owner: %v", err)
+	}
+}
+
+func TestSetOwner(t *testing.T) {
+	store, cats := newStore(), &fakeCategories{}
+	n := &notifier{}
+	svc := New(store, cats)
+	svc.Notifier = n
+
+	// A receipt, which can't be edited, can still be given away.
+	receipt := own(models.Expense{ID: models.NewID(), HouseholdID: owner.HouseholdID, InvoiceNumber: "X-Y-1",
+		AddedBy: owner.UserID}, owner.UserID)
+	store.stored[receipt.ID] = receipt
+
+	if err := svc.SetOwner(t.Context(), owner, receipt.ID, other); err != nil {
+		t.Fatal(err)
+	}
+
+	if store.stored[receipt.ID].OwnerID != other || len(n.told) != 1 || n.told[0].OwnerID != other {
+		t.Fatalf("stored %+v, told %+v", store.stored[receipt.ID], n.told)
+	}
+
+	// Giving it back to yourself, or to the owner it has, tells nobody.
+	if err := svc.SetOwner(t.Context(), owner, receipt.ID, owner.UserID); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := svc.SetOwner(t.Context(), owner, receipt.ID, owner.UserID); err != nil || len(n.told) != 1 {
+		t.Fatalf("no change: %v, told %d", err, len(n.told))
+	}
+
+	if err := svc.SetOwner(t.Context(), owner, receipt.ID, unknown); !errors.Is(err, ErrOwnerNotMember) {
+		t.Fatalf("non-member owner: %v", err)
+	}
+
+	if err := svc.SetOwner(t.Context(), owner, models.NewID(), other); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unknown expense: %v", err)
 	}
 }

@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"sitnis/pkg/models"
+	"sitnis/pkg/pdfreport"
 	"sitnis/pkg/repositories"
 )
 
@@ -40,6 +41,7 @@ const InboxLimit = 50
 // *repositories/notifications.Repository implements it.
 type Store interface {
 	List(ctx context.Context, userID pgtype.UUID, limit int) ([]models.Notification, error)
+	AddExpenseAssigned(ctx context.Context, userID, expenseID, actorID pgtype.UUID) (actorName string, err error)
 	Unread(ctx context.Context, userID pgtype.UUID) (int, error)
 	MarkRead(ctx context.Context, userID, id pgtype.UUID) error
 	MarkAllRead(ctx context.Context, userID pgtype.UUID) error
@@ -121,6 +123,45 @@ func (s *Service) Dismiss(ctx context.Context, userID, id pgtype.UUID) error {
 	}
 
 	return err
+}
+
+// ExpenseAssigned tells e's owner that actorID added e for them or gave
+// it to them: an entry in their inbox, pushed to their browsers. It does
+// nothing when the actor is the owner. It never fails the change it
+// reports: errors are logged.
+func (s *Service) ExpenseAssigned(ctx context.Context, e models.Expense, actorID pgtype.UUID) {
+	if !e.OwnerID.Valid || e.OwnerID == actorID {
+		return
+	}
+
+	name, err := s.store.AddExpenseAssigned(ctx, e.OwnerID, e.ID, actorID)
+	if err != nil {
+		s.logger.Warn("adding an expense notification", slog.Any("error", err))
+		return
+	}
+
+	if _, err := s.Push(ctx, e.OwnerID, ExpenseMessage(e, name)); err != nil {
+		s.logger.Warn("pushing an expense notification", slog.Any("error", err))
+	}
+}
+
+// ExpenseMessage is the push saying actor added e for its owner.
+func ExpenseMessage(e models.Expense, actor string) Message {
+	if actor == "" {
+		actor = "Član domaćinstva"
+	}
+
+	body := pdfreport.Money(int64(e.Total), e.Currency)
+	if e.Merchant != "" {
+		body = e.Merchant + ", " + body
+	}
+
+	return Message{
+		Title: actor + " je dodao/la trošak za vas",
+		Body:  body,
+		URL:   "/expenses/" + e.ID.String(),
+		Tag:   "expense-" + e.ID.String(),
+	}
 }
 
 // PublicKey is the VAPID public key browsers subscribe with (base64url);

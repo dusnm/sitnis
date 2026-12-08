@@ -4,6 +4,9 @@
 	import { ApiError, post } from '#lib/api.ts';
 	import { setDraft } from '#lib/draft.svelte.ts';
 	import { loadCategories } from '#lib/categories.svelte.ts';
+	import MemberSelect from '#lib/components/MemberSelect.svelte';
+	import { shared } from '#lib/members.ts';
+	import { session } from '#lib/session.svelte.ts';
 	import { parseIps, suggestCode } from '#lib/ips.ts';
 	import { money } from '#lib/format.ts';
 	import { message } from '#lib/messages.ts';
@@ -37,6 +40,10 @@
 	let existing = $state<string | null>(null);
 
 	const cameraSupported = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
+
+	// Whose the scanned receipts are: yours unless you pick another
+	// member; it holds while the page is open.
+	let ownerID = $state('');
 
 	async function startCamera() {
 		error = '';
@@ -98,7 +105,7 @@
 
 	async function importInBatch(entry: Scanned) {
 		try {
-			const { data } = await post<Expense>('/receipts', { url: entry.link });
+			const { data } = await post<Expense>('/receipts', { url: entry.link, owner_id: ownerID || undefined });
 			entry.expense = data;
 			entry.status = 'done';
 		} catch (err) {
@@ -196,7 +203,7 @@
 
 		setDraft({
 			id: '',
-			owner_id: '',
+			owner_id: ownerID,
 			issued_at: new Date().toISOString(),
 			total: ips.amount ?? 0,
 			currency: ips.currency,
@@ -211,7 +218,7 @@
 		busy = true;
 		error = '';
 		try {
-			const { data } = await post<Expense>('/receipts', { url: link });
+			const { data } = await post<Expense>('/receipts', { url: link, owner_id: ownerID || undefined });
 			await goto(`/expenses/${data.id}`);
 		} catch (err) {
 			error = message(err, 'receipt');
@@ -228,6 +235,13 @@
 
 <h1>Skeniraj račun</h1>
 <p class="muted lead">QR kod sa fiskalnog računa ili NBS IPS uplatnice.</p>
+
+{#if shared(session.household)}
+	<label class="for">
+		<span>Za koga</span>
+		<MemberSelect value={ownerID} onchange={(id) => (ownerID = id === session.userID ? '' : id)} />
+	</label>
+{/if}
 
 <div class="tabs" role="tablist">
 	<button role="tab" aria-selected={mode === 'camera'} class:on={mode === 'camera'} onclick={() => select('camera')}>Kamera</button>
@@ -344,6 +358,14 @@
 {/if}
 
 <style>
+	.for {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		margin-bottom: 12px;
+		font-size: 0.9rem;
+	}
+
 	.tabs {
 		display: flex;
 		gap: 4px;

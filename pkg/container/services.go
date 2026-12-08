@@ -180,6 +180,7 @@ func (c *Container) ExpensesService() *expenses.Service {
 	return c.services.expenses.get(func() *expenses.Service {
 		svc := expenses.New(c.ExpensesRepository(), c.CategoriesRepository())
 		svc.Learner = c.Classifier()
+		svc.Notifier = c.NotificationsService()
 
 		return svc
 	})
@@ -191,7 +192,7 @@ func (c *Container) ExpensesService() *expenses.Service {
 // the first one is queued (the jobs are built from this service).
 func (c *Container) ReceiptsService() *receipts.Service {
 	return c.services.receipts.get(func() *receipts.Service {
-		return receipts.New(
+		svc := receipts.New(
 			c.ExpensesService(),
 			c.ExpensesRepository(),
 			receipts.NewPortal(c.CachedHTTPClientService()),
@@ -201,6 +202,9 @@ func (c *Container) ReceiptsService() *receipts.Service {
 			c.Classifier(),
 			c.Logger(),
 		)
+		svc.Notifier = c.NotificationsService()
+
+		return svc
 	})
 }
 

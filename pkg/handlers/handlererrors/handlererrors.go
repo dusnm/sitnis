@@ -95,6 +95,8 @@ var rules = []rule{
 
 	{expenses.ErrCategoryNotOwned, http.StatusUnprocessableEntity, "The category does not exist.", "category_not_found"},
 	{expenses.ErrGroupNotOwned, http.StatusUnprocessableEntity, "The category group does not exist.", "group_not_found"},
+	{expenses.ErrOwnerNotMember, http.StatusUnprocessableEntity, "The expense's owner must be a member of your household.", "owner_not_member"},
+	{expensesrepo.ErrNotMember, http.StatusUnprocessableEntity, "The expense's owner must be a member of your household.", "owner_not_member"},
 	{users.ErrSameCurrency, http.StatusUnprocessableEntity, "The secondary currency must differ from the display currency.", "same_currency"},
 	{users.ErrInvalidPhoto, http.StatusUnprocessableEntity, "The photo must be a JPEG, PNG, WebP or HEIF (HEIC) image.", "invalid_photo"},
 	{users.ErrPhotoTooLarge, http.StatusRequestEntityTooLarge, "The photo must be at most 15 MiB and 40 megapixels.", "photo_too_large"},

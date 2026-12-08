@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"sitnis/pkg/models"
+	"sitnis/pkg/repositories/expenses"
 	"sitnis/pkg/repositories/monthlyreports"
 	"sitnis/pkg/repositories/notifications"
 	"sitnis/pkg/repositories/sessions"
@@ -248,6 +249,43 @@ func TestSecondaryCurrency(t *testing.T) {
 		// The database refuses it even without the service's check.
 		if err := users.New(tx).SetSecondaryCurrency(ctx, u.ID, "RSD"); err == nil {
 			t.Fatal("secondary currency equal to the display currency was stored")
+		}
+	})
+}
+
+// An expense_assigned names its expense and actor, and goes with the
+// expense.
+func TestExpenseAssignedInbox(t *testing.T) {
+	withTx(t, func(ctx context.Context, tx pgx.Tx) {
+		inbox := notifications.New(tx)
+		ana, ivan := newUser(t, ctx, tx, "assigned-ana"), newUser(t, ctx, tx, "assigned-ivan")
+		e := models.Expense{ID: models.NewID(), IssuedAt: time.Now(), Total: 125000, Currency: "RSD", Merchant: "Maxi"}
+		if err := expenses.New(tx).Insert(ctx, sc(ana), e); err != nil {
+			t.Fatal(err)
+		}
+
+		name, err := inbox.AddExpenseAssigned(ctx, ana.ID, e.ID, ivan.ID)
+		if err != nil || name != ivan.DisplayName {
+			t.Fatalf("AddExpenseAssigned = %q, %v", name, err)
+		}
+
+		list, err := inbox.List(ctx, ana.ID, 10)
+		if err != nil || len(list) != 1 {
+			t.Fatalf("List = %+v, %v", list, err)
+		}
+
+		n := list[0]
+		if n.Kind != models.NotifyExpenseAssigned || n.Expense.ID != e.ID || n.Expense.Merchant != "Maxi" ||
+			n.Expense.Total != 125000 || n.Expense.Currency != "RSD" || n.ActorID != ivan.ID || n.ActorName != ivan.DisplayName || n.ReportID.Valid {
+			t.Fatalf("notification %+v", n)
+		}
+
+		if err := expenses.New(tx).Delete(ctx, ana.ID, e.ID); err != nil {
+			t.Fatal(err)
+		}
+
+		if list, _ := inbox.List(ctx, ana.ID, 10); len(list) != 0 {
+			t.Fatalf("after deleting the expense: %+v", list)
 		}
 	})
 }

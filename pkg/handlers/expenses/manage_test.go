@@ -29,6 +29,7 @@ type fakeService struct {
 	gotUpdate   models.Expense
 	gotCategory pgtype.UUID
 	gotGroup    pgtype.UUID
+	gotOwner    pgtype.UUID
 
 	gotItemFilter       models.ItemFilter
 	gotLimit, gotOffset int
@@ -36,6 +37,11 @@ type fakeService struct {
 
 func (f *fakeService) SetGroup(_ context.Context, _ models.Scope, _, groupID pgtype.UUID) error {
 	f.gotGroup = groupID
+	return f.err
+}
+
+func (f *fakeService) SetOwner(_ context.Context, _ models.Scope, _, ownerID pgtype.UUID) error {
+	f.gotOwner = ownerID
 	return f.err
 }
 
@@ -126,6 +132,7 @@ func manageRouter(s expenses.Service, p auth.Principal) *sienna.Router {
 		api.Get("/items/{id}", expenses.GetItem(s))
 		api.Put("/items/{id}/category", expenses.SetItemCategory(s))
 		api.Put("/expenses/{id}/group", expenses.SetGroup(s))
+		api.Put("/expenses/{id}/owner", expenses.SetOwner(s))
 	})
 
 	return r
@@ -189,6 +196,14 @@ func TestManageStatuses(t *testing.T) {
 		{"unknown group", http.MethodPut, "/api/v1/expenses/" + id + "/group", `{"category_group_id": ""}`, svc.ErrGroupNotOwned, false, http.StatusUnprocessableEntity},
 		{"group with items", http.MethodPut, "/api/v1/expenses/" + id + "/group", `{"category_group_id": ""}`, svc.ErrHasItems, false, http.StatusConflict},
 		{"group anonymous", http.MethodPut, "/api/v1/expenses/" + id + "/group", `{"category_group_id": ""}`, nil, true, http.StatusUnauthorized},
+		{"owner", http.MethodPut, "/api/v1/expenses/" + id + "/owner", `{"owner_id": "` + models.NewID().String() + `"}`, nil, false, http.StatusNoContent},
+		{"no owner", http.MethodPut, "/api/v1/expenses/" + id + "/owner", `{}`, nil, false, http.StatusUnprocessableEntity},
+		{"bad owner", http.MethodPut, "/api/v1/expenses/" + id + "/owner", `{"owner_id": "milica"}`, nil, false, http.StatusUnprocessableEntity},
+		{"owner not member", http.MethodPut, "/api/v1/expenses/" + id + "/owner", `{"owner_id": "` + models.NewID().String() + `"}`, svc.ErrOwnerNotMember, false, http.StatusUnprocessableEntity},
+		{"owner unknown expense", http.MethodPut, "/api/v1/expenses/" + id + "/owner", `{"owner_id": "` + models.NewID().String() + `"}`, svc.ErrNotFound, false, http.StatusNotFound},
+		{"owner anonymous", http.MethodPut, "/api/v1/expenses/" + id + "/owner", `{"owner_id": "` + models.NewID().String() + `"}`, nil, true, http.StatusUnauthorized},
+		{"update bad owner", http.MethodPut, "/api/v1/expenses/" + id, strings.Replace(update, `"total"`, `"owner_id": "x", "total"`, 1), nil, false, http.StatusUnprocessableEntity},
+		{"update owner not member", http.MethodPut, "/api/v1/expenses/" + id, update, svc.ErrOwnerNotMember, false, http.StatusUnprocessableEntity},
 		{"list by group", http.MethodGet, "/api/v1/expenses?category_group_id=" + id, "", nil, false, http.StatusOK},
 		{"list bad group", http.MethodGet, "/api/v1/items?category_group_id=food", "", nil, false, http.StatusUnprocessableEntity},
 	} {

@@ -24,7 +24,10 @@ export interface Item {
 
 export interface Expense {
 	id: string;
+	/** Whose it is: a household member, who may have had another add it. */
 	owner_id: string;
+	/** Who entered it; absent once they deleted their account. */
+	added_by?: string;
 	invoice_number?: string;
 	issued_at: string;
 	total: number;
@@ -49,6 +52,7 @@ export interface ItemDetails extends Item {
 	category_group_name?: string;
 	expense_id: string;
 	owner_id: string;
+	added_by?: string;
 	currency: string;
 	issued_at: string;
 	invoice_number?: string;
@@ -261,10 +265,14 @@ export interface MonthlyReport {
 /** An inbox entry; the app words it from its kind. */
 export interface Notification {
 	id: string;
-	kind: 'monthly_report';
+	/** expense_assigned: actor added expense for you, or gave it to you. */
+	kind: 'monthly_report' | 'expense_assigned';
 	created_at: string;
 	read_at?: string;
 	report?: MonthlyReport;
+	expense?: { id: string; merchant: string; total: number; currency: string };
+	/** Absent once they deleted their account. */
+	actor?: { id: string; display_name: string };
 }
 
 export interface PushStatus {

@@ -23,6 +23,7 @@ type Service interface {
 	Update(ctx context.Context, s models.Scope, e models.Expense) (models.Expense, error)
 	SetItemCategory(ctx context.Context, s models.Scope, itemID, categoryID pgtype.UUID) error
 	SetGroup(ctx context.Context, s models.Scope, id, groupID pgtype.UUID) error
+	SetOwner(ctx context.Context, s models.Scope, id, ownerID pgtype.UUID) error
 	Delete(ctx context.Context, s models.Scope, id pgtype.UUID) error
 	ListItems(ctx context.Context, s models.Scope, f models.ItemFilter, limit, offset int) ([]models.ListedItem, models.Totals, error)
 	GetItem(ctx context.Context, s models.Scope, id pgtype.UUID) (models.ListedItem, error)
@@ -139,7 +140,7 @@ func Get(svc Service) sienna.HandlerFunc {
 // Update handles PUT /api/v1/expenses/{id}.
 //
 //	@Summary		Replace an expense
-//	@Description	Replaces an expense entered by hand: time, total, currency, merchant and items. Items sent with their id keep it; items left out are deleted. Receipt expenses can't be edited (409); set their items' categories instead.
+//	@Description	Replaces an expense entered by hand: time, total, currency, merchant and items. Items sent with their id keep it; items left out are deleted. owner_id, when given, gives it to another household member, who is notified. Receipt expenses can't be edited (409); set their items' categories, or their owner, instead.
 //	@Tags			expenses
 //	@Accept			json
 //	@Produce		json
@@ -150,7 +151,7 @@ func Get(svc Service) sienna.HandlerFunc {
 //	@Failure		401		{object}	apidoc.Problem	"Not signed in"
 //	@Failure		404		{object}	apidoc.Problem	"No such expense"
 //	@Failure		409		{object}	apidoc.Problem	"A receipt expense (code receipt_read_only), or an item ID used elsewhere"
-//	@Failure		422		{object}	apidoc.Problem	"Invalid fields or category (code validation_error)"
+//	@Failure		422		{object}	apidoc.Problem	"Invalid fields or category (code validation_error), or the owner isn't a household member (code owner_not_member)"
 //	@Router			/api/v1/expenses/{id} [put]
 func Update(svc Service) sienna.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) error {
@@ -169,7 +170,7 @@ func Update(svc Service) sienna.HandlerFunc {
 			return err
 		}
 
-		e, err := in.ToModel(sc.UserID, id)
+		e, err := in.ToModel(id)
 		if err != nil {
 			return sienna.BadRequest("The request could not be read.")
 		}
@@ -296,6 +297,50 @@ func SetGroup(svc Service) sienna.HandlerFunc {
 		}
 
 		if err := svc.SetGroup(r.Context(), sc, id, groupID); err != nil {
+			return handlererrors.Map(err)
+		}
+
+		return sienna.NoContent(w)
+	}
+}
+
+// SetOwner handles PUT /api/v1/expenses/{id}/owner.
+//
+//	@Summary		Give an expense to another member
+//	@Description	Makes one of the household's expenses, receipt or manual, another member's: it counts as theirs in statistics, filters and reports, and leaves the household with them. The new owner is notified unless it's you. added_by stays who entered it.
+//	@Tags			expenses
+//	@Accept			json
+//	@Security		BearerAuth
+//	@Param			id		path	string						true	"Expense ID"	format(uuid)
+//	@Param			body	body	dtoexpenses.SetOwnerRequest	true	"Owner"
+//	@Success		204
+//	@Failure		401	{object}	apidoc.Problem	"Not signed in"
+//	@Failure		404	{object}	apidoc.Problem	"No such expense"
+//	@Failure		422	{object}	apidoc.Problem	"Invalid owner_id (code validation_error), or not a household member (code owner_not_member)"
+//	@Router			/api/v1/expenses/{id}/owner [put]
+func SetOwner(svc Service) sienna.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		sc, err := scope(r)
+		if err != nil {
+			return err
+		}
+
+		id, err := pathID(r, "The expense was not found.")
+		if err != nil {
+			return err
+		}
+
+		in, err := sienna.DecodeJSON[dtoexpenses.SetOwnerRequest](r, 4<<10)
+		if err != nil {
+			return err
+		}
+
+		ownerID, err := dto.ParseID(in.OwnerID)
+		if err != nil {
+			return sienna.BadRequest("The request could not be read.")
+		}
+
+		if err := svc.SetOwner(r.Context(), sc, id, ownerID); err != nil {
 			return handlererrors.Map(err)
 		}
 

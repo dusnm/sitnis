@@ -21,7 +21,7 @@ type Creator interface {
 // Create handles POST /api/v1/expenses.
 //
 //	@Summary		Record an expense
-//	@Description	An expense entered by hand; receipts are imported from their QR link instead. Item totals must add up to total (discount lines are negative). id is optional: clients generate UUIDv7s so retries are safe, and creating an existing id again returns the stored expense.
+//	@Description	An expense entered by hand; receipts are imported from their QR link instead. Item totals must add up to total (discount lines are negative). id is optional: clients generate UUIDv7s so retries are safe, and creating an existing id again returns the stored expense. owner_id records it for another household member, who is notified; added_by is who entered it.
 //	@Tags			expenses
 //	@Accept			json
 //	@Produce		json
@@ -30,7 +30,7 @@ type Creator interface {
 //	@Success		201		{object}	apidoc.Envelope{data=dto.Expense}
 //	@Failure		401		{object}	apidoc.Problem	"Not signed in"
 //	@Failure		409		{object}	apidoc.Problem	"The id belongs to another expense"
-//	@Failure		422		{object}	apidoc.Problem	"Invalid fields or category (code validation_error)"
+//	@Failure		422		{object}	apidoc.Problem	"Invalid fields or category (code validation_error), or the owner isn't a household member (code owner_not_member)"
 //	@Router			/api/v1/expenses [post]
 func Create(svc Creator) sienna.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) error {
@@ -44,7 +44,7 @@ func Create(svc Creator) sienna.HandlerFunc {
 			return err
 		}
 
-		e, err := in.ToModel(sc.UserID)
+		e, err := in.ToModel()
 		if err != nil {
 			return sienna.BadRequest("The request could not be read.")
 		}

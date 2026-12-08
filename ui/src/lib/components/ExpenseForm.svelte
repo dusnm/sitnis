@@ -5,9 +5,12 @@
 	import DateField from '#lib/components/DateField.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import GroupSelect from '#lib/components/GroupSelect.svelte';
+	import MemberSelect from '#lib/components/MemberSelect.svelte';
 	import TimeField from '#lib/components/TimeField.svelte';
 	import { currencyName, DISPLAY_CURRENCIES, fromLocalInput, money, parseMoney, toLocalInput } from '#lib/format.ts';
+	import { shared } from '#lib/members.ts';
 	import { fieldMessage, message } from '#lib/messages.ts';
+	import { session } from '#lib/session.svelte.ts';
 	import type { Expense } from '#lib/types.ts';
 
 	interface Row {
@@ -33,6 +36,8 @@
 	const fmt = (minor: number) => (minor / 100).toFixed(2).replace('.', ',');
 
 	let merchant = $state(seed?.merchant ?? '');
+	// Whose it is: yours unless you pick another member.
+	let ownerID = $state(seed?.owner_id ?? '');
 	// Date and time apart, each in the Serbian format; Belgrade time.
 	const initialWhen = toLocalInput(seed?.issued_at ?? new Date().toISOString());
 	let issuedDate = $state(initialWhen.slice(0, 10));
@@ -105,7 +110,8 @@
 				currency,
 				merchant: merchant.trim(),
 				items,
-				category_group_id: whole ? groupID || undefined : undefined
+				category_group_id: whole ? groupID || undefined : undefined,
+				owner_id: ownerID || undefined
 			});
 		} catch (err) {
 			error = message(err);
@@ -120,6 +126,11 @@
 	{#if error}<div class="alert" role="alert">{error}</div>{/if}
 
 	<div class="card stack">
+		{#if shared(session.household)}
+			<Field label="Za koga" error={fields.owner_id}>
+				<MemberSelect value={ownerID} onchange={(id) => (ownerID = id)} />
+			</Field>
+		{/if}
 		<Field label="Prodavac" error={fields.merchant}>
 			<input bind:value={merchant} maxlength="200" required placeholder="npr. Pijaca Zeleni venac" />
 		</Field>

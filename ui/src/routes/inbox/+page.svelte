@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Skeleton from '#lib/components/Skeleton.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
-	import { dateTime } from '#lib/format.ts';
+	import { dateTime, money } from '#lib/format.ts';
 	import {
 		canShareFiles,
 		dismissNotification,
@@ -50,8 +50,15 @@
 			list = list.filter((x) => x.id !== n.id);
 		});
 
-	const title = (n: Notification) =>
-		n.kind === 'monthly_report' && n.report ? `Mesečni izveštaj za ${reportMonth(n.report)} je spreman` : 'Obaveštenje';
+	function title(n: Notification): string {
+		if (n.kind === 'monthly_report' && n.report) return `Mesečni izveštaj za ${reportMonth(n.report)} je spreman`;
+		if (n.kind === 'expense_assigned' && n.expense) {
+			const what = [n.expense.merchant, money(n.expense.total, n.expense.currency)].filter(Boolean).join(', ');
+			return `${n.actor?.display_name ?? 'Bivši član'} je dodao/la trošak za vas: ${what}`;
+		}
+
+		return 'Obaveštenje';
+	}
 </script>
 
 <svelte:head><title>Obaveštenja · Sitniš</title></svelte:head>
@@ -65,7 +72,8 @@
 {:else if list.length === 0}
 	<section class="card">
 		<EmptyState title="Nema obaveštenja">
-			Prvog u mesecu ovde stiže izveštaj o troškovima za prethodni mesec, kao PDF.
+			Prvog u mesecu ovde stiže izveštaj o troškovima za prethodni mesec, kao PDF, a i vest kada neko iz domaćinstva doda
+			trošak za vas.
 		</EmptyState>
 	</section>
 {:else}
@@ -79,7 +87,11 @@
 					<strong>{title(n)}</strong>
 					<span class="small muted">{dateTime(n.created_at) + (n.report?.scope === 'own' ? ' · samo vaši troškovi' : '')}</span>
 				</div>
-				{#if n.report}
+				{#if n.expense}
+					<div class="actions">
+						<a class="btn small primary" href={`/expenses/${n.expense.id}`}>Otvori</a>
+					</div>
+				{:else if n.report}
 					{@const r = n.report as MonthlyReport}
 					<div class="actions">
 						{#if share}

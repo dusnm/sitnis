@@ -1674,7 +1674,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "An expense entered by hand; receipts are imported from their QR link instead. Item totals must add up to total (discount lines are negative). id is optional: clients generate UUIDv7s so retries are safe, and creating an existing id again returns the stored expense.",
+                "description": "An expense entered by hand; receipts are imported from their QR link instead. Item totals must add up to total (discount lines are negative). id is optional: clients generate UUIDv7s so retries are safe, and creating an existing id again returns the stored expense. owner_id records it for another household member, who is notified; added_by is who entered it.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1728,7 +1728,7 @@
                         }
                     },
                     "422": {
-                        "description": "Invalid fields or category (code validation_error)",
+                        "description": "Invalid fields or category (code validation_error), or the owner isn't a household member (code owner_not_member)",
                         "schema": {
                             "$ref": "#/definitions/Problem"
                         }
@@ -1800,7 +1800,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Replaces an expense entered by hand: time, total, currency, merchant and items. Items sent with their id keep it; items left out are deleted. Receipt expenses can't be edited (409); set their items' categories instead.",
+                "description": "Replaces an expense entered by hand: time, total, currency, merchant and items. Items sent with their id keep it; items left out are deleted. owner_id, when given, gives it to another household member, who is notified. Receipt expenses can't be edited (409); set their items' categories, or their owner, instead.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1868,7 +1868,7 @@
                         }
                     },
                     "422": {
-                        "description": "Invalid fields or category (code validation_error)",
+                        "description": "Invalid fields or category (code validation_error), or the owner isn't a household member (code owner_not_member)",
                         "schema": {
                             "$ref": "#/definitions/Problem"
                         }
@@ -1973,6 +1973,65 @@
                     },
                     "422": {
                         "description": "Invalid or unknown group (code group_not_found)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/expenses/{id}/owner": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Makes one of the household's expenses, receipt or manual, another member's: it counts as theirs in statistics, filters and reports, and leaves the household with them. The new owner is notified unless it's you. added_by stays who entered it.",
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "expenses"
+                ],
+                "summary": "Give an expense to another member",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Expense ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Owner",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/SetExpenseOwnerRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "404": {
+                        "description": "No such expense",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid owner_id (code validation_error), or not a household member (code owner_not_member)",
                         "schema": {
                             "$ref": "#/definitions/Problem"
                         }
@@ -3641,7 +3700,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Records the expense for the link in a receipt's QR code, decoded offline: invoice number, time and total (negative for a refund). The merchant and items are fetched from the Tax Administration portal in the background; until then merchant is empty and items is empty. Training, pro forma and copy receipts are refused.",
+                "description": "Records the expense for the link in a receipt's QR code, decoded offline: invoice number, time and total (negative for a refund). The merchant and items are fetched from the Tax Administration portal in the background; until then merchant is empty and items is empty. Training, pro forma and copy receipts are refused. With owner_id the expense is another household member's, who is notified.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3695,7 +3754,7 @@
                         }
                     },
                     "422": {
-                        "description": "Not a valid receipt link, or not a purchase",
+                        "description": "Not a valid receipt link, not a purchase, or the owner isn't a household member (code owner_not_member)",
                         "schema": {
                             "$ref": "#/definitions/Problem"
                         }
@@ -4206,6 +4265,11 @@
                     "type": "string",
                     "example": "NIS A.D. NOVI SAD"
                 },
+                "owner_id": {
+                    "description": "OwnerID is the household member the expense is for, who is\nnotified; optional, the signed-in user by default.",
+                    "type": "string",
+                    "format": "uuid"
+                },
                 "total": {
                     "type": "integer",
                     "example": 45000
@@ -4309,6 +4373,11 @@
         "Expense": {
             "type": "object",
             "properties": {
+                "added_by": {
+                    "description": "AddedBy is the member who entered it, the owner or another member\nfor them; absent once they deleted their account.",
+                    "type": "string",
+                    "format": "uuid"
+                },
                 "category_group_id": {
                     "description": "CategoryGroupID is the category group of an expense without items;\nabsent when it has items or none was chosen.",
                     "type": "string",
@@ -4343,7 +4412,7 @@
                     "type": "string"
                 },
                 "owner_id": {
-                    "description": "OwnerID is the household member who added it.",
+                    "description": "OwnerID is the household member whose expense it is.",
                     "type": "string"
                 },
                 "tax_id": {
@@ -4509,6 +4578,10 @@
         "ItemDetails": {
             "type": "object",
             "properties": {
+                "added_by": {
+                    "type": "string",
+                    "format": "uuid"
+                },
                 "category_group_id": {
                     "description": "CategoryGroupID and CategoryGroupName are that expense's group;\nabsent without one.",
                     "type": "string",
@@ -4563,7 +4636,7 @@
                     "type": "string"
                 },
                 "owner_id": {
-                    "description": "OwnerID is the household member who added its expense.",
+                    "description": "OwnerID is the household member whose expense it is, AddedBy who\nentered it (absent once they deleted their account).",
                     "type": "string"
                 },
                 "quantity_milli": {
@@ -4710,9 +4783,20 @@
         "Notification": {
             "type": "object",
             "properties": {
+                "actor": {
+                    "description": "Actor is who added or gave the expense; absent once they deleted\ntheir account.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/NotificationActor"
+                        }
+                    ]
+                },
                 "created_at": {
                     "type": "string",
                     "format": "date-time"
+                },
+                "expense": {
+                    "$ref": "#/definitions/NotificationExpense"
                 },
                 "id": {
                     "type": "string",
@@ -4721,7 +4805,8 @@
                 "kind": {
                     "type": "string",
                     "enum": [
-                        "monthly_report"
+                        "monthly_report",
+                        "expense_assigned"
                     ],
                     "example": "monthly_report"
                 },
@@ -4732,6 +4817,41 @@
                 },
                 "report": {
                     "$ref": "#/definitions/MonthlyReport"
+                }
+            }
+        },
+        "NotificationActor": {
+            "type": "object",
+            "properties": {
+                "display_name": {
+                    "type": "string",
+                    "example": "Milica"
+                },
+                "id": {
+                    "type": "string",
+                    "format": "uuid"
+                }
+            }
+        },
+        "NotificationExpense": {
+            "type": "object",
+            "properties": {
+                "currency": {
+                    "type": "string",
+                    "example": "RSD"
+                },
+                "id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "merchant": {
+                    "type": "string",
+                    "example": "Maxi"
+                },
+                "total": {
+                    "description": "Total is in minor units of Currency.",
+                    "type": "integer",
+                    "example": 125000
                 }
             }
         },
@@ -5119,6 +5239,19 @@
             "properties": {
                 "category_group_id": {
                     "description": "CategoryGroupID is the group to put the expense in; \"\" or null\ntakes it out of any.",
+                    "type": "string",
+                    "format": "uuid"
+                }
+            }
+        },
+        "SetExpenseOwnerRequest": {
+            "type": "object",
+            "required": [
+                "owner_id"
+            ],
+            "properties": {
+                "owner_id": {
+                    "description": "OwnerID is the household member to give the expense to.",
                     "type": "string",
                     "format": "uuid"
                 }
@@ -5681,6 +5814,11 @@
                     "type": "string",
                     "example": "NIS A.D. NOVI SAD"
                 },
+                "owner_id": {
+                    "description": "OwnerID gives the expense to another household member, who is\nnotified; optional, the owner stays by default.",
+                    "type": "string",
+                    "format": "uuid"
+                },
                 "total": {
                     "type": "integer",
                     "example": 45000
@@ -5721,6 +5859,11 @@
         "receipts.ImportRequest": {
             "type": "object",
             "properties": {
+                "owner_id": {
+                    "description": "OwnerID is the household member the expense is for, who is\nnotified; optional, the signed-in user by default.",
+                    "type": "string",
+                    "format": "uuid"
+                },
                 "url": {
                     "type": "string"
                 }

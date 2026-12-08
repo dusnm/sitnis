@@ -6,6 +6,7 @@ import (
 
 	"github.com/dusnm/sienna"
 
+	"sitnis/pkg/dto"
 	"sitnis/pkg/verificationurl"
 )
 
@@ -16,6 +17,9 @@ const VerificationHost = verificationurl.Host
 // The response is the created expense (dto/expenses.Expense).
 type ImportRequest struct {
 	URL string `json:"url"`
+	// OwnerID is the household member the expense is for, who is
+	// notified; optional, the signed-in user by default.
+	OwnerID string `json:"owner_id,omitempty" format:"uuid"`
 }
 
 // Validate implements sienna.Validator.
@@ -34,6 +38,10 @@ func (r ImportRequest) Validate() error {
 		if u, _ := url.Parse(link); u.Query().Get("vl") == "" {
 			v.Add("/url", "is missing the vl parameter")
 		}
+	}
+
+	if _, err := dto.ParseID(r.OwnerID); err != nil {
+		v.Add("/owner_id", "must be a UUID")
 	}
 
 	return v.Err()

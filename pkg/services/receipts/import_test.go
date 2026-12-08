@@ -1,10 +1,13 @@
 package receipts
 
 import (
+	"context"
 	"errors"
 	"math"
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"sitnis/pkg/models"
 	expensesrepo "sitnis/pkg/repositories/expenses"
@@ -23,7 +26,7 @@ func TestImport(t *testing.T) {
 	store, portal, queue := &fakeStore{}, &fakePortal{}, &queueSpy{}
 	owner := models.Scope{UserID: models.NewID(), HouseholdID: models.NewID()}
 
-	e, err := New(nil, store, portal, queue, nil, nil).Import(t.Context(), owner, p.link())
+	e, err := New(nil, store, portal, queue, nil, nil).Import(t.Context(), owner, p.link(), pgtype.UUID{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,13 +51,54 @@ func TestImport(t *testing.T) {
 	}
 }
 
+// notifier records the expenses it was told about.
+type notifier []models.Expense
+
+func (n *notifier) ExpenseAssigned(_ context.Context, e models.Expense, _ pgtype.UUID) {
+	*n = append(*n, e)
+}
+
+func TestImportForAnotherMember(t *testing.T) {
+	p := validPayload()
+	store, told := &fakeStore{}, &notifier{}
+	scanner := models.Scope{UserID: models.NewID(), HouseholdID: models.NewID()}
+	member := models.NewID()
+
+	svc := New(nil, store, &fakePortal{}, nil, nil, nil)
+	svc.Notifier = told
+
+	e, err := svc.Import(t.Context(), scanner, p.link(), member)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if e.OwnerID != member || e.AddedBy != scanner.UserID || store.inserted[0].OwnerID != member {
+		t.Fatalf("expense %+v", e)
+	}
+
+	if len(*told) != 1 || (*told)[0].ID != e.ID {
+		t.Fatalf("told %+v", *told)
+	}
+
+	// Your own: nobody is told.
+	if _, err := svc.Import(t.Context(), scanner, p.link(), scanner.UserID); err != nil || len(*told) != 1 {
+		t.Fatalf("own receipt: %v, told %d", err, len(*told))
+	}
+
+	// The store refuses an owner outside the household; nobody is told.
+	store.insertErr = expensesrepo.ErrNotMember
+	if _, err := svc.Import(t.Context(), scanner, p.link(), models.NewID()); !errors.Is(err, expensesrepo.ErrNotMember) || len(*told) != 1 {
+		t.Fatalf("non-member: %v, told %d", err, len(*told))
+	}
+}
+
 // Some issuers (Maxi) print the default port; the link is stored without it.
 func TestImportDefaultPort(t *testing.T) {
 	p := validPayload()
 	store := &fakeStore{}
 	withPort := strings.Replace(p.link(), PortalHost+"/", PortalHost+":443/", 1)
 
-	e, err := New(nil, store, &fakePortal{}, &queueSpy{}, nil, nil).Import(t.Context(), models.Scope{UserID: models.NewID(), HouseholdID: models.NewID()}, withPort)
+	e, err := New(nil, store, &fakePortal{}, &queueSpy{}, nil, nil).Import(t.Context(), models.Scope{UserID: models.NewID(), HouseholdID: models.NewID()}, withPort, pgtype.UUID{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +123,7 @@ func TestImportTotals(t *testing.T) {
 			p := validPayload()
 			c.change(&p)
 
-			e, err := New(nil, &fakeStore{}, &fakePortal{}, nil, nil, nil).Import(t.Context(), models.Scope{UserID: models.NewID(), HouseholdID: models.NewID()}, p.link())
+			e, err := New(nil, &fakeStore{}, &fakePortal{}, nil, nil, nil).Import(t.Context(), models.Scope{UserID: models.NewID(), HouseholdID: models.NewID()}, p.link(), pgtype.UUID{})
 			if err != nil || e.Total != c.want {
 				t.Fatalf("total %d, %v; want %d", e.Total, err, c.want)
 			}
@@ -113,7 +157,7 @@ func TestImportRefuses(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			store, queue := &fakeStore{insertErr: c.insertErr}, &queueSpy{}
 
-			_, err := New(nil, store, &fakePortal{}, queue, nil, nil).Import(t.Context(), models.Scope{UserID: models.NewID(), HouseholdID: models.NewID()}, c.link)
+			_, err := New(nil, store, &fakePortal{}, queue, nil, nil).Import(t.Context(), models.Scope{UserID: models.NewID(), HouseholdID: models.NewID()}, c.link, pgtype.UUID{})
 			if !errors.Is(err, c.want) {
 				t.Fatalf("error %v, want %v", err, c.want)
 			}

@@ -26,11 +26,12 @@ const link = "https://suf.purs.gov.rs/v/?vl=A1o4WENFV0JC"
 type fakeImporter struct {
 	err      error
 	gotOwner pgtype.UUID
+	gotFor   pgtype.UUID
 	gotLink  string
 }
 
-func (f *fakeImporter) Import(_ context.Context, sc models.Scope, l string) (models.Expense, error) {
-	f.gotOwner, f.gotLink = sc.UserID, l
+func (f *fakeImporter) Import(_ context.Context, sc models.Scope, l string, ownerID pgtype.UUID) (models.Expense, error) {
+	f.gotOwner, f.gotLink, f.gotFor = sc.UserID, l, ownerID
 	if f.err != nil {
 		return models.Expense{}, f.err
 	}
@@ -84,6 +85,9 @@ func TestImport(t *testing.T) {
 		{"invalid link", user, fmt.Errorf("%w: checksum mismatch", receiptsvc.ErrInvalidQR), valid, http.StatusUnprocessableEntity},
 		{"not a purchase", user, fmt.Errorf("%w: a Training receipt", receiptsvc.ErrNotAPurchase), valid, http.StatusUnprocessableEntity},
 		{"duplicate", user, expensesrepo.ErrDuplicateInvoice, valid, http.StatusConflict},
+		{"for a member", user, nil, fmt.Sprintf(`{"url": %q, "owner_id": %q}`, link, models.NewID()), http.StatusCreated},
+		{"bad owner", user, nil, fmt.Sprintf(`{"url": %q, "owner_id": "milica"}`, link), http.StatusUnprocessableEntity},
+		{"not a member", user, expensesrepo.ErrNotMember, valid, http.StatusUnprocessableEntity},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			rec := post(t, &fakeImporter{err: c.svcErr}, c.principal, c.body)

@@ -220,7 +220,7 @@ func (b *builder) items(items []models.ListedItem) spreadsheet.Sheet {
 		{Title: "Grupa", Width: 22},
 	}
 	if b.shared {
-		cols = append(cols, spreadsheet.Column{Title: "Dodao/la", Width: 18})
+		cols = append(cols, spreadsheet.Column{Title: "Član", Width: 18}, spreadsheet.Column{Title: "Uneo/la", Width: 18})
 	}
 	cols = append(cols,
 		spreadsheet.Column{Title: "Razvrstano", Width: 14},
@@ -252,7 +252,11 @@ func (b *builder) items(items []models.ListedItem) spreadsheet.Sheet {
 			b.convert(int64(it.Total), it.Currency), text(category), text(group),
 		}
 		if b.shared {
-			row = append(row, b.member(it.OwnerID))
+			added := ""
+			if it.AddedBy.Valid {
+				added = b.member(it.AddedBy)
+			}
+			row = append(row, b.member(it.OwnerID), added)
 		}
 		row = append(row, text(sources[it.CategorySource]), text(it.InvoiceNumber))
 
@@ -276,7 +280,7 @@ func (b *builder) categoryOf(it models.Item) (string, string) {
 	return c.Name, b.group[c.GroupID].Name
 }
 
-// member names who added an expense.
+// member names a member, or a former one.
 func (b *builder) member(id pgtype.UUID) string {
 	for _, m := range b.household.Members {
 		if m.UserID == id {
@@ -399,7 +403,7 @@ func (b *builder) filters(f models.ItemFilter, cats []models.Category, groups []
 		add("Valuta", f.Currency)
 	}
 	if f.OwnerID.Valid {
-		add("Dodao/la", b.member(f.OwnerID))
+		add("Član", b.member(f.OwnerID))
 	}
 
 	return out

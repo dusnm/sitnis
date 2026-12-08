@@ -27,6 +27,9 @@ type store struct {
 func (s *store) List(context.Context, pgtype.UUID, int) ([]models.Notification, error) {
 	return nil, nil
 }
+func (s *store) AddExpenseAssigned(context.Context, pgtype.UUID, pgtype.UUID, pgtype.UUID) (string, error) {
+	return "", nil
+}
 func (s *store) Unread(context.Context, pgtype.UUID) (int, error)         { return 0, nil }
 func (s *store) MarkRead(context.Context, pgtype.UUID, pgtype.UUID) error { return nil }
 func (s *store) MarkAllRead(context.Context, pgtype.UUID) error           { return nil }

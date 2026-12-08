@@ -107,6 +107,10 @@ func fixture() Data {
 			e.Total += 5000 // Items short of the total.
 		}
 
+		if i == 7 {
+			e.AddedBy = "Milica Đorđević" // For Žarko.
+		}
+
 		d.Expenses = append(d.Expenses, e)
 	}
 
@@ -152,7 +156,7 @@ func TestRender(t *testing.T) {
 	pages := strings.Count(s, "\f")
 	for _, want := range []string{
 		"Novembar 2026.", "Domaćinstvo Đorđević", "45.678,90 RSD", "+13,8 %",
-		"Hrana i piće", "Žarko Čolić", "Troškovi po računima", "Nekategorizovano",
+		"Hrana i piće", "Član: Žarko Čolić", "Član: Žarko Čolić · uneo/la Milica Đorđević", "Troškovi po računima", "Nekategorizovano",
 		"Ostatak bez stavki", "120,00 EUR (14.061,20 RSD)", "(nastavak)",
 		fmt.Sprintf("strana 1 od %d", pages), fmt.Sprintf("strana %d od %d", pages, pages),
 		"Bez kursa, nije u zbiru: 12,50 USD.",

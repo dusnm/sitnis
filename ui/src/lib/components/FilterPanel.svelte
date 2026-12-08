@@ -85,7 +85,7 @@
 	<!-- Beside Redosled, so the amounts and the dates stay in pairs. -->
 	{#if shared}
 		<label class="field">
-			<span>Dodao/la</span>
+			<span>Član</span>
 			<select bind:value={form.owner}>
 				<option value="">Svi</option>
 				{#each session.household?.members ?? [] as m (m.user_id)}

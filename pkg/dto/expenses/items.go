@@ -160,8 +160,10 @@ func ParseItemQuery(q url.Values) (models.ItemFilter, error) {
 type ItemDetails struct {
 	ID        string `json:"id,omitempty"`
 	ExpenseID string `json:"expense_id"`
-	// OwnerID is the household member who added its expense.
+	// OwnerID is the household member whose expense it is, AddedBy who
+	// entered it (absent once they deleted their account).
 	OwnerID string `json:"owner_id"`
+	AddedBy string `json:"added_by,omitempty" format:"uuid"`
 	Name    string `json:"name"`
 	// QuantityMilli is in thousandths (1.5 kg = 1500).
 	QuantityMilli int64 `json:"quantity_milli"`
@@ -201,6 +203,7 @@ func FromListedItem(it models.ListedItem) ItemDetails {
 		return ItemDetails{
 			ExpenseID:         dto.FormatID(it.ExpenseID),
 			OwnerID:           dto.FormatID(it.OwnerID),
+			AddedBy:           dto.FormatID(it.AddedBy),
 			Total:             int64(it.Total),
 			Currency:          it.Currency,
 			IssuedAt:          it.IssuedAt.UTC().Format(time.RFC3339),
@@ -216,6 +219,7 @@ func FromListedItem(it models.ListedItem) ItemDetails {
 		ID:             dto.FormatID(it.ID),
 		ExpenseID:      dto.FormatID(it.ExpenseID),
 		OwnerID:        dto.FormatID(it.OwnerID),
+		AddedBy:        dto.FormatID(it.AddedBy),
 		Name:           it.Name,
 		QuantityMilli:  int64(it.Quantity),
 		Total:          int64(it.Total),

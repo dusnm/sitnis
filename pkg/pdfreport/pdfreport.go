@@ -99,11 +99,12 @@ type CurrencyAmount struct {
 type Expense struct {
 	IssuedAt           time.Time
 	Merchant, Location string
-	// Member is who added it; set in a household report of a household
-	// with more than one member.
-	Member   string
-	Total    int64
-	Currency string
+	// Member is whose it is, and AddedBy who entered it when that was
+	// another member; set in a household report of a household with more
+	// than one member.
+	Member, AddedBy string
+	Total           int64
+	Currency        string
 	// Converted is Total in the report's currency; Converted is only
 	// meaningful when HasConverted is set and Currency differs.
 	Converted    int64
@@ -639,7 +640,11 @@ func (o *doc) expense(e Expense) {
 		if e.Member != "" {
 			o.font(false, 8)
 			o.color(muted)
-			o.text(marginX+10, o.y+19, "Dodao/la: "+e.Member)
+			line := "Član: " + e.Member
+			if e.AddedBy != "" {
+				line += " · uneo/la " + e.AddedBy
+			}
+			o.text(marginX+10, o.y+19, o.fit(line, contentW-20))
 		}
 
 		o.y += h + 4

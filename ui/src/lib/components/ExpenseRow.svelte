@@ -8,7 +8,7 @@
 	import Avatar from '#lib/components/Avatar.svelte';
 	import Money from '#lib/components/Money.svelte';
 	import { count, date } from '#lib/format.ts';
-	import { memberName } from '#lib/members.ts';
+	import { addedByNote, memberName } from '#lib/members.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import type { Expense } from '#lib/types.ts';
 
@@ -48,7 +48,7 @@
 					userID={e.owner_id}
 					version={session.household?.members.find((m) => m.user_id === e.owner_id)?.photo_version}
 					name={memberName(session.household, e.owner_id)}
-					title={memberName(session.household, e.owner_id)}
+					title={[memberName(session.household, e.owner_id), addedByNote(session.household, e)].filter(Boolean).join(', ')}
 					size={18}
 				/>
 			</span>

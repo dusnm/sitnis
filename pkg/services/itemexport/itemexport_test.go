@@ -78,10 +78,12 @@ func items() []models.ListedItem {
 		{
 			Item: models.Item{ID: models.NewID(), OwnerID: ana, CategoryID: dairy, Name: "MLEKO 2,8% 1L", Quantity: 2000, Total: 25998,
 				GTIN: "08600000000017", CategorySource: models.CategoryByLearning},
+			AddedBy:  ana,
 			IssuedAt: at, Currency: "RSD", InvoiceNumber: "ABC-1", Merchant: models.Merchant{Name: "Maxi", TaxID: "100000001", Location: "Novi Sad"},
 		},
 		{
 			Item:     models.Item{ID: models.NewID(), OwnerID: marko, Name: "Noćenje", Quantity: 1000, Total: 24100},
+			AddedBy:  ana, // for Marko
 			IssuedAt: at, Currency: "EUR", Merchant: models.Merchant{Name: "Hotel"},
 		},
 		{
@@ -140,19 +142,21 @@ func TestExport(t *testing.T) {
 	}
 
 	r := rows(t, file.Data, "Stavke")
-	if strings.Join(r[0], "|") != "Datum|Vreme|Prodavac|PIB|Lokacija|Stavka|Barkod|Količina|Jedinična cena|Iznos|Valuta|Iznos u RSD|Kategorija|Grupa|Dodao/la|Razvrstano|Broj računa" {
+	if strings.Join(r[0], "|") != "Datum|Vreme|Prodavac|PIB|Lokacija|Stavka|Barkod|Količina|Jedinična cena|Iznos|Valuta|Iznos u RSD|Kategorija|Grupa|Član|Uneo/la|Razvrstano|Broj računa" {
 		t.Fatalf("header %v", r[0])
 	}
 
 	// Belgrade time; the item's category and group; who; how; the receipt.
 	want := []string{"5.12.2026.", "18:30", "Maxi", "100000001", "Novi Sad", "MLEKO 2,8% 1L", "08600000000017", "2.000", "129.99", "259.98", "RSD", "259.98",
-		"Mleko i jaja", "Namirnice", "Ana", "Naučeno", "ABC-1"}
+		"Mleko i jaja", "Namirnice", "Ana", "Ana", "Naučeno", "ABC-1"}
 	if strings.Join(r[1], "|") != strings.Join(want, "|") {
 		t.Fatalf("row\n got %v\nwant %v", r[1], want)
 	}
 
-	// 241 EUR at 117.20: 28245.20 RSD; uncategorized, entered by hand.
-	if cell(r[2], 9) != "241.00" || cell(r[2], 10) != "EUR" || cell(r[2], 11) != "28,245.20" || cell(r[2], 12) != "" || cell(r[2], 14) != "Marko" || cell(r[2], 16) != "" {
+	// 241 EUR at 117.20: 28245.20 RSD; uncategorized, entered by hand,
+	// by Ana for Marko.
+	if cell(r[2], 9) != "241.00" || cell(r[2], 10) != "EUR" || cell(r[2], 11) != "28,245.20" || cell(r[2], 12) != "" ||
+		cell(r[2], 14) != "Marko" || cell(r[2], 15) != "Ana" || cell(r[2], 17) != "" {
 		t.Fatalf("EUR row %v", r[2])
 	}
 
@@ -187,7 +191,7 @@ func TestExportOptions(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := rows(t, file.Data, "Stavke")
-	if strings.Contains(strings.Join(r[0], "|"), "Dodao/la") || cell(r[2], 11) != "" {
+	if strings.Contains(strings.Join(r[0], "|"), "Član") || cell(r[2], 11) != "" {
 		t.Fatalf("header %v, EUR row %v", r[0], r[2])
 	}
 	info := strings.Join(func() []string {

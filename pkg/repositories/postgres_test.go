@@ -2811,3 +2811,134 @@ func TestWholeBills(t *testing.T) {
 		}
 	})
 }
+
+// A member can add an expense for another: it's the owner's, with its
+// items, and leaves the household with them; who added it is kept until
+// they delete their account.
+func TestExpenseForAnotherMember(t *testing.T) {
+	withTx(t, func(ctx context.Context, tx pgx.Tx) {
+		repo, hh := expenses.New(tx), households.New(tx)
+		host, guest, outsider := newUser(t, ctx, tx, "for-host"), newUser(t, ctx, tx, "for-guest"), newUser(t, ctx, tx, "for-outsider")
+
+		code := []byte("expense-for-member-0123456789abc")
+		if err := hh.CreateInvite(ctx, host.ID, host.ID, code, time.Now().Add(time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := hh.Join(ctx, guest.ID, code); err != nil {
+			t.Fatal(err)
+		}
+
+		home := models.Scope{UserID: host.ID, HouseholdID: host.ID}
+		item := func() []models.Item {
+			return []models.Item{{ID: models.NewID(), Name: "Hleb", Quantity: 1000, Total: 100}}
+		}
+
+		// The host adds one for the guest.
+		forGuest := models.Expense{ID: models.NewID(), OwnerID: guest.ID, IssuedAt: time.Now(), Total: 100, Currency: "RSD",
+			Merchant: "Pekara", Items: item()}
+		if err := repo.Insert(ctx, home, forGuest); err != nil {
+			t.Fatal(err)
+		}
+
+		got, err := repo.Get(ctx, host.ID, forGuest.ID)
+		if err != nil || got.OwnerID != guest.ID || got.AddedBy != host.ID || got.Items[0].OwnerID != guest.ID {
+			t.Fatalf("Get = %+v, %v", got, err)
+		}
+
+		if list, _, _ := repo.ListItems(ctx, host.ID, models.ItemFilter{ExpenseID: forGuest.ID}, 0, 0); len(list) != 1 || list[0].AddedBy != host.ID {
+			t.Fatalf("listed %+v", list)
+		}
+
+		// Nobody outside the household.
+		bad := models.Expense{ID: models.NewID(), OwnerID: outsider.ID, IssuedAt: time.Now(), Total: 100, Currency: "RSD", Merchant: "x"}
+		if err := repo.Insert(ctx, home, bad); !errors.Is(err, expenses.ErrNotMember) {
+			t.Fatalf("insert for an outsider: %v", err)
+		}
+
+		// Given back to the host, its items follow; and to the guest again
+		// by an edit.
+		if prev, err := repo.SetOwner(ctx, host.ID, forGuest.ID, host.ID); err != nil || prev != guest.ID {
+			t.Fatalf("SetOwner = %v, %v", prev, err)
+		}
+
+		if got, _ := repo.Get(ctx, host.ID, forGuest.ID); got.OwnerID != host.ID || got.Items[0].OwnerID != host.ID || got.AddedBy != host.ID {
+			t.Fatalf("after SetOwner %+v", got)
+		}
+
+		if _, err := repo.SetOwner(ctx, host.ID, forGuest.ID, outsider.ID); !errors.Is(err, expenses.ErrNotMember) {
+			t.Fatalf("SetOwner to an outsider: %v", err)
+		}
+
+		if _, err := repo.SetOwner(ctx, host.ID, models.NewID(), guest.ID); !errors.Is(err, repositories.ErrNotFound) {
+			t.Fatalf("SetOwner of an unknown expense: %v", err)
+		}
+
+		edit := forGuest
+		edit.OwnerID, edit.Items = guest.ID, item()
+		if err := repo.Update(ctx, host.ID, edit); err != nil {
+			t.Fatal(err)
+		}
+
+		if got, _ := repo.Get(ctx, host.ID, forGuest.ID); got.OwnerID != guest.ID || got.Items[0].OwnerID != guest.ID {
+			t.Fatalf("after Update %+v", got)
+		}
+
+		edit.OwnerID = outsider.ID
+		if err := repo.Update(ctx, host.ID, edit); !errors.Is(err, expenses.ErrNotMember) {
+			t.Fatalf("Update to an outsider: %v", err)
+		}
+
+		// The guest adds one for the host, then leaves: the guest's own
+		// expense goes with them, the host's stays.
+		forHost := models.Expense{ID: models.NewID(), OwnerID: host.ID, IssuedAt: time.Now(), Total: 100, Currency: "RSD",
+			Merchant: "Mesara", Items: item()}
+		if err := repo.Insert(ctx, models.Scope{UserID: guest.ID, HouseholdID: host.ID}, forHost); err != nil {
+			t.Fatal(err)
+		}
+
+		left, err := hh.Leave(ctx, guest.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if got, err := repo.Get(ctx, left, forGuest.ID); err != nil || got.OwnerID != guest.ID || got.AddedBy != host.ID {
+			t.Fatalf("the guest's expense after leaving: %+v, %v", got, err)
+		}
+
+		if got, err := repo.Get(ctx, host.ID, forHost.ID); err != nil || got.OwnerID != host.ID || got.AddedBy != guest.ID {
+			t.Fatalf("the host's expense after the guest left: %+v, %v", got, err)
+		}
+
+		if _, err := tx.Exec(ctx, `SET CONSTRAINTS ALL IMMEDIATE`); err != nil {
+			t.Fatalf("constraints after leaving: %v", err)
+		}
+
+		// The guest deletes their account: the host's expense stays, with
+		// nobody as its adder.
+		if _, err := tx.Exec(ctx, `DELETE FROM users WHERE id = $1`, guest.ID); err != nil {
+			t.Fatal(err)
+		}
+
+		if got, err := repo.Get(ctx, host.ID, forHost.ID); err != nil || got.AddedBy.Valid {
+			t.Fatalf("after the guest deleted their account: %+v, %v", got, err)
+		}
+	})
+}
+
+// The member foreign key refuses an owner outside the household, even
+// when written around the repository.
+func TestExpenseOwnerMustBeMember(t *testing.T) {
+	withTx(t, func(ctx context.Context, tx pgx.Tx) {
+		a, b := newUser(t, ctx, tx, "fk-a"), newUser(t, ctx, tx, "fk-b")
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO expenses (id, owner_id, household_id, issued_at, total, currency, merchant)
+			VALUES ($1, $2, $3, now(), 100, 'RSD', 'x')`, models.NewID(), b.ID, a.ID); err != nil {
+			t.Fatal(err)
+		}
+
+		_, err := tx.Exec(ctx, `SET CONSTRAINTS ALL IMMEDIATE`)
+		if !repositories.IsForeignKeyViolation(err, "expenses_owner_member_fkey") {
+			t.Fatalf("an outsider's expense: %v", err)
+		}
+	})
+}
