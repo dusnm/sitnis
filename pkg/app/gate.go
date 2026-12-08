@@ -70,7 +70,10 @@ func GateAllows(method, path string) bool {
 		"POST /auth/logout",
 		"POST /auth/refresh",
 		"GET /auth/sessions", "DELETE /auth/sessions",
+		// Deleting the account is open to everyone, address confirmed or not.
+		"POST /me/delete",
 		// No sign-in needed.
+		"GET /privacy",
 		"GET /auth/options",
 		"POST /auth/register", "POST /auth/login", "POST /auth/login/totp",
 		"POST /auth/password/forgot", "POST /auth/password/reset":

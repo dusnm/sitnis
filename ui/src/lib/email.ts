@@ -7,7 +7,7 @@ import { message } from './messages';
 import type { EmailNotifications, Me } from './types';
 
 /** Where an unconfirmed account may go: confirming, the links from mail, settings (its allowed parts). */
-const gateOpen = ['/verify-email', '/confirm-email', '/reset-password', '/settings', '/about'];
+const gateOpen = ['/verify-email', '/confirm-email', '/reset-password', '/settings', '/about', '/privacy'];
 
 /** Whether the user must confirm their address before using the app. Unknown (null) is not. */
 export function emailGated(me: Me | null | undefined): boolean {

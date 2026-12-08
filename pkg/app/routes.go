@@ -88,6 +88,8 @@ func New(c *container.Container) (*sienna.Router, error) {
 		// before anything else.
 		api.Use(Gate(c.Config.SMTP.Enabled()))
 		api.Get("/me", c.MeHandler(), auth.Require())
+		api.Post("/me/delete", c.DeleteAccountHandler(), auth.Require(), limited)
+		api.Get("/privacy", c.PrivacyHandler(), limited)
 		api.Get("/settings", c.SettingsHandler(), auth.Require())
 		api.Put("/settings", c.PutSettingsHandler(), auth.Require())
 		api.Get("/stats", c.StatsHandler(), auth.Require())

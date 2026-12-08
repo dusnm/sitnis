@@ -143,6 +143,11 @@ func (c *Container) AuthService() *auth.Service {
 			EmailUsers:  c.UsersRepository(),
 			Domains:     c.EmailDomains(),
 			Logger:      c.Logger(),
+			// Account deletion: the row, its files, a last email.
+			Deleter:      c.UsersRepository(),
+			Files:        c.Files(),
+			Mail:         c.EmailService(),
+			MailRenderer: c.MailRenderer(),
 		})
 	})
 }

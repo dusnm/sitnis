@@ -9,6 +9,7 @@ import (
 	"sitnis/pkg/handlers/households"
 	"sitnis/pkg/handlers/invites"
 	"sitnis/pkg/handlers/notifications"
+	"sitnis/pkg/handlers/privacy"
 	"sitnis/pkg/handlers/profile"
 	"sitnis/pkg/handlers/receipts"
 	"sitnis/pkg/handlers/settings"
@@ -226,6 +227,16 @@ func (c *Container) ConfirmTOTPHandler() sienna.HandlerFunc {
 // DisableTOTPHandler handles POST /api/v1/auth/totp/disable.
 func (c *Container) DisableTOTPHandler() sienna.HandlerFunc {
 	return auth.DisableTOTP(c.AuthService())
+}
+
+// DeleteAccountHandler handles POST /api/v1/me/delete.
+func (c *Container) DeleteAccountHandler() sienna.HandlerFunc {
+	return auth.DeleteAccount(c.AuthService())
+}
+
+// PrivacyHandler handles GET /api/v1/privacy.
+func (c *Container) PrivacyHandler() sienna.HandlerFunc {
+	return privacy.Get(privacy.Operator(c.Config.Operator))
 }
 
 // JWKSHandler handles GET /.well-known/jwks.json.
