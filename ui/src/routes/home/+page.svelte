@@ -385,9 +385,10 @@
 
 	.legend a {
 		display: grid;
-		grid-template-columns: 10px 1fr auto 5ch;
+		/* The last column just fits "100 %". */
+		grid-template-columns: 10px 1fr auto 4.4ch;
 		align-items: center;
-		gap: 10px;
+		gap: 8px;
 		padding: 8px 0;
 		color: var(--text);
 	}

@@ -145,6 +145,15 @@
 	const active = (t: { href: string; also?: string[] }) => under(t.href) || !!t.also?.some(under);
 	let menuOpen = $state(false);
 
+	// Installed on iOS, block pinch zoom where the viewport tag and
+	// touch-action don't (see app.html).
+	$effect(() => {
+		if (!matchMedia('(display-mode: standalone)').matches) return;
+		const block = (e: Event) => e.preventDefault();
+		document.addEventListener('gesturestart', block);
+		return () => document.removeEventListener('gesturestart', block);
+	});
+
 	let userMenu = $state<HTMLElement>();
 
 	// The avatar menu closes on a click or tap anywhere outside it, on

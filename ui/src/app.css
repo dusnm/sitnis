@@ -139,6 +139,14 @@ html {
 	font-size: 16px;
 }
 
+/* Installed, no pinch or double-tap zoom; scrolling either way stays
+   (app.html sets the viewport to match). */
+@media (display-mode: standalone) {
+	html {
+		touch-action: pan-x pan-y;
+	}
+}
+
 html,
 body {
 	margin: 0;

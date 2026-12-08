@@ -40,14 +40,18 @@
 			<span style:width="{100 / bars.length}%">{i % every === 0 ? b.label : ''}</span>
 		{/each}
 	</div>
-	<table class="sr-only">
-		<caption>{caption}</caption>
-		<tbody>
-			{#each bars as b, i (i)}
-				<tr><th scope="row">{b.title}</th><td>{b.text}</td></tr>
-			{/each}
-		</tbody>
-	</table>
+	<!-- Hidden by a wrapper: a table ignores .sr-only's 1px height and would
+	     stretch the page by its full length below the content. -->
+	<div class="sr-only">
+		<table>
+			<caption>{caption}</caption>
+			<tbody>
+				{#each bars as b, i (i)}
+					<tr><th scope="row">{b.title}</th><td>{b.text}</td></tr>
+				{/each}
+			</tbody>
+		</table>
+	</div>
 </figure>
 
 <style>
