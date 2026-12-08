@@ -334,6 +334,8 @@ p {
 	background: var(--accent-soft);
 }
 
+/* Lucide's icons (lucide.dev, ISC), as in the app: inline copies from
+   ui's @lucide/svelte. */
 .icon svg {
 	width: 24px;
 	height: 24px;
@@ -449,6 +451,22 @@ p {
 .crumbs {
 	margin-bottom: 16px;
 	font-weight: 550;
+}
+
+.crumbs a {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.crumbs svg {
+	width: 16px;
+	height: 16px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 2;
+	stroke-linecap: round;
+	stroke-linejoin: round;
 }
 
 .choices {
