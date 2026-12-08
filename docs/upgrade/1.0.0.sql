@@ -1,5 +1,6 @@
 -- Upgrade an existing database to 1.0.0: personal data exports, account
--- deletion, and choosing which notifications reach the inbox. Run it once, before starting the 1.0.0 image:
+-- deletion, and choosing which notifications reach the inbox. Run it once,
+-- before starting the 1.0.0 image:
 --
 --   docker compose -f docker/prod/docker-compose.yml exec -T db \
 --     psql -U sitnis -d sitnis -v ON_ERROR_STOP=1 < docs/upgrade/1.0.0.sql

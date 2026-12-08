@@ -53,7 +53,7 @@ services:
         max-file: "5"
 
   sitnis:
-    # Pin a release in .env (SITNIS_VERSION=0.0.21); see docs/deployment.md.
+    # Pin a release in .env (SITNIS_VERSION=1.0.0); see docs/deployment.md.
     image: dusnm1/sitnis:${SITNIS_VERSION:-latest}
     restart: unless-stopped
     depends_on:
