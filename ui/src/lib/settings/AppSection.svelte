@@ -20,6 +20,7 @@
 			<strong>Dodaj na početni ekran</strong>).
 		</p>
 	{/if}
+	<p class="small muted">Autor, licenca i softver otvorenog koda na kom je Sitniš napravljen: <a href="/about">O aplikaciji</a>.</p>
 </section>
 
 <style>

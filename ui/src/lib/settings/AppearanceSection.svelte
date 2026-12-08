@@ -1,4 +1,7 @@
 <script lang="ts">
+	import Monitor from '@lucide/svelte/icons/monitor';
+	import Moon from '@lucide/svelte/icons/moon';
+	import Sun from '@lucide/svelte/icons/sun';
 	import { ACCENTS, FONT_SIZES, MAX_FONT, MIN_FONT, type ColorMode } from '#lib/prefs.ts';
 	import { saving, settings, update } from '#lib/settings.svelte.ts';
 	import { put } from '#lib/api.ts';
@@ -97,19 +100,13 @@
 					aria-pressed={settings.color_mode === m.mode}
 					onclick={() => update({ color_mode: m.mode })}
 				>
-					<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-						{#if m.mode === 'dark'}
-							<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z" />
-						{:else if m.mode === 'light'}
-							<circle cx="12" cy="12" r="4" />
-							<path
-								d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"
-							/>
-						{:else}
-							<rect x="3" y="4" width="18" height="12" rx="1.5" />
-							<path d="M8 20h8M12 16v4" />
-						{/if}
-					</svg>
+					{#if m.mode === 'dark'}
+						<Moon size={20} aria-hidden="true" />
+					{:else if m.mode === 'light'}
+						<Sun size={20} aria-hidden="true" />
+					{:else}
+						<Monitor size={20} aria-hidden="true" />
+					{/if}
 					{m.label}
 				</button>
 			{/each}
@@ -355,13 +352,6 @@
 		border-color: var(--accent);
 	}
 
-	.mode svg {
-		fill: none;
-		stroke: currentColor;
-		stroke-width: 1.8;
-		stroke-linecap: round;
-		stroke-linejoin: round;
-	}
 
 	.mode:focus-visible,
 	.swatch:focus-visible {

@@ -224,6 +224,21 @@ h2 {
 	justify-content: space-between;
 }
 
+/* A phrase that shouldn't break across lines, such as one part of a subline. */
+.nowrap { white-space: nowrap; }
+
+/* Icons are Lucide's components (lucide.dev). */
+.lucide-icon {
+	flex: none;
+}
+
+/* Text with an icon beside it, such as a back link. */
+.iconic {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
 /* Buttons */
 .btn {
 	display: inline-flex;
@@ -569,15 +584,16 @@ textarea:focus,
 }
 
 /*
- * iOS 27 draws a wide live blur over the top of an installed web app (the
- * status bar and well into the header), which no page CSS such as
- * backdrop-filter turns off. A fixed element painted at the very top of
- * the screen makes it give way to a plain status bar. This one paints its
- * background clipped to text it doesn't have, so nothing shows, and it
- * never takes taps. An undocumented workaround found by testing on
- * devices (tips.ojapp.app, "ios-27-pwa-top-blur-workaround"); an iOS
- * update may change it. The header already extends into the safe area,
- * the article's other fix.
+ * iOS 26+ draws a live blur over the top of an installed web app (the
+ * status bar and into the header) unless a fixed or sticky box with a solid
+ * background covers the top of the screen; WebKit reads that box's color
+ * and shows a plain status bar instead. The header does that, and so does
+ * this strip, in case something else ever sits on top: it declares the
+ * bar's color but paints it clipped to text it doesn't have, so nothing
+ * shows, and it never takes taps. The other half of the fix is in app.html:
+ * no black-translucent status bar, which keeps the blur whatever the page
+ * does. Undocumented WebKit behavior (github.com/rexdotsh/ios-pwa-top-blur);
+ * an iOS update may change it.
  */
 .remove-blur {
 	display: none;
@@ -596,3 +612,4 @@ textarea:focus,
 		background-clip: text;
 	}
 }
+

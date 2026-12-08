@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import { ask } from '#lib/dialog.svelte.ts';
 	import Skeleton from '#lib/components/Skeleton.svelte';
 	import { goto } from '$app/navigation';
@@ -128,7 +129,7 @@
 
 <svelte:head><title>{expense?.merchant || 'Trošak'} · Sitniš</title></svelte:head>
 
-<p><a href="/expenses">← Troškovi</a></p>
+<p><a class="iconic" href="/expenses"><ArrowLeft size={16} aria-hidden="true" /> Troškovi</a></p>
 
 {#if error}<div class="alert" role="alert">{error}</div>{/if}
 

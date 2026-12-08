@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ArrowLeftRight from '@lucide/svelte/icons/arrow-left-right';
 	// An amount in the user's currency. One in another currency is shown
 	// converted at today's NBS middle rate, with a chip that switches to
 	// the original amount and back.
@@ -45,7 +46,7 @@
 				original = !original;
 			}}
 		>
-			{currency} ⇄
+			{currency} <ArrowLeftRight size={12} aria-hidden="true" />
 		</button>
 	</span>
 {/if}
@@ -62,6 +63,9 @@
 	}
 
 	.chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 3px;
 		padding: 1px 6px;
 		border: 1px solid var(--border);
 		border-radius: 999px;

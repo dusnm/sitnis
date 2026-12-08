@@ -1,11 +1,16 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import Receipt from '@lucide/svelte/icons/receipt';
 
-	let { title, children }: { title: string; children?: Snippet } = $props();
+	let {
+		title,
+		icon: Icon = Receipt,
+		children
+	}: { title: string; icon?: typeof Receipt; children?: Snippet } = $props();
 </script>
 
 <div class="empty">
-	<div class="icon" aria-hidden="true">🧾</div>
+	<div class="icon" aria-hidden="true"><Icon size={36} strokeWidth={1.5} /></div>
 	<p class="title">{title}</p>
 	{#if children}<div class="muted">{@render children()}</div>{/if}
 </div>
@@ -17,11 +22,13 @@
 	}
 
 	.icon {
-		font-size: 2.25rem;
+		display: flex;
+		justify-content: center;
+		color: var(--muted);
 	}
 
 	.title {
 		font-weight: 600;
-		margin: 8px 0 4px;
+		margin: 12px 0 4px;
 	}
 </style>

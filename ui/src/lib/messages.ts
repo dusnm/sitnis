@@ -5,7 +5,7 @@ import { ApiError } from './api';
 const byCode: Record<string, string> = {
 	push_disabled: 'Obaveštenja na uređaju nisu podešena na ovom serveru.',
 	invalid_subscription: 'Pregledač je dao neispravnu pretplatu na obaveštenja.',
-	invalid_credentials: 'Pogrešan email, lozinka ili kod.',
+	invalid_credentials: 'Pogrešna adresa e-pošte, lozinka ili kod.',
 	invalid_token: 'Sesija je istekla. Prijavite se ponovo.',
 	totp_required: 'Unesite kod iz aplikacije za autentifikaciju.',
 	rate_limited: 'Previše pokušaja. Sačekajte malo pa pokušajte ponovo.',
@@ -26,7 +26,7 @@ const byCode: Record<string, string> = {
 	totp_not_enabled: 'Dvostepena prijava nije uključena.',
 	invalid_totp_setup: 'Podešavanje je isteklo ili nije ispravno. Počnite ponovo.',
 	password_length: 'Lozinka mora imati od 8 do 1024 znaka.',
-	email_taken: 'Nalog sa ovim emailom već postoji.',
+	email_taken: 'Nalog sa ovom adresom e-pošte već postoji.',
 	session_not_found: 'Ta sesija više ne postoji.',
 	invalid_household_name: 'Naziv domaćinstva mora imati od 1 do 100 znakova.',
 	not_a_member: 'Ta osoba nije član vašeg domaćinstva.',
@@ -57,7 +57,7 @@ export function message(err: unknown, context?: 'receipt' | 'register' | 'photo'
 		if (err.status === 422) return 'Ovo nije ispravan link fiskalnog računa.';
 	}
 
-	if (context === 'register' && err.status === 409) return 'Nalog sa ovim emailom već postoji.';
+	if (context === 'register' && err.status === 409) return 'Nalog sa ovom adresom e-pošte već postoji.';
 	if (context === 'photo' && err.status === 413) return byCode.photo_too_large!;
 	if (err.status === 404) return 'Nije pronađeno.';
 	if (err.status === 401) return 'Prijavite se ponovo.';
@@ -76,7 +76,7 @@ export function fieldMessage(detail: string | undefined): string | undefined {
 	if (/disposable/i.test(detail)) return byCode.disposable_email;
 	if (/8 to 1024/.test(detail)) return 'Lozinka mora imati najmanje 8 znakova.';
 	if (/at most 100 characters/.test(detail)) return 'Najviše 100 znakova.';
-	if (/email/i.test(detail)) return 'Unesite ispravan email.';
+	if (/email/i.test(detail)) return 'Unesite ispravnu adresu e-pošte.';
 	if (/UUID/.test(detail)) return 'Neispravna vrednost.';
 	if (/add up/.test(detail)) return 'Zbir stavki mora biti jednak ukupnom iznosu.';
 	if (/positive/.test(detail)) return 'Mora biti veće od nule.';

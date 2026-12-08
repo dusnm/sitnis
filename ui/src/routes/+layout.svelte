@@ -21,6 +21,13 @@
 	import { loadRates, resetRates } from '#lib/rates.svelte.ts';
 	import { inbox, refreshUnread } from '#lib/inbox.svelte.ts';
 	import { showSecondary, view } from '#lib/view.svelte.ts';
+	import { setLucideProps } from '@lucide/svelte/context';
+	import Bell from '@lucide/svelte/icons/bell';
+	import ChartColumn from '@lucide/svelte/icons/chart-column';
+	import LayoutGrid from '@lucide/svelte/icons/layout-grid';
+	import Plus from '@lucide/svelte/icons/plus';
+	import Receipt from '@lucide/svelte/icons/receipt';
+	import ScanQrCode from '@lucide/svelte/icons/scan-qr-code';
 
 	let { children } = $props();
 
@@ -115,48 +122,29 @@
 	// sets the toolbar color.
 	apply();
 
-	// Phone tab icons: 24×24 line drawings in currentColor, so they take the
-	// text color, and the accent on the active tab.
+	// Icons everywhere are Lucide's (lucide.dev), drawn a little lighter
+	// than its default.
+	setLucideProps({ strokeWidth: 1.8 });
+
 	const tabs = [
-		{
-			href: '/home',
-			label: 'Početna',
-			// A dashboard: four rounded tiles.
-			icon: 'M4 5a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1Z M13 5a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1Z M4 14a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1Z M13 14a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1Z'
-		},
-		{
-			href: '/expenses',
-			// Stavke (/items) and Kategorije (/categories) are its other views.
-			also: ['/items', '/categories'],
-			label: 'Troškovi',
-			// A receipt with a torn edge.
-			icon: 'M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21Z M9.5 8h5 M9.5 12h5 M9.5 16h3'
-		},
-		{
-			href: '/scan',
-			label: 'Skeniraj',
-			// A viewfinder around a barcode (one bar drawn twice, so it's wider).
-			icon: 'M4 8V6a2 2 0 0 1 2-2h2 M16 4h2a2 2 0 0 1 2 2v2 M20 16v2a2 2 0 0 1-2 2h-2 M8 20H6a2 2 0 0 1-2-2v-2 M7.5 9v6 M10.5 9v6 M11.3 9v6 M14.3 9v6 M17 9v6'
-		},
-		{
-			href: '/stats',
-			label: 'Statistika',
-			// Bars on a baseline.
-			icon: 'M4 20h16 M7 16v-4 M12 16V6 M17 16v-7'
-		}
+		{ href: '/home', label: 'Početna', icon: LayoutGrid },
+		// Stavke (/items) and Kategorije (/categories) are its other views.
+		{ href: '/expenses', also: ['/items', '/categories'], label: 'Troškovi', icon: Receipt },
+		{ href: '/scan', label: 'Skeniraj', icon: ScanQrCode },
+		{ href: '/stats', label: 'Statistika', icon: ChartColumn }
 	];
 
 	// The phone's bottom bar: the tabs with Skeniraj in the middle as a
 	// raised round button, and the inbox (the header's bell on desktop) last.
-	const bell = 'M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15Z M10 21a2.2 2.2 0 0 0 4 0';
 	const phoneTabs = $derived([
 		...tabs.map((t) => ({ ...t, main: t.href === '/scan', inbox: false })),
-		{ href: '/inbox', label: 'Obaveštenja', icon: bell, main: false, inbox: true }
+		{ href: '/inbox', label: 'Obaveštenja', icon: Bell, main: false, inbox: true }
 	]);
 
 	const under = (href: string) => page.url.pathname === href || page.url.pathname.startsWith(href + '/');
 	const active = (t: { href: string; also?: string[] }) => under(t.href) || !!t.also?.some(under);
 	let menuOpen = $state(false);
+
 	let userMenu = $state<HTMLElement>();
 
 	// The avatar menu closes on a click or tap anywhere outside it, on
@@ -182,6 +170,7 @@
 <div class="remove-blur" aria-hidden="true"></div>
 
 {#if session.signedIn && !isPublic && !isMail && !gated}
+<div class="shell">
 	<header class="top">
 		<div class="inner">
 			<a class="brand" href="/home"><img class="logo" src="/favicon.svg" alt="" width="28" height="28" /> Sitniš</a>
@@ -200,10 +189,10 @@
 				</div>
 			{/if}
 			<a class="round add" href="/expenses/new" class:active={under('/expenses/new')} aria-label="Dodaj ručno" title="Dodaj ručno">
-				<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 5v14 M5 12h14" /></svg>
+				<Plus size={22} aria-hidden="true" />
 			</a>
 			<a class="round bell" href="/inbox" class:active={under('/inbox')} aria-label={inbox.unread ? `Obaveštenja: ${inbox.unread} nepročitano` : 'Obaveštenja'}>
-				<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15Z M10 21a2.2 2.2 0 0 0 4 0" /></svg>
+				<Bell size={22} aria-hidden="true" />
 				{#if inbox.unread}<span class="badge">{inbox.unread > 9 ? '9+' : inbox.unread}</span>{/if}
 			</a>
 			<div class="user" bind:this={userMenu}>
@@ -216,6 +205,7 @@
 						<a class="btn ghost small" role="menuitem" href="/household" onclick={() => (menuOpen = false)}>Domaćinstvo</a>
 						<a class="btn ghost small" role="menuitem" href="/reports" onclick={() => (menuOpen = false)}>Izveštaji</a>
 						<a class="btn ghost small" role="menuitem" href="/settings" onclick={() => (menuOpen = false)}>Podešavanja</a>
+						<a class="btn ghost small" role="menuitem" href="/about" onclick={() => (menuOpen = false)}>O aplikaciji</a>
 						<button class="btn ghost small" role="menuitem" onclick={() => { menuOpen = false; signOut(); }}>Odjavi se</button>
 					</div>
 				{/if}
@@ -226,7 +216,6 @@
 
 	<main class="page">
 		{@render children()}
-		{@render footer()}
 	</main>
 
 	<nav class="tabs" aria-label="Glavni meni">
@@ -238,13 +227,14 @@
 				aria-label={t.inbox && inbox.unread ? `Obaveštenja: ${inbox.unread} nepročitano` : undefined}
 			>
 				<span class="icon" aria-hidden="true">
-					<svg viewBox="0 0 24 24" width="24" height="24"><path d={t.icon} /></svg>
+					<t.icon size={t.main ? 28 : 24} strokeWidth={t.main ? 2 : undefined} />
 					{#if t.inbox && inbox.unread}<span class="badge">{inbox.unread > 9 ? '9+' : inbox.unread}</span>{/if}
 				</span>
 				<span>{t.label}</span>
 			</a>
 		{/each}
 	</nav>
+</div>
 {:else if isPublic || isMail}
 	<main class="auth">
 		{@render children()}
@@ -267,14 +257,11 @@
 
 <ConfirmDialog />
 
+<!-- Signed in, "O aplikaciji" is in the user menu; elsewhere this link. -->
 {#snippet footer()}
-	<footer class="foot small muted">
-		<a href="/about">O aplikaciji</a>
-		<span aria-hidden="true">·</span>
-		<span>MIT licenca</span>
-		<span aria-hidden="true">·</span>
-		<span>© 2026 Dušan Mitrović</span>
-	</footer>
+	{#if page.url.pathname !== '/about'}
+		<footer class="foot small"><a href="/about">O aplikaciji</a></footer>
+	{/if}
 {/snippet}
 
 <style>
@@ -419,13 +406,6 @@
 		color: var(--bar-text);
 	}
 
-	.round svg {
-		fill: none;
-		stroke: currentColor;
-		stroke-width: 1.8;
-		stroke-linecap: round;
-		stroke-linejoin: round;
-	}
 
 	.badge {
 		position: absolute;
@@ -477,6 +457,20 @@
 		background: var(--surface-2);
 		color: var(--text);
 		outline: none;
+	}
+
+	/* A column at least as tall as the screen: the page grows to fill it, so
+	   on a short page the phone's tab bar still ends up at the bottom. */
+	.shell {
+		display: flex;
+		flex-direction: column;
+		min-height: 100vh;
+		min-height: 100dvh;
+	}
+
+	.shell > .page {
+		flex: 1;
+		width: 100%;
 	}
 
 	.page {
@@ -534,16 +528,20 @@
 			padding-top: 16px;
 		}
 
+		.shell > .page {
+			padding-bottom: 32px;
+		}
+
 		.tabs {
 			display: grid;
 			/* Five equal columns; labels shrink on narrow phones so the longest
 			   (Obaveštenja) still fits in one. */
 			grid-template-columns: repeat(5, minmax(0, 1fr));
 			align-items: end;
-			position: fixed;
+			/* Sticky at the end of the full-height column rather than fixed:
+			   iOS doesn't always pin a fixed bar to the bottom of the screen. */
+			position: sticky;
 			bottom: 0;
-			left: 0;
-			right: 0;
 			z-index: 10;
 			background: var(--surface);
 			border-top: 1px solid var(--border);
@@ -571,13 +569,6 @@
 			transition: background 0.15s;
 		}
 
-		.tabs svg {
-			fill: none;
-			stroke: currentColor;
-			stroke-width: 1.8;
-			stroke-linecap: round;
-			stroke-linejoin: round;
-		}
 
 		.tabs a.active {
 			color: var(--accent);
@@ -587,8 +578,12 @@
 			background: var(--accent-soft);
 		}
 
-		.tabs a.active svg {
+		.tabs a.active :global(svg) {
 			stroke-width: 2.2;
+		}
+
+		.tabs a.main :global(svg) {
+			stroke-width: 2;
 		}
 
 		.tabs a:hover {
@@ -625,11 +620,6 @@
 			color: var(--on-accent);
 		}
 
-		.tabs a.main svg {
-			width: 28px;
-			height: 28px;
-			stroke-width: 2;
-		}
 
 		.tabs a.main:active .icon {
 			transform: scale(0.96);

@@ -12,8 +12,11 @@
 		<meta name="apple-mobile-web-app-title" content="Sitniš" />
 		<meta name="apple-mobile-web-app-capable" content="yes" />
 		<meta name="mobile-web-app-capable" content="yes" />
-		<!-- iOS draws the page under the status bar; the top bar pads for it. -->
-		<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+		<!-- No apple-mobile-web-app-status-bar-style: with black-translucent,
+		     iOS 26+ blurs the status bar and the top of the header in the
+		     installed app whatever the page does. Without it the status bar
+		     takes theme-color, which follows the header's color. iOS reads
+		     this when the app is added to the home screen. -->
 		<title>Sitniš</title>
 		<script>
 			// Interface settings from the cookie, before paint (see src/lib/prefs.ts).

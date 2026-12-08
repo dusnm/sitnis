@@ -42,7 +42,7 @@
 	{:else}
 		{#if error}<div class="alert" role="alert">{error}</div>{/if}
 
-		<Field label="Email" error={fields.email}>
+		<Field label="Adresa e-pošte" error={fields.email}>
 			<input type="email" bind:value={email} autocomplete="email" required />
 		</Field>
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ChartColumn from '@lucide/svelte/icons/chart-column';
 	import Skeleton from '#lib/components/Skeleton.svelte';
 	import { colorOf, groupColorOf } from '#lib/categories.svelte.ts';
 	import BigMoney from '#lib/components/BigMoney.svelte';
@@ -145,7 +146,7 @@
 			<select class="owner" aria-label="Član domaćinstva" value={choice.owner} onchange={(e) => go({ owner: (e.currentTarget as HTMLSelectElement).value })}>
 				<option value="">Svi članovi</option>
 				{#each members as mb (mb.user_id)}
-					<option value={mb.user_id}>{mb.you ? `${mb.display_name} (ti)` : mb.display_name}</option>
+					<option value={mb.user_id}>{mb.you ? `${mb.display_name} (vi)` : mb.display_name}</option>
 				{/each}
 			</select>
 		{/if}
@@ -172,7 +173,7 @@
 		</section>
 
 		{#if stats.count === 0}
-			<div class="card"><EmptyState title="Nema troškova u ovom periodu">Izaberite drugi period ili skenirajte račun.</EmptyState></div>
+			<div class="card"><EmptyState title="Nema troškova u ovom periodu" icon={ChartColumn}>Izaberite drugi period ili skenirajte račun.</EmptyState></div>
 		{:else}
 			<section class="card stack">
 				<h2>Kroz vreme</h2>

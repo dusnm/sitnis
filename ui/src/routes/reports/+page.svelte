@@ -1,4 +1,7 @@
 <script lang="ts">
+	import FileText from '@lucide/svelte/icons/file-text';
+	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import Skeleton from '#lib/components/Skeleton.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -68,7 +71,7 @@
 
 <svelte:head><title>Izveštaji · Sitniš</title></svelte:head>
 
-<h1>Mesečni izveštaji</h1>
+<h1>Izveštaji</h1>
 
 {#if error}<div class="alert" role="alert">{error}</div>{/if}
 
@@ -76,7 +79,7 @@
 	<Skeleton count={3} />
 {:else if total === 0}
 	<section class="card">
-		<EmptyState title="Još nema izveštaja">
+		<EmptyState title="Još nema izveštaja" icon={FileText}>
 			Prvog u mesecu Sitniš napravi PDF sa svim troškovima iz prethodnog meseca i javi vam u obaveštenjima.
 		</EmptyState>
 	</section>
@@ -85,7 +88,7 @@
 		{#each list as r (r.id)}
 			<li class="card report">
 				<span class="icon" aria-hidden="true">
-					<svg viewBox="0 0 24 24" width="22" height="22"><path d="M7 3h7l4 4v14H7Z M14 3v4h4 M10 12h5 M10 15.5h5 M10 19h3" /></svg>
+					<FileText size={22} />
 				</span>
 				<div class="what">
 					<strong>{reportMonth(r)}</strong>
@@ -108,9 +111,9 @@
 	</ul>
 	{#if pages > 1}
 		<nav class="row pager" aria-label="Strane">
-			<button class="btn small" disabled={current <= 1 || loading} onclick={() => go(offset - PAGE)}>← Noviji</button>
+			<button class="btn small" disabled={current <= 1 || loading} onclick={() => go(offset - PAGE)}><ChevronLeft size={16} aria-hidden="true" /> Noviji</button>
 			<span class="small muted">Strana {current} od {pages}</span>
-			<button class="btn small" disabled={current >= pages || loading} onclick={() => go(offset + PAGE)}>Stariji →</button>
+			<button class="btn small" disabled={current >= pages || loading} onclick={() => go(offset + PAGE)}>Stariji <ChevronRight size={16} aria-hidden="true" /></button>
 		</nav>
 	{/if}
 {/if}
@@ -153,13 +156,6 @@
 		color: var(--muted);
 	}
 
-	.icon svg {
-		fill: none;
-		stroke: currentColor;
-		stroke-width: 1.8;
-		stroke-linecap: round;
-		stroke-linejoin: round;
-	}
 
 	.what {
 		display: grid;

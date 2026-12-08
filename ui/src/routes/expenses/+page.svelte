@@ -1,4 +1,6 @@
 <script lang="ts">
+	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import Skeleton from '#lib/components/Skeleton.svelte';
 	import BigMoney from '#lib/components/BigMoney.svelte';
 	import { goto } from '$app/navigation';
@@ -153,9 +155,9 @@
 
 		{#if pages > 1}
 			<nav class="row pager" aria-label="Strane">
-				<button class="btn small" disabled={current <= 1 || loading} onclick={() => go(applied, offset - PAGE)}>← Novije</button>
+				<button class="btn small" disabled={current <= 1 || loading} onclick={() => go(applied, offset - PAGE)}><ChevronLeft size={16} aria-hidden="true" /> Novije</button>
 				<span class="small muted">Strana {current} od {pages}</span>
-				<button class="btn small" disabled={current >= pages || loading} onclick={() => go(applied, offset + PAGE)}>Starije →</button>
+				<button class="btn small" disabled={current >= pages || loading} onclick={() => go(applied, offset + PAGE)}>Starije <ChevronRight size={16} aria-hidden="true" /></button>
 			</nav>
 		{/if}
 	</div>

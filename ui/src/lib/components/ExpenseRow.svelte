@@ -57,9 +57,9 @@
 	<span class="what">
 		<span class="merchant">{e.merchant || 'Račun se učitava…'}</span>
 		<span class="small muted">
-			{date(e.issued_at)}
-			{#if e.items.length}· {count(e.items.length, 'stavka', 'stavke', 'stavki')}{:else if !e.invoice_number}· stavke nedostaju{/if}
-			{#if !e.invoice_number}· ručno{/if}
+			<span class="nowrap">{date(e.issued_at)}</span>
+			{#if e.items.length}<span class="nowrap">· {count(e.items.length, 'stavka', 'stavke', 'stavki')}</span>{:else if !e.invoice_number}<span class="nowrap">· stavke nedostaju</span>{/if}
+			{#if !e.invoice_number}<span class="nowrap">· ručno</span>{/if}
 		</span>
 	</span>
 	<span class="amounts">
@@ -116,6 +116,7 @@
 
 	.what {
 		display: grid;
+		gap: 2px;
 		flex: 1;
 		min-width: 0;
 	}

@@ -11,7 +11,7 @@ export function shared(h: Household | null): boolean {
 }
 
 /**
- * Whom an expense can be for: you first ("Ja"), then the others by name.
+ * Whom an expense can be for: you first ("Milica (vi)"), then the others by name.
  * A former member who still owns it (ownerID) is kept at the end.
  */
 export function memberChoices(h: Household | null, ownerID = ''): { id: string; label: string }[] {
@@ -22,7 +22,7 @@ export function memberChoices(h: Household | null, ownerID = ''): { id: string; 
 		.filter((m) => !m.you)
 		.sort((a, b) => a.display_name.localeCompare(b.display_name, 'sr'))
 		.map((m) => ({ id: m.user_id, label: m.display_name }));
-	const out = me ? [{ id: me.user_id, label: `Ja (${me.display_name})` }, ...others] : others;
+	const out = me ? [{ id: me.user_id, label: `${me.display_name} (vi)` }, ...others] : others;
 
 	if (ownerID && !out.some((c) => c.id === ownerID)) out.push({ id: ownerID, label: 'Bivši član' });
 

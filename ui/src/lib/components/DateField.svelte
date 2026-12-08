@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Calendar from '@lucide/svelte/icons/calendar';
 	// A date in the Serbian format ("2. 12. 2026."), typed or picked from a
 	// Monday-first calendar. The value is ISO ("2026-12-02", or "" when
 	// empty), like <input type="date">'s, whose display follows the
@@ -129,10 +130,7 @@
 		aria-expanded={open}
 		onclick={() => (open ? (open = false) : openCalendar())}
 	>
-		<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-			<rect x="3.5" y="5" width="17" height="15" rx="2" />
-			<path d="M3.5 10h17 M8 3v4 M16 3v4" />
-		</svg>
+		<Calendar size={18} aria-hidden="true" />
 	</button>
 
 	{#if open}
@@ -212,12 +210,6 @@
 		background: var(--surface-2);
 	}
 
-	.open svg {
-		fill: none;
-		stroke: currentColor;
-		stroke-width: 1.8;
-		stroke-linecap: round;
-	}
 
 	.calendar {
 		position: absolute;

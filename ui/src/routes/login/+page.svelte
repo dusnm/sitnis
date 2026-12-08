@@ -76,7 +76,7 @@
 			<input bind:value={code} inputmode="numeric" autocomplete="one-time-code" maxlength="8" required />
 		</Field>
 	{:else}
-		<Field label="Email" error={fields.email}>
+		<Field label="Adresa e-pošte" error={fields.email}>
 			<input type="email" bind:value={email} autocomplete="email" required />
 		</Field>
 		<Field label="Lozinka" error={fields.password}>

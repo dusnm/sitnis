@@ -1,4 +1,7 @@
 <script lang="ts">
+	import Check from '@lucide/svelte/icons/check';
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
+	import Download from '@lucide/svelte/icons/download';
 	// Preuzmi: every item matching the filters as a spreadsheet, downloaded
 	// or on phones handed to the share sheet. One button in two parts, the
 	// format menu under the second; greyed out until a filter narrows the
@@ -80,7 +83,7 @@
 			aria-label={`Preuzmi stavke .${format}`}
 			onclick={() => download(format)}
 		>
-			{#if exporting}<span class="spinner"></span>{:else}<svg class="icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 2v8m-3.5-3.5L8 10l3.5-3.5M3 13h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>{/if}
+			{#if exporting}<span class="spinner"></span>{:else}<Download size={16} aria-hidden="true" />{/if}
 			<span class="label">Preuzmi <span class="ext">.{format}</span></span>
 		</button>
 		<button
@@ -91,7 +94,7 @@
 			aria-label="Izaberi format"
 			onclick={() => (open = !open)}
 		>
-			<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+			<ChevronDown size={16} aria-hidden="true" />
 		</button>
 	</div>
 	{#if open}
@@ -99,7 +102,7 @@
 			<div class="small muted hint">Stavke za ove filtere</div>
 			{#each Object.entries(FORMATS) as [f, info] (f)}
 				<button class="btn ghost small" role="menuitemradio" aria-checked={f === format} onclick={() => pick(f as Format)}>
-					<span class="check" aria-hidden="true">{f === format ? '✓' : ''}</span>
+					<span class="check" aria-hidden="true">{#if f === format}<Check size={16} />{/if}</span>
 					{info.label}
 				</button>
 			{/each}
@@ -131,10 +134,6 @@
 
 	.split .btn:disabled {
 		opacity: 0.45;
-	}
-
-	.split .icon {
-		flex: none;
 	}
 
 	.ext {
@@ -170,8 +169,8 @@
 	}
 
 	.check {
-		display: inline-block;
-		width: 1.2em;
+		display: inline-flex;
+		width: 16px;
 	}
 
 	@media (max-width: 720px) {

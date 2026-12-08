@@ -253,7 +253,7 @@ func (s *Service) make(ctx context.Context, c repo.Candidate, month time.Time, o
 
 	msg := notifications.Message{
 		Title: "Mesečni izveštaj je spreman",
-		Body:  "Troškovi za " + pdfreport.MonthName(month) + " su u sandučetu.",
+		Body:  "Troškovi za " + pdfreport.MonthName(month) + " su u Obaveštenjima.",
 		URL:   "/inbox",
 		Tag:   "report-" + month.Format("2006-01"),
 	}

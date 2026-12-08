@@ -1,4 +1,5 @@
 <script lang="ts">
+	import X from '@lucide/svelte/icons/x';
 	import { untrack } from 'svelte';
 	import { ApiError } from '#lib/api.ts';
 	import CategorySelect from '#lib/components/CategorySelect.svelte';
@@ -188,7 +189,7 @@
 					class="btn ghost small"
 					aria-label="Ukloni stavku"
 					disabled={rows.length === 1}
-					onclick={() => rows.splice(i, 1)}>✕</button
+					onclick={() => rows.splice(i, 1)}><X size={16} aria-hidden="true" /></button
 				>
 			</div>
 		{/each}

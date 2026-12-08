@@ -1,4 +1,6 @@
 <script lang="ts">
+	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import Skeleton from '#lib/components/Skeleton.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -135,9 +137,9 @@
 					<div class="name" class:missing={it.missing_items}>{it.missing_items ? 'Stavke nedostaju' : it.name}</div>
 					<div class="small muted">
 						<a href={`/expenses/${it.expense_id}`}>{it.merchant.name || 'Račun'}</a>
-						· {date(it.issued_at)}
-						{#if !it.missing_items}· {quantity(it.quantity_milli)} ×{/if}
-						{#if shared}· {memberName(session.household, it.owner_id)}{/if}
+						<span class="nowrap">· {date(it.issued_at)}</span>
+						{#if !it.missing_items}<span class="nowrap">· {quantity(it.quantity_milli)} ×</span>{/if}
+						{#if shared}<span class="nowrap">· {memberName(session.household, it.owner_id)}</span>{/if}
 					</div>
 				</div>
 				{#if it.missing_items}
@@ -157,9 +159,9 @@
 
 	{#if pages > 1}
 		<nav class="row pager" aria-label="Strane">
-			<button class="btn small" disabled={current <= 1 || loading} onclick={() => go(applied, offset - PAGE)}>← Prethodna</button>
+			<button class="btn small" disabled={current <= 1 || loading} onclick={() => go(applied, offset - PAGE)}><ChevronLeft size={16} aria-hidden="true" /> Prethodna</button>
 			<span class="small muted">Strana {current} od {pages}</span>
-			<button class="btn small" disabled={current >= pages || loading} onclick={() => go(applied, offset + PAGE)}>Sledeća →</button>
+			<button class="btn small" disabled={current >= pages || loading} onclick={() => go(applied, offset + PAGE)}>Sledeća <ChevronRight size={16} aria-hidden="true" /></button>
 		</nav>
 	{/if}
 {/if}
@@ -190,6 +192,8 @@
 	}
 
 	.what {
+		display: grid;
+		gap: 2px;
 		min-width: 0;
 	}
 

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Check from '@lucide/svelte/icons/check';
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import { ask } from '#lib/dialog.svelte.ts';
 	import { del, get, post } from '#lib/api.ts';
 	import { date } from '#lib/format.ts';
@@ -121,7 +123,8 @@
 				<div class="copy" bind:this={menu}>
 					<div class="split" role="group" aria-label="Kopiraj pozivnicu">
 						<button class="btn small" onclick={() => copy('link')}>
-							{copied === 'link' ? 'Link kopiran ✓' : copied === 'code' ? 'Kod kopiran ✓' : 'Kopiraj link'}
+							{#if copied === 'link' || copied === 'code'}<Check size={16} aria-hidden="true" />{/if}
+							{copied === 'link' ? 'Link kopiran' : copied === 'code' ? 'Kod kopiran' : 'Kopiraj link'}
 						</button>
 						<button
 							class="btn small more"
@@ -130,7 +133,7 @@
 							aria-label="Još načina za kopiranje"
 							onclick={() => (menuOpen = !menuOpen)}
 						>
-							<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+							<ChevronDown size={16} aria-hidden="true" />
 						</button>
 					</div>
 					{#if menuOpen}

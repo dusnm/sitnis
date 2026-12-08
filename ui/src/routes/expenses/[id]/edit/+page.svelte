@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { get, put } from '#lib/api.ts';
@@ -21,7 +22,7 @@
 
 <svelte:head><title>Izmena troška · Sitniš</title></svelte:head>
 
-<p><a href={`/expenses/${page.params.id}`}>← Nazad</a></p>
+<p><a class="iconic" href={`/expenses/${page.params.id}`}><ArrowLeft size={16} aria-hidden="true" /> Nazad</a></p>
 <h1>Izmena troška</h1>
 
 {#if error}<div class="alert" role="alert">{error}</div>{/if}

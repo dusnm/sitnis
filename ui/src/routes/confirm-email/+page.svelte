@@ -32,7 +32,7 @@
 	if (token) confirm();
 </script>
 
-<svelte:head><title>Nova adresa · Sitniš</title></svelte:head>
+<svelte:head><title>Promena adrese · Sitniš</title></svelte:head>
 
 <div class="card box stack">
 	<div class="head">

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import { goto } from '$app/navigation';
 	import { post } from '#lib/api.ts';
 	import ExpenseForm from '#lib/components/ExpenseForm.svelte';
@@ -16,7 +17,7 @@
 
 <svelte:head><title>Novi trošak · Sitniš</title></svelte:head>
 
-<p><a href="/expenses">← Troškovi</a></p>
+<p><a class="iconic" href="/expenses"><ArrowLeft size={16} aria-hidden="true" /> Troškovi</a></p>
 <h1>Novi trošak</h1>
 {#if initial}
 	<div class="notice">Popunjeno iz IPS QR koda. Proverite datum{Number.isFinite(initial.items[0]?.total) ? ' i iznos' : ' i unesite iznos'} pre čuvanja.</div>

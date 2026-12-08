@@ -12,7 +12,7 @@ const home: Household = {
 
 describe('members', () => {
 	it('lists you first, then the others by name', () => {
-		expect(memberChoices(home).map((c) => c.label)).toEqual(['Ja (Milica)', 'Ana', 'Đorđe', 'Stefan']);
+		expect(memberChoices(home).map((c) => c.label)).toEqual(['Milica (vi)', 'Ana', 'Đorđe', 'Stefan']);
 		expect(memberChoices(home)[0].id).toBe('m');
 	});
 

@@ -1,4 +1,8 @@
 <script lang="ts">
+	import BellOff from '@lucide/svelte/icons/bell-off';
+	import FileText from '@lucide/svelte/icons/file-text';
+	import Receipt from '@lucide/svelte/icons/receipt';
+	import X from '@lucide/svelte/icons/x';
 	import Skeleton from '#lib/components/Skeleton.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import { dateTime, money } from '#lib/format.ts';
@@ -71,7 +75,7 @@
 	<Skeleton count={3} />
 {:else if list.length === 0}
 	<section class="card">
-		<EmptyState title="Nema obaveštenja">
+		<EmptyState title="Nema obaveštenja" icon={BellOff}>
 			Prvog u mesecu ovde stiže izveštaj o troškovima za prethodni mesec, kao PDF, a i vest kada neko iz domaćinstva doda
 			trošak za vas.
 		</EmptyState>
@@ -81,7 +85,7 @@
 		{#each list as n (n.id)}
 			<li class="card note" class:unread={!n.read_at}>
 				<span class="icon" aria-hidden="true">
-					<svg viewBox="0 0 24 24" width="22" height="22"><path d="M7 3h7l4 4v14H7Z M14 3v4h4 M10 12h5 M10 15.5h5 M10 19h3" /></svg>
+					{#if n.kind === 'expense_assigned'}<Receipt size={22} />{:else}<FileText size={22} />{/if}
 				</span>
 				<div class="what">
 					<strong>{title(n)}</strong>
@@ -113,14 +117,14 @@
 					disabled={!!busy}
 					onclick={() => dismiss(n)}
 				>
-					<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+					<X size={18} aria-hidden="true" />
 				</button>
 			</li>
 		{/each}
 	</ul>
-	<p class="small muted">
-		Svi dosadašnji izveštaji su u <a href="/reports">Izveštaji</a>, i kada obaveštenje uklonite.
-	</p>
+	{#if list.some((n) => n.report)}
+		<p class="small muted">Uklonjeno obaveštenje ne briše izveštaj: svi izveštaji su u <a href="/reports">Izveštajima</a>.</p>
+	{/if}
 {/if}
 
 <style>
@@ -159,13 +163,6 @@
 		color: var(--accent);
 	}
 
-	.icon svg {
-		fill: none;
-		stroke: currentColor;
-		stroke-width: 1.8;
-		stroke-linecap: round;
-		stroke-linejoin: round;
-	}
 
 	.what {
 		display: grid;
@@ -199,10 +196,4 @@
 		color: var(--text);
 	}
 
-	.dismiss svg {
-		fill: none;
-		stroke: currentColor;
-		stroke-width: 2;
-		stroke-linecap: round;
-	}
 </style>

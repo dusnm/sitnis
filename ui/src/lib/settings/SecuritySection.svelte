@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Check from '@lucide/svelte/icons/check';
 	import QRCode from 'qrcode';
 	import { ApiError, post } from '#lib/api.ts';
 	import { fieldMessage, message } from '#lib/messages.ts';
@@ -196,10 +197,12 @@
 						<code class="secret">{grouped(setup.secret)}</code>
 						<div class="row copies">
 							<button type="button" class="btn small" onclick={() => copy('key')}>
-								{copied === 'key' ? 'Ključ kopiran ✓' : 'Kopiraj ključ'}
+								{#if copied === 'key'}<Check size={16} aria-hidden="true" />{/if}
+								{copied === 'key' ? 'Ključ kopiran' : 'Kopiraj ključ'}
 							</button>
 							<button type="button" class="btn small" onclick={() => copy('uri')}>
-								{copied === 'uri' ? 'Link kopiran ✓' : 'Kopiraj otpauth:// link'}
+								{#if copied === 'uri'}<Check size={16} aria-hidden="true" />{/if}
+								{copied === 'uri' ? 'Link kopiran' : 'Kopiraj otpauth:// link'}
 							</button>
 						</div>
 						{#if copied === 'failed'}

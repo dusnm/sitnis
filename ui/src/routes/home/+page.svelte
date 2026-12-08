@@ -1,4 +1,7 @@
 <script lang="ts">
+	import ArrowRight from '@lucide/svelte/icons/arrow-right';
+	import TrendingDown from '@lucide/svelte/icons/trending-down';
+	import TrendingUp from '@lucide/svelte/icons/trending-up';
 	import Skeleton from '#lib/components/Skeleton.svelte';
 	import { groupColorOf } from '#lib/categories.svelte.ts';
 	import BigMoney from '#lib/components/BigMoney.svelte';
@@ -17,6 +20,7 @@
 	import { change, segments } from '#lib/stats.ts';
 	import { vocative } from '#lib/vocative.ts';
 	import { greeting } from '#lib/greeting.ts';
+	import TimeOfDay from '#lib/components/TimeOfDay.svelte';
 	import type { Expense, ItemDetails, Stats } from '#lib/types.ts';
 
 	const LATEST = 5;
@@ -137,7 +141,7 @@
 <svelte:head><title>Početna · Sitniš</title></svelte:head>
 
 <div class="head">
-	<h1>{firstName ? `${hello.text}, ${firstName}` : hello.text} <span aria-hidden="true">{hello.emoji}</span></h1>
+	<h1>{firstName ? `${hello.text}, ${firstName}` : hello.text} <TimeOfDay time={hello.time} /></h1>
 	<p class="muted month">{monthLabel(new Date().toISOString())}</p>
 </div>
 
@@ -173,12 +177,12 @@
 				<div class="total num"><BigMoney amount={stats.total} currency={cur} /></div>
 				<div class="small muted">
 					{#if diff !== null}
-						<span class:up={diff > 0} class:down={diff < 0}>{diff > 0 ? '↑' : diff < 0 ? '↓' : ''} {Math.abs(diff)} %</span>
+						<span class="trend" class:up={diff > 0} class:down={diff < 0}>{#if diff > 0}<TrendingUp size={16} aria-hidden="true" />{:else if diff < 0}<TrendingDown size={16} aria-hidden="true" />{/if} {Math.abs(diff)} %</span>
 						{diff > 0 ? 'više nego' : diff < 0 ? 'manje nego' : 'isto kao'} {previousText} ({money(stats.previous_total, cur)})
 					{:else}
 						Nema troškova za {previousText}.
 					{/if}
-					· <a href={statsLink}>Detaljno →</a>
+					· <a class="iconic" href={statsLink}>Detaljno <ArrowRight size={16} aria-hidden="true" /></a>
 				</div>
 
 				{#if split.length > 1}
@@ -215,7 +219,7 @@
 					<strong>{count(unsorted, 'stavka', 'stavke', 'stavki')} ovog meseca {unsorted === 1 ? 'nema' : 'nemaju'} kategoriju</strong>
 					<span class="small muted">Svaki vaš izbor pomaže Sitnišu da sledeće račune razvrsta sam.</span>
 				</div>
-				<a class="btn small primary" href={itemsLink('none')}>Razvrstaj →</a>
+				<a class="btn small primary" href={itemsLink('none')}>Razvrstaj <ArrowRight size={16} aria-hidden="true" /></a>
 			</section>
 		{/if}
 
@@ -225,7 +229,7 @@
 			<section class="card stack">
 				<div class="spread">
 					<h2>Na šta ide novac</h2>
-					<a class="small" href={statsLink}>Statistika →</a>
+					<a class="small iconic" href={statsLink}>Statistika <ArrowRight size={16} aria-hidden="true" /></a>
 				</div>
 				<!-- The legend below says the same for screen readers and keyboards. -->
 				<div class="bar groups" aria-hidden="true">
@@ -261,7 +265,7 @@
 			<section>
 				<div class="spread section-head">
 					<h2>Poslednji troškovi</h2>
-					<a class="small" href={expensesLink}>Svi troškovi →</a>
+					<a class="small iconic" href={expensesLink}>Svi troškovi <ArrowRight size={16} aria-hidden="true" /></a>
 				</div>
 				<ul class="list card flush">
 					{#each latest as e (e.id)}
@@ -276,6 +280,12 @@
 {/if}
 
 <style>
+	.trend {
+		display: inline-flex;
+		align-items: center;
+		gap: 3px;
+	}
+
 	.head {
 		margin-bottom: var(--space);
 	}
@@ -375,7 +385,7 @@
 
 	.legend a {
 		display: grid;
-		grid-template-columns: 10px 1fr auto 3.5ch;
+		grid-template-columns: 10px 1fr auto 5ch;
 		align-items: center;
 		gap: 10px;
 		padding: 8px 0;
@@ -408,6 +418,7 @@
 
 	.pct {
 		text-align: right;
+		white-space: nowrap;
 	}
 
 	/* What's waiting to be categorized: a slim card with one action. */

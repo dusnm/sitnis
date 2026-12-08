@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Laptop from '@lucide/svelte/icons/laptop';
+	import Smartphone from '@lucide/svelte/icons/smartphone';
 	import { ask } from '#lib/dialog.svelte.ts';
 	import { del, get } from '#lib/api.ts';
 	import { dateTime, deviceLabel } from '#lib/format.ts';
@@ -62,7 +64,7 @@
 		}
 	}
 
-	const icon = (device?: string) => (device === 'phone' || device === 'tablet' ? '📱' : '💻');
+	const icon = (device?: string) => (device === 'phone' || device === 'tablet' ? Smartphone : Laptop);
 	const others = $derived(sessions?.filter((s) => !s.current).length ?? 0);
 </script>
 
@@ -84,8 +86,9 @@
 	{:else}
 		<ul class="list sessions">
 			{#each sessions as s (s.id)}
+				{@const Device = icon(s.client.device)}
 				<li class="session">
-					<span class="device" aria-hidden="true">{icon(s.client.device)}</span>
+					<span class="device" aria-hidden="true"><Device size={22} /></span>
 					<span class="what">
 						<strong>{deviceLabel(s.client)}</strong>
 						{#if s.current}<span class="badge">Ovaj uređaj</span>{/if}
@@ -117,7 +120,8 @@
 	}
 
 	.device {
-		font-size: 1.4rem;
+		display: inline-flex;
+		color: var(--muted);
 	}
 
 	.what {

@@ -14,6 +14,7 @@
 		{ name: 'uasurfer', url: 'https://github.com/LumenResearch/uasurfer', license: 'Apache-2.0', what: 'prepoznavanje uređaja u sesijama' },
 		{ name: 'http-swagger', url: 'https://github.com/swaggo/http-swagger', license: 'MIT', what: 'dokumentacija API-ja' },
 		{ name: 'Svelte i SvelteKit', url: 'https://svelte.dev', license: 'MIT', what: 'korisnički interfejs' },
+		{ name: 'Lucide', url: 'https://lucide.dev', license: 'ISC', what: 'ikonice' },
 		{ name: 'IBM Plex Sans i Mono', url: 'https://github.com/IBM/plex', license: 'OFL-1.1', what: 'fontovi aplikacije (preko Fontsource)' },
 		{ name: 'zxing-wasm', url: 'https://github.com/Sec-ant/zxing-wasm', license: 'MIT', what: 'čitanje QR kodova sa računa' },
 		{ name: 'ZXing-C++', url: 'https://github.com/zxing-cpp/zxing-cpp', license: 'Apache-2.0', what: 'prepoznavanje QR kodova (u okviru zxing-wasm)' },

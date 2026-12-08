@@ -89,7 +89,7 @@
 			<select bind:value={form.owner}>
 				<option value="">Svi</option>
 				{#each session.household?.members ?? [] as m (m.user_id)}
-					<option value={m.user_id}>{m.you ? `${m.display_name} (ti)` : m.display_name}</option>
+					<option value={m.user_id}>{m.you ? `${m.display_name} (vi)` : m.display_name}</option>
 				{/each}
 			</select>
 		</label>

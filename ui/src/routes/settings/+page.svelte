@@ -7,6 +7,8 @@
 	import ReportsSection from '#lib/settings/ReportsSection.svelte';
 	import SecuritySection from '#lib/settings/SecuritySection.svelte';
 	import SessionsSection from '#lib/settings/SessionsSection.svelte';
+	import { replaceState } from '$app/navigation';
+	import { page } from '$app/state';
 	import { emailGated } from '#lib/email.ts';
 	import { session } from '#lib/session.svelte.ts';
 
@@ -27,10 +29,15 @@
 	const sections = $derived(gated ? all.filter((s) => whileGated.includes(s.id)) : all);
 	const shown = (id: string) => sections.some((s) => s.id === id);
 
-	// The section being read: the last one whose top has passed the sticky
-	// header, or the last of all at the bottom of the page. Its link is
-	// highlighted, and on phones scrolled into view in the row of chips.
+	// The section being read: the last one whose top has passed a line just
+	// below the sticky header. Over the page's last screenful that line moves
+	// down to the bottom of the screen, so sections too close to the end to
+	// reach the header (Sesije) still take their turn before the last one.
+	// A section picked from the links stays current until the reader
+	// scrolls by hand. Its link is highlighted, and on phones scrolled into
+	// view in the row of chips when it isn't already.
 	let current = $state(all[0].id);
+	let picked: string | undefined;
 	let nav = $state<HTMLElement>();
 
 	$effect(() => {
@@ -38,35 +45,71 @@
 		const update = () => {
 			frame = 0;
 			// Below the sticky header (and on phones the row of chips).
+			if (picked) {
+				current = picked;
+				return;
+			}
 			const offset = window.innerWidth <= 720 ? 124 : 96;
+			const span = window.innerHeight - offset;
+			const left = document.documentElement.scrollHeight - window.innerHeight - window.scrollY;
+			const line = offset + (span - 24) * Math.max(0, 1 - Math.max(0, left) / span);
 			let id = sections[0].id;
 			for (const s of sections) {
 				const el = document.getElementById(s.id);
-				if (el && el.getBoundingClientRect().top <= offset) id = s.id;
+				if (el && el.getBoundingClientRect().top <= line) id = s.id;
 			}
-			if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) id = sections[sections.length - 1].id;
 			current = id;
 		};
 		const onScroll = () => (frame ||= requestAnimationFrame(update));
+		// The reader scrolling by hand ends a pick from the links.
+		const byHand = () => {
+			if (!picked) return;
+			picked = undefined;
+			onScroll();
+		};
+		const keys = (e: KeyboardEvent) => {
+			if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(e.key)) byHand();
+		};
 
 		update();
 		window.addEventListener('scroll', onScroll, { passive: true });
 		window.addEventListener('resize', onScroll);
+		window.addEventListener('wheel', byHand, { passive: true });
+		window.addEventListener('touchmove', byHand, { passive: true });
+		window.addEventListener('keydown', keys);
 
 		return () => {
 			window.removeEventListener('scroll', onScroll);
 			window.removeEventListener('resize', onScroll);
+			window.removeEventListener('wheel', byHand);
+			window.removeEventListener('touchmove', byHand);
+			window.removeEventListener('keydown', keys);
 			cancelAnimationFrame(frame);
 		};
 	});
 
-	// On phones the links are a scrolling row: keep the current one in it.
+	// On phones the links are a scrolling row: bring the current one into
+	// it, but leave the row alone while the link is in view (a tapped one
+	// always is), so it never scrolls at the same time as the page.
 	$effect(() => {
 		const link = nav?.querySelector<HTMLElement>(`a[href="#${current}"]`);
-		if (nav && link && nav.scrollWidth > nav.clientWidth) {
-			nav.scrollTo({ left: link.offsetLeft - (nav.clientWidth - link.offsetWidth) / 2, behavior: 'smooth' });
-		}
+		if (!nav || !link || nav.scrollWidth <= nav.clientWidth) return;
+		const left = link.offsetLeft - nav.scrollLeft;
+		if (left >= 0 && left + link.offsetWidth <= nav.clientWidth) return;
+		nav.scrollTo({ left: link.offsetLeft - (nav.clientWidth - link.offsetWidth) / 2, behavior: 'smooth' });
 	});
+
+	// A link goes to its section without a browser jump to the #hash: one
+	// scroll of the page, the address updated in place (no history entry
+	// to step back through), and the section current right away.
+	function go(e: MouseEvent, id: string) {
+		const section = document.getElementById(id);
+		if (!section || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+		e.preventDefault();
+		picked = current = id;
+		section.scrollIntoView({ block: 'start' });
+		replaceState(`#${id}`, page.state);
+	}
 </script>
 
 <svelte:head><title>Podešavanja · Sitniš</title></svelte:head>
@@ -80,7 +123,7 @@
 <div class="layout">
 	<nav class="sections" aria-label="Odeljci podešavanja" bind:this={nav}>
 		{#each sections as s (s.id)}
-			<a href={`#${s.id}`} class:current={current === s.id} aria-current={current === s.id ? 'location' : undefined}>{s.label}</a>
+			<a href={`#${s.id}`} onclick={(e) => go(e, s.id)} class:current={current === s.id} aria-current={current === s.id ? 'location' : undefined}>{s.label}</a>
 		{/each}
 	</nav>
 

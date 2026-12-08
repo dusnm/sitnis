@@ -1,4 +1,9 @@
 <script lang="ts">
+	import Camera from '@lucide/svelte/icons/camera';
+	import Check from '@lucide/svelte/icons/check';
+	import CircleAlert from '@lucide/svelte/icons/circle-alert';
+	import Copy from '@lucide/svelte/icons/copy';
+	import Flashlight from '@lucide/svelte/icons/flashlight';
 	import { goto } from '$app/navigation';
 	import { onDestroy, onMount } from 'svelte';
 	import { ApiError, post } from '#lib/api.ts';
@@ -271,9 +276,7 @@
 				{:else if cameraSupported}
 					<!-- The whole box turns the camera on. -->
 					<button type="button" class="idle start" disabled={busy} onclick={startCamera}>
-						<svg viewBox="0 0 24 24" width="44" height="44" aria-hidden="true"
-							><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2.2l1.5-2h5.6l1.5 2h2.2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5Z M12 16a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z" /></svg
-						>
+						<Camera size={44} strokeWidth={1.6} aria-hidden="true" />
 						<span>Uključi kameru</span>
 					</button>
 				{:else}
@@ -284,7 +287,7 @@
 				<p class="small muted center">Usmerite kameru na QR kod; skeniranje je automatsko, račun za računom.</p>
 				<div class="row controls">
 					{#if scanner?.torch}
-						<button class="btn small" aria-pressed={torchOn} class:on={torchOn} onclick={toggleTorch}>🔦 Svetlo</button>
+						<button class="btn small" aria-pressed={torchOn} class:on={torchOn} onclick={toggleTorch}><Flashlight size={16} aria-hidden="true" /> Svetlo</button>
 					{/if}
 					{#if scanner?.zoom}
 						<button class="btn small" aria-pressed={zoomed} class:on={zoomed} onclick={toggleZoom}>2× Uvećaj</button>
@@ -340,15 +343,15 @@
 						<span class="spinner"></span>
 						<span class="what muted">Uvozim račun…</span>
 					{:else if b.status === 'done' && b.expense}
-						<span class="ok" aria-hidden="true">✓</span>
+						<span class="ok" aria-hidden="true"><Check size={18} /></span>
 						<a class="what" href={`/expenses/${b.expense.id}`}>{b.expense.merchant || 'Račun'}</a>
 						<span class="num">{money(b.expense.total, b.expense.currency)}</span>
 					{:else if b.status === 'exists'}
-						<span class="muted" aria-hidden="true">•</span>
+						<span class="muted" aria-hidden="true"><Copy size={18} /></span>
 						<span class="what muted">Već unet</span>
 						<a class="small" href="/expenses">Troškovi</a>
 					{:else}
-						<span class="bad" aria-hidden="true">!</span>
+						<span class="bad" aria-hidden="true"><CircleAlert size={18} /></span>
 						<span class="what">{b.error}</span>
 					{/if}
 				</li>
@@ -464,12 +467,8 @@
 		cursor: pointer;
 	}
 
-	.start svg {
+	.start :global(svg) {
 		justify-self: center;
-		fill: none;
-		stroke: currentColor;
-		stroke-width: 1.6;
-		stroke-linejoin: round;
 	}
 
 	.start:hover,
@@ -536,13 +535,13 @@
 	}
 
 	.ok {
+		display: inline-flex;
 		color: var(--accent);
-		font-weight: 700;
 	}
 
 	.bad {
+		display: inline-flex;
 		color: var(--danger);
-		font-weight: 700;
 	}
 
 	.drop {

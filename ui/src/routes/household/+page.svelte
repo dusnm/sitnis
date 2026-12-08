@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Check from '@lucide/svelte/icons/check';
 	import { ask } from '#lib/dialog.svelte.ts';
 	import { del, post, put } from '#lib/api.ts';
 	import Avatar from '#lib/components/Avatar.svelte';
@@ -160,7 +161,7 @@
 						<Avatar userID={m.user_id} version={m.photo_version} name={m.display_name} size={36} />
 						<span class="who">
 							<strong>{m.display_name}</strong>
-							{#if m.you}<span class="badge">ti</span>{/if}
+							{#if m.you}<span class="badge">vi</span>{/if}
 							<span class="small muted">član od {date(m.joined_at)}</span>
 						</span>
 						{#if !m.you}
@@ -200,7 +201,7 @@
 			{#if invite}
 				<div class="invite">
 					<code>{invite.code}</code>
-					<button class="btn small" onclick={copy}>{copied ? 'Kopirano ✓' : 'Kopiraj'}</button>
+					<button class="btn small" onclick={copy}>{#if copied}<Check size={16} aria-hidden="true" />{/if}{copied ? 'Kopirano' : 'Kopiraj'}</button>
 				</div>
 				<p class="small muted">Važi do {dateTime(invite.expires_at)}. Kod se prikazuje samo sada.</p>
 			{/if}

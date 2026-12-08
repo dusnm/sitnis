@@ -132,7 +132,7 @@
 	<Field label="Ime" error={fields.display_name}>
 		<input bind:value={name} autocomplete="name" maxlength="100" required />
 	</Field>
-	<Field label="Email" error={fields.email}>
+	<Field label="Adresa e-pošte" error={fields.email}>
 		<input type="email" bind:value={email} autocomplete="email" required />
 	</Field>
 	<Field label="Lozinka" error={fields.password}>
