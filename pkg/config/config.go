@@ -53,6 +53,9 @@ const (
 	EnvTLSKey          = "APP_TLS_KEY"
 	EnvStorageDir      = "APP_STORAGE_DIR"
 	EnvUIDir           = "APP_UI_DIR"
+	EnvOperatorName    = "APP_OPERATOR_NAME"
+	EnvOperatorContact = "APP_OPERATOR_CONTACT"
+	EnvOperatorCountry = "APP_OPERATOR_COUNTRY"
 )
 
 // KeySize is the length of APP_SIGNING_KEY (an Ed25519 seed) and
@@ -146,6 +149,11 @@ type Config struct {
 	// development when empty. Empty in production serves no UI (the API
 	// alone, for a proxy that serves the UI itself).
 	UIDir string
+
+	// Operator (APP_OPERATOR_*) is who runs this instance, the controller
+	// of its users' personal data, for the privacy notice; zero when
+	// unset.
+	Operator Operator
 
 	// Warnings are logged at startup.
 	Warnings []string
@@ -276,6 +284,12 @@ func New() (*Config, error) {
 
 	cfg.UIDir = strings.TrimSpace(os.Getenv(EnvUIDir))
 
+	cfg.Operator = Operator{
+		Name:    strings.TrimSpace(os.Getenv(EnvOperatorName)),
+		Contact: strings.TrimSpace(os.Getenv(EnvOperatorContact)),
+		Country: strings.TrimSpace(os.Getenv(EnvOperatorCountry)),
+	}
+
 	cfg.StorageDir = strings.TrimSpace(os.Getenv(EnvStorageDir))
 	if cfg.StorageDir == "" {
 		cfg.StorageDir = "/var/lib/sitnis/storage"
@@ -378,6 +392,21 @@ func readVAPID() (VAPID, error) {
 
 	return v, nil
 }
+
+// Operator is who runs the instance, a person or an organization, as the
+// privacy notice names them. Each field is optional.
+type Operator struct {
+	// Name is the person's or organization's name.
+	Name string
+	// Contact is where users send requests about their data: an email
+	// address or a postal address.
+	Contact string
+	// Country is where the operator is established, e.g. Srbija.
+	Country string
+}
+
+// Set reports whether any of the operator's details are.
+func (o Operator) Set() bool { return o != Operator{} }
 
 // SMTPSecurity is how the connection to the mail server is protected.
 type SMTPSecurity string

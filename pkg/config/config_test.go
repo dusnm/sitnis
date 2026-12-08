@@ -159,3 +159,25 @@ func TestTLS(t *testing.T) {
 		t.Fatalf("cert without key: %v", err)
 	}
 }
+
+func TestOperator(t *testing.T) {
+	t.Setenv(config.EnvDev, "1")
+	t.Setenv(config.EnvOperatorName, "")
+	t.Setenv(config.EnvOperatorContact, "")
+	t.Setenv(config.EnvOperatorCountry, "")
+
+	cfg, err := config.New()
+	if err != nil || cfg.Operator.Set() {
+		t.Fatalf("default: %+v, %v", cfg.Operator, err)
+	}
+
+	t.Setenv(config.EnvOperatorName, " Ana Anić ")
+	t.Setenv(config.EnvOperatorContact, "privatnost@example.com")
+	t.Setenv(config.EnvOperatorCountry, "Srbija ")
+
+	cfg, err = config.New()
+	want := config.Operator{Name: "Ana Anić", Contact: "privatnost@example.com", Country: "Srbija"}
+	if err != nil || cfg.Operator != want || !cfg.Operator.Set() {
+		t.Fatalf("Operator = %+v, %v", cfg.Operator, err)
+	}
+}

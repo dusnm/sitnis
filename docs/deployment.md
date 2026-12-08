@@ -93,6 +93,13 @@ Optional settings:
   URL. Keep the same keys afterwards: new ones turn off notifications on
   every device until each turns them on again.
 - `APP_SMTP_*` and `APP_PUBLIC_URL`: email. See [Email](#email) below.
+- `APP_OPERATOR_NAME`, `APP_OPERATOR_CONTACT` and `APP_OPERATOR_COUNTRY`:
+  who runs this instance, shown on the app's privacy page (`/privacy`):
+  your or your organization's name, an email or postal address for
+  requests about personal data, and the country you're in, e.g.
+  `Srbija`. Each is optional; without them the page says the instance is
+  run by its administrator. See
+  [Personal data and retention](#personal-data-and-retention).
 
 ### Email
 
@@ -260,6 +267,78 @@ docker compose -f docker/prod/docker-compose.yml start sitnis
 
 Use the same `APP_TOTP_KEY` as before, or two-factor sign-in stops
 working.
+
+## Personal data and retention
+
+Running Sitniš for other people makes you the **controller** of their
+personal data under Serbia's Law on Personal Data Protection (ZZPL) and,
+for users in the EU, the GDPR. The app's privacy page (`/privacy`, linked
+from O aplikaciji) tells users what is stored, why, where it goes and for
+how long; this section is what it expects of you.
+
+- **Name yourself.** Set `APP_OPERATOR_NAME`, `APP_OPERATOR_CONTACT` and
+  `APP_OPERATOR_COUNTRY` in `docker/prod/.env` (see [Configure](#2-configure)),
+  so users know whom to ask:
+
+  ```sh
+  APP_OPERATOR_NAME=Ana Anić
+  APP_OPERATOR_CONTACT=privatnost@example.com
+  APP_OPERATOR_COUNTRY=Srbija
+  ```
+
+- **Your email provider processes data for you.** With email on, the
+  provider (e.g. Resend) receives users' addresses and the messages,
+  monthly reports included. Accept its data processing agreement (DPA);
+  most providers offer one in their terms or dashboard.
+- **Rotate the access logs.** The app logs every request with the
+  client's IP address and user ID. The Compose file limits each
+  container's log to five files of 10 MB (Docker's `json-file` driver),
+  the oldest overwritten:
+
+  ```yaml
+      logging:
+        driver: json-file
+        options:
+          max-size: 10m
+          max-file: "5"
+  ```
+
+  An installation from an older release gets this with the new release's
+  files: after `git checkout` of the release, `docker compose -f
+  docker/prod/docker-compose.yml up -d` recreates the containers with it,
+  which also deletes their old, unlimited logs. If you keep your own
+  Compose file, add the block to each service. NGINX's own access log
+  holds IP addresses too; Debian's logrotate keeps it for 14 days.
+- **Keep backups for a limited time,** at most 30 days, so that deleted
+  accounts disappear from them too. For example, after each backup:
+
+  ```sh
+  find /opt/sitnis -maxdepth 1 -name 'sitnis-*.dump' -mtime +30 -delete
+  find /opt/sitnis -maxdepth 1 -name 'storage-*.tar.gz' -mtime +30 -delete
+  ```
+
+  After restoring an older backup, users who deleted their account since
+  are back: delete them again (and tell them).
+- **What the app deletes itself:** expired sessions, sent mail after 30
+  days, used or expired one-time links after 7 days, and downloadable
+  copies of users' data after 7 days. Everything else is kept until users
+  delete it or their account.
+- **Users serve themselves.** A user downloads a ZIP of all their data on
+  **Datoteke** and deletes their account, with everything in it, in
+  **Podešavanja → Brisanje naloga**. Requests the app doesn't cover
+  (correcting something they can't edit, an objection, a question) come to
+  your `APP_OPERATOR_CONTACT`: answer within 30 days.
+- **Files nothing refers to.** A crash between deleting a row and its
+  file can leave a file behind in storage. List such files, and delete
+  them, with:
+
+  ```sh
+  docker compose -f docker/prod/docker-compose.yml exec sitnis /bin/sitnis storage check
+  docker compose -f docker/prod/docker-compose.yml exec sitnis /bin/sitnis storage check -delete
+  ```
+
+  Files changed in the last hour are skipped (`-min-age`), since a file is
+  stored just before the row that refers to it.
 
 ## Troubleshooting
 

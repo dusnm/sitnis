@@ -6,8 +6,10 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"sitnis/pkg/storage"
 	"sitnis/pkg/storage/local"
@@ -86,5 +88,90 @@ func TestDiskRefusesEscapingKeys(t *testing.T) {
 		if err := d.Put(context.Background(), key, strings.NewReader("x"), storage.Info{Size: 1}); !errors.Is(err, local.ErrInvalidKey) {
 			t.Errorf("Put(%q) = %v", key, err)
 		}
+	}
+}
+
+func TestDiskWalk(t *testing.T) {
+	root := t.TempDir()
+	d := local.New(filepath.Join(root, "store"))
+	ctx := context.Background()
+
+	// Nothing stored yet: no root directory, nothing to list.
+	if err := d.Walk(ctx, func(o storage.Object) error { t.Errorf("listed %q", o.Key); return nil }); err != nil {
+		t.Fatalf("Walk without a root: %v", err)
+	}
+
+	for _, key := range []string{"users/a/photo-1.jpg", "reports/2026-11/b.pdf", "exports/c.zip"} {
+		if err := d.Put(ctx, key, strings.NewReader("abc"), storage.Info{Size: 3}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Not the store's: a name that can't be a key, and a link.
+	if err := os.WriteFile(filepath.Join(root, "store", "README.TXT"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.Symlink(filepath.Join(root, "store", "exports", "c.zip"), filepath.Join(root, "store", "link.zip")); err != nil {
+		t.Fatal(err)
+	}
+
+	var keys []string
+	err := d.Walk(ctx, func(o storage.Object) error {
+		if o.Size != 3 || o.Modified.IsZero() {
+			t.Errorf("%q: %+v", o.Key, o)
+		}
+
+		keys = append(keys, o.Key)
+
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	slices.Sort(keys)
+	if want := []string{"exports/c.zip", "reports/2026-11/b.pdf", "users/a/photo-1.jpg"}; !slices.Equal(keys, want) {
+		t.Fatalf("keys = %q, want %q", keys, want)
+	}
+
+	// fn's error stops the walk.
+	stop := errors.New("stop")
+	n := 0
+	if err := d.Walk(ctx, func(storage.Object) error { n++; return stop }); !errors.Is(err, stop) || n != 1 {
+		t.Fatalf("Walk = %v after %d", err, n)
+	}
+}
+
+func TestOrphans(t *testing.T) {
+	d := local.New(t.TempDir())
+	ctx := context.Background()
+
+	for _, key := range []string{"users/a/photo-1.jpg", "users/a/photo-old.jpg", "reports/x.pdf", "exports/new.zip"} {
+		if err := d.Put(ctx, key, strings.NewReader("abc"), storage.Info{Size: 3}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	referenced := map[string]bool{"users/a/photo-1.jpg": true, "reports/x.pdf": true}
+
+	// Everything is new: nothing is old enough to be an orphan.
+	if got, err := storage.Orphans(ctx, d, referenced, time.Now().Add(-time.Hour)); err != nil || len(got) != 0 {
+		t.Fatalf("new files: %+v, %v", got, err)
+	}
+
+	got, err := storage.Orphans(ctx, d, referenced, time.Now().Add(time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var keys []string
+	for _, o := range got {
+		keys = append(keys, o.Key)
+	}
+
+	slices.Sort(keys)
+	if want := []string{"exports/new.zip", "users/a/photo-old.jpg"}; !slices.Equal(keys, want) {
+		t.Fatalf("orphans = %q, want %q", keys, want)
 	}
 }

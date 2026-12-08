@@ -106,6 +106,14 @@ SOFTWARE.`;
 	</section>
 
 	<section class="card stack">
+		<h2>Privatnost</h2>
+		<p>
+			Koje podatke ova instanca čuva, zašto, koliko dugo i kome ih šalje, i kako da ih preuzmete ili obrišete:
+			<a href="/privacy">Privatnost</a>.
+		</p>
+	</section>
+
+	<section class="card stack">
 		<h2>Otvoreni kod</h2>
 		<p class="small muted">Sitniš koristi ove projekte otvorenog koda, svaki pod svojom licencom:</p>
 		<ul class="list deps">
