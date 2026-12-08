@@ -19,10 +19,11 @@ const (
 
 // Notification is an inbox entry. Clients word it from its kind:
 // monthly_report says report (with its month) is ready; expense_assigned
-// says actor added expense for the user, or gave it to them.
+// says actor added expense for the user, or gave it to them; data_export
+// says a copy of the user's data (export) is ready to download.
 type Notification struct {
 	ID        string `json:"id" format:"uuid"`
-	Kind      string `json:"kind" enums:"monthly_report,expense_assigned" example:"monthly_report"`
+	Kind      string `json:"kind" enums:"monthly_report,expense_assigned,data_export" example:"monthly_report"`
 	CreatedAt string `json:"created_at" format:"date-time"`
 	// ReadAt is absent while it is unread.
 	ReadAt  string               `json:"read_at,omitempty" format:"date-time"`
@@ -30,8 +31,17 @@ type Notification struct {
 	Expense *NotificationExpense `json:"expense,omitempty"`
 	// Actor is who added or gave the expense; absent once they deleted
 	// their account.
-	Actor *Actor `json:"actor,omitempty"`
+	Actor  *Actor              `json:"actor,omitempty"`
+	Export *NotificationExport `json:"export,omitempty"`
 } //	@name	Notification
+
+// NotificationExport is the data export a data_export is about; its ZIP
+// is at /api/v1/me/exports/{id}/zip.
+type NotificationExport struct {
+	ID string `json:"id" format:"uuid"`
+	// ExpiresAt is when it is deleted; absent when unknown.
+	ExpiresAt string `json:"expires_at,omitempty" format:"date-time"`
+} //	@name	NotificationExport
 
 // NotificationExpense is the expense an expense_assigned is about.
 type NotificationExpense struct {
@@ -136,6 +146,10 @@ func FromNotification(n models.Notification) Notification {
 
 	if n.ActorID.Valid {
 		out.Actor = &Actor{ID: dto.FormatID(n.ActorID), DisplayName: n.ActorName}
+	}
+
+	if n.ExportID.Valid {
+		out.Export = &NotificationExport{ID: dto.FormatID(n.ExportID)}
 	}
 
 	return out

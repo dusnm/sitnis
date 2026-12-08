@@ -1,0 +1,389 @@
+package dataexports
+
+import (
+	"context"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"sitnis/pkg/models"
+	"sitnis/pkg/repositories"
+)
+
+// Data is everything an export holds about a user, as stored. It never
+// carries credentials: no password hash or salt, TOTP key, token hashes,
+// unsubscribe token or push keys.
+type Data struct {
+	Profile       Profile
+	Expenses      []Expense
+	Categories    []Category
+	Groups        []Group
+	Sessions      []Session
+	Subscriptions []Subscription
+	Settings      []DeviceSettings
+	Notifications []Notification
+	Invites       []Invite
+	Reports       []Report
+}
+
+// Profile is the user's account.
+type Profile struct {
+	Email             string
+	DisplayName       string
+	EmailVerifiedAt   time.Time
+	Currency          string
+	SecondaryCurrency string
+	ReportScope       string
+	EmailPrefs        models.EmailPrefs
+	// HouseholdName and JoinedAt are the user's household, and when they
+	// joined it.
+	HouseholdName string
+	JoinedAt      time.Time
+	// TwoFactor says whether TOTP is on.
+	TwoFactor bool
+	// PhotoKey is the profile photo's key in file storage; empty for none.
+	PhotoKey string
+}
+
+// Expense roles: the user's own, or one they added for another member.
+const (
+	RoleOwner    = "owner"
+	RoleAddedFor = "added_for"
+)
+
+// Expense is an expense the user owns, or added for another member.
+type Expense struct {
+	ID   pgtype.UUID
+	Role string
+	// OwnerName and AddedByName name the owner and who entered it (""
+	// once they deleted their account).
+	OwnerName     string
+	AddedByName   string
+	Merchant      string
+	TaxID         string
+	Location      string
+	IssuedAt      time.Time
+	Total         int64
+	Currency      string
+	InvoiceNumber string
+	URL           string
+	// GroupID is the group a receipt without items is counted in.
+	GroupID pgtype.UUID
+	Items   []Item
+}
+
+// Item is a line of an expense.
+type Item struct {
+	Name string
+	// Quantity is as stored, e.g. "1.500".
+	Quantity   string
+	Total      int64
+	CategoryID pgtype.UUID
+	GTIN       string
+}
+
+// Category is a category an exported item is in.
+type Category struct {
+	ID      pgtype.UUID
+	Name    string
+	GroupID pgtype.UUID
+}
+
+// Group is a group an exported category or expense is in.
+type Group struct {
+	ID   pgtype.UUID
+	Name string
+}
+
+// Session is a current sign-in.
+type Session struct {
+	ID        pgtype.UUID
+	ExpiresAt time.Time
+	UserAgent string
+	IP        string
+	DeviceID  pgtype.UUID
+	Verified  bool
+}
+
+// Subscription is a browser's push subscription; only its endpoint, the
+// keys stay out.
+type Subscription struct {
+	Endpoint  string
+	CreatedAt time.Time
+}
+
+// DeviceSettings are a device's display settings.
+type DeviceSettings struct {
+	DeviceID  pgtype.UUID
+	FontSize  int
+	ColorMode string
+	Accent    string
+	UpdatedAt time.Time
+}
+
+// Notification is an inbox entry.
+type Notification struct {
+	Kind      string
+	CreatedAt time.Time
+	ReadAt    time.Time
+	// ReportMonth is a monthly report's month; zero for other kinds.
+	ReportMonth time.Time
+	ExpenseID   pgtype.UUID
+	Merchant    string
+	ActorName   string
+	ExportID    pgtype.UUID
+}
+
+// Invite roles: a registration invite the user created, or registered
+// with.
+const (
+	InviteCreated = "created"
+	InviteUsed    = "used"
+)
+
+// Invite is a registration invite; never its code.
+type Invite struct {
+	Role      string
+	CreatedAt time.Time
+	UsedAt    time.Time
+	RevokedAt time.Time
+}
+
+// Report is a monthly report made for the user.
+type Report struct {
+	Month      time.Time
+	Scope      string
+	StorageKey string
+}
+
+// Data reads everything an export holds about the user, or
+// repositories.ErrNotFound when there is no such user.
+func (r *Repository) Data(ctx context.Context, userID pgtype.UUID) (Data, error) {
+	var d Data
+	err := repositories.InTx(ctx, r.db, func(tx pgx.Tx) error {
+		for _, read := range []func(context.Context, pgx.Tx, pgtype.UUID, *Data) error{
+			profile, expenseList, items, categories, sessionList, subscriptions, deviceSettings,
+			notificationList, invites, reports,
+		} {
+			if err := read(ctx, tx, userID, &d); err != nil {
+				return err
+			}
+		}
+
+		return nil
+	})
+
+	return d, err
+}
+
+func profile(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, d *Data) error {
+	p := &d.Profile
+	var verified, joined pgtype.Timestamptz
+	err := tx.QueryRow(ctx, `
+		SELECT u.email, u.display_name, u.email_verified_at, u.currency, COALESCE(u.secondary_currency, ''),
+			u.report_scope, u.email_reports, u.email_security, u.email_household,
+			COALESCE(h.name, ''), m.joined_at, COALESCE(a.totp_key IS NOT NULL, false), COALESCE(u.photo_key, '')
+		FROM users u
+		LEFT JOIN household_members m ON m.user_id = u.id
+		LEFT JOIN households h ON h.id = m.household_id
+		LEFT JOIN auth a ON a.user_id = u.id
+		WHERE u.id = $1`, userID).Scan(&p.Email, &p.DisplayName, &verified, &p.Currency, &p.SecondaryCurrency,
+		&p.ReportScope, &p.EmailPrefs.Reports, &p.EmailPrefs.Security, &p.EmailPrefs.Household,
+		&p.HouseholdName, &joined, &p.TwoFactor, &p.PhotoKey)
+	p.EmailVerifiedAt, p.JoinedAt = verified.Time, joined.Time
+
+	return repositories.NotFound(err)
+}
+
+// exported are the expenses an export holds: the user's own, and those
+// they added for others.
+const exported = `(e.owner_id = $1 OR e.added_by = $1)`
+
+func expenseList(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, d *Data) error {
+	rows, err := tx.Query(ctx, `
+		SELECT e.id, CASE WHEN e.owner_id = $1 THEN '`+RoleOwner+`' ELSE '`+RoleAddedFor+`' END,
+			o.display_name, COALESCE(a.display_name, ''), e.merchant, COALESCE(e.tax_id, ''), COALESCE(e.location, ''),
+			e.issued_at, e.total, e.currency, COALESCE(e.invoice_number, ''), COALESCE(e.url, ''), e.category_group_id
+		FROM expenses e
+		JOIN users o ON o.id = e.owner_id
+		LEFT JOIN users a ON a.id = e.added_by
+		WHERE `+exported+`
+		ORDER BY e.issued_at, e.id`, userID)
+	if err != nil {
+		return err
+	}
+
+	d.Expenses, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (Expense, error) {
+		var e Expense
+		err := row.Scan(&e.ID, &e.Role, &e.OwnerName, &e.AddedByName, &e.Merchant, &e.TaxID, &e.Location,
+			&e.IssuedAt, &e.Total, &e.Currency, &e.InvoiceNumber, &e.URL, &e.GroupID)
+
+		return e, err
+	})
+
+	return err
+}
+
+func items(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, d *Data) error {
+	index := make(map[pgtype.UUID]int, len(d.Expenses))
+	for i, e := range d.Expenses {
+		index[e.ID] = i
+	}
+
+	rows, err := tx.Query(ctx, `
+		SELECT i.expense_id, i.name, i.quantity::text, i.total, i.category_id, COALESCE(i.gtin, '')
+		FROM expense_items i JOIN expenses e ON e.id = i.expense_id
+		WHERE `+exported+`
+		ORDER BY i.expense_id, i.id`, userID)
+	if err != nil {
+		return err
+	}
+
+	var expenseID pgtype.UUID
+	var it Item
+	_, err = pgx.ForEachRow(rows, []any{&expenseID, &it.Name, &it.Quantity, &it.Total, &it.CategoryID, &it.GTIN}, func() error {
+		if i, ok := index[expenseID]; ok {
+			d.Expenses[i].Items = append(d.Expenses[i].Items, it)
+		}
+
+		return nil
+	})
+
+	return err
+}
+
+func categories(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, d *Data) error {
+	rows, err := tx.Query(ctx, `
+		SELECT c.id, c.name, c.group_id FROM categories c
+		WHERE c.id IN (SELECT i.category_id FROM expense_items i JOIN expenses e ON e.id = i.expense_id WHERE `+exported+`)
+		ORDER BY c.name, c.id`, userID)
+	if err != nil {
+		return err
+	}
+
+	if d.Categories, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Category]); err != nil {
+		return err
+	}
+
+	rows, err = tx.Query(ctx, `
+		SELECT g.id, g.name FROM category_groups g
+		WHERE g.id IN (
+			SELECT c.group_id FROM categories c
+			WHERE c.id IN (SELECT i.category_id FROM expense_items i JOIN expenses e ON e.id = i.expense_id WHERE `+exported+`)
+			UNION SELECT e.category_group_id FROM expenses e WHERE `+exported+`)
+		ORDER BY g.name, g.id`, userID)
+	if err != nil {
+		return err
+	}
+
+	d.Groups, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Group])
+
+	return err
+}
+
+func sessionList(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, d *Data) error {
+	rows, err := tx.Query(ctx, `
+		SELECT id, expires_at, user_agent, COALESCE(host(ip), ''), device_id, verified
+		FROM sessions WHERE user_id = $1 AND expires_at > now() ORDER BY id`, userID)
+	if err != nil {
+		return err
+	}
+
+	d.Sessions, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Session])
+
+	return err
+}
+
+func subscriptions(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, d *Data) error {
+	rows, err := tx.Query(ctx, `
+		SELECT endpoint, created_at FROM push_subscriptions WHERE user_id = $1 ORDER BY created_at, id`, userID)
+	if err != nil {
+		return err
+	}
+
+	d.Subscriptions, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Subscription])
+
+	return err
+}
+
+func deviceSettings(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, d *Data) error {
+	rows, err := tx.Query(ctx, `
+		SELECT device_id, font_size, color_mode, accent, updated_at
+		FROM user_settings WHERE user_id = $1 ORDER BY updated_at, device_id`, userID)
+	if err != nil {
+		return err
+	}
+
+	d.Settings, err = pgx.CollectRows(rows, pgx.RowToStructByPos[DeviceSettings])
+
+	return err
+}
+
+func notificationList(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, d *Data) error {
+	rows, err := tx.Query(ctx, `
+		SELECT n.kind, n.created_at, n.read_at, m.month, n.expense_id, COALESCE(e.merchant, ''),
+			COALESCE(a.display_name, ''), n.export_id
+		FROM notifications n
+		LEFT JOIN monthly_reports m ON m.id = n.report_id
+		LEFT JOIN expenses e ON e.id = n.expense_id
+		LEFT JOIN users a ON a.id = n.actor_id
+		WHERE n.user_id = $1
+		ORDER BY n.created_at, n.id`, userID)
+	if err != nil {
+		return err
+	}
+
+	d.Notifications, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (Notification, error) {
+		var n Notification
+		var read pgtype.Timestamptz
+		var month pgtype.Date
+		err := row.Scan(&n.Kind, &n.CreatedAt, &read, &month, &n.ExpenseID, &n.Merchant, &n.ActorName, &n.ExportID)
+		n.ReadAt, n.ReportMonth = read.Time, month.Time
+
+		return n, err
+	})
+
+	return err
+}
+
+func invites(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, d *Data) error {
+	rows, err := tx.Query(ctx, `
+		SELECT CASE WHEN created_by = $1 THEN '`+InviteCreated+`' ELSE '`+InviteUsed+`' END,
+			created_at, used_at, revoked_at
+		FROM registration_invites WHERE created_by = $1 OR used_by = $1
+		ORDER BY created_at, id`, userID)
+	if err != nil {
+		return err
+	}
+
+	d.Invites, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (Invite, error) {
+		var in Invite
+		var used, revoked pgtype.Timestamptz
+		err := row.Scan(&in.Role, &in.CreatedAt, &used, &revoked)
+		in.UsedAt, in.RevokedAt = used.Time, revoked.Time
+
+		return in, err
+	})
+
+	return err
+}
+
+func reports(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, d *Data) error {
+	rows, err := tx.Query(ctx, `
+		SELECT month, scope, storage_key FROM monthly_reports WHERE user_id = $1 ORDER BY month`, userID)
+	if err != nil {
+		return err
+	}
+
+	d.Reports, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (Report, error) {
+		var rep Report
+		var month pgtype.Date
+		err := row.Scan(&month, &rep.Scope, &rep.StorageKey)
+		rep.Month = month.Time
+
+		return rep, err
+	})
+
+	return err
+}
