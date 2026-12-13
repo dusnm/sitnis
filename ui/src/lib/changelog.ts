@@ -15,6 +15,13 @@ export interface Release {
 
 export const releases: Release[] = [
 	{
+		version: '1.1.2',
+		date: '2026-12-13',
+		highlights: [
+			'Pri deljenju računa sada možete obrisati ceo iznos ili procenat i upisati novi; polje se više ne vraća samo od sebe.'
+		]
+	},
+	{
 		version: '1.1.1',
 		date: '2026-12-13',
 		highlights: [
