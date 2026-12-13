@@ -269,7 +269,7 @@
 				</div>
 				<ul class="list card flush">
 					{#each latest as e (e.id)}
-						<li><ExpenseRow expense={e} {shared} /></li>
+						<li><ExpenseRow expense={e} {shared} member={owner} /></li>
 					{/each}
 				</ul>
 			</section>

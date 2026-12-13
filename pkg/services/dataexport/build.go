@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math/big"
 	"net/url"
 	"os"
 	"strconv"
@@ -265,8 +266,8 @@ func profileOf(p repo.Profile) Profile {
 // Currency.
 type Expense struct {
 	ID string `json:"id"`
-	// Role is owner (the user's own) or added_for (the user added it for
-	// Owner).
+	// Role is owner (the user's own), added_for (the user added it for
+	// Owner) or split (Owner's bill, split with the user).
 	Role          string `json:"role"`
 	Owner         string `json:"owner"`
 	AddedBy       string `json:"added_by,omitempty"`
@@ -281,6 +282,22 @@ type Expense struct {
 	ReceiptURL    string `json:"receipt_url,omitempty"`
 	Group         string `json:"group,omitempty"`
 	Items         []Item `json:"items"`
+	// YourPart is the user's part of the bill: Total unless it is split.
+	YourPart int64 `json:"your_part"`
+	// Split is how the bill is split among members; absent when it isn't.
+	Split *Split `json:"split,omitempty"`
+}
+
+// Split is how a bill is divided among household members.
+type Split struct {
+	Mode  string       `json:"mode"`
+	Parts []SplitShare `json:"parts"`
+}
+
+// SplitShare is one member's part of a split bill.
+type SplitShare struct {
+	Member string `json:"member"`
+	Amount int64  `json:"amount"`
 }
 
 // Item is a line of an Expense.
@@ -316,7 +333,13 @@ func newExpenses(d repo.Data, loc *time.Location) *expenses {
 			ID: id(e.ID), Role: e.Role, Owner: e.OwnerName, AddedBy: e.AddedByName, Merchant: e.Merchant,
 			TaxID: e.TaxID, Location: e.Location, IssuedAt: stamp(e.IssuedAt), AddedAt: created(e.ID),
 			Total: e.Total, Currency: e.Currency, InvoiceNumber: e.InvoiceNumber, ReceiptURL: e.URL,
-			Group: ex.group[e.GroupID], Items: []Item{},
+			Group: ex.group[e.GroupID], Items: []Item{}, YourPart: e.YourPart,
+		}
+		if e.SplitMode != "" {
+			out.Split = &Split{Mode: e.SplitMode, Parts: []SplitShare{}}
+			for _, sh := range e.Split {
+				out.Split.Parts = append(out.Split.Parts, SplitShare{Member: sh.Name, Amount: sh.Amount})
+			}
 		}
 		for _, it := range e.Items {
 			c := ex.cats[it.CategoryID]
@@ -332,10 +355,28 @@ func newExpenses(d repo.Data, loc *time.Location) *expenses {
 	return ex
 }
 
+// linePart is the user's part of an item line of total on a bill of
+// bill, of which theirs is part: in proportion, rounded half away from
+// zero as the database rounds it.
+func linePart(total, part, bill int64) int64 {
+	if part == bill || bill == 0 {
+		return total
+	}
+
+	r := new(big.Rat).SetFrac(new(big.Int).Mul(big.NewInt(total), big.NewInt(part)), big.NewInt(bill))
+	n, d := r.Num(), r.Denom()
+	q, m := new(big.Int).QuoRem(n, d, new(big.Int))
+	if new(big.Int).Mul(new(big.Int).Abs(m), big.NewInt(2)).Cmp(d) >= 0 {
+		q.Add(q, big.NewInt(int64(n.Sign())))
+	}
+
+	return q.Int64()
+}
+
 // csvHeader are stavke.csv's columns.
 var csvHeader = []string{
 	"expense_id", "role", "date", "merchant", "item", "quantity", "total_minor", "total", "currency",
-	"category", "category_group", "gtin",
+	"category", "category_group", "gtin", "your_part_minor",
 }
 
 // csv writes stavke.csv: one row per item.
@@ -355,6 +396,7 @@ func (ex *expenses) csv(w io.Writer) error {
 			if err := cw.Write([]string{
 				e.ID, e.Role, date, e.Merchant, it.Name, string(it.Quantity), strconv.FormatInt(it.Total, 10),
 				decimal(it.Total, e.Currency), e.Currency, it.Category, it.Group, it.GTIN,
+				strconv.FormatInt(linePart(it.Total, e.YourPart, e.Total), 10),
 			}); err != nil {
 				return err
 			}

@@ -3,7 +3,9 @@
 	// colour of the receipt's main category (its group's without items),
 	// with who added it on its corner in a shared household; the shop,
 	// date and item count; the amount, and in a filtered list the part of
-	// it that matches. Goes in a <li> of a .list.
+	// it that matches, or the member's part of a split bill. Goes in a <li>
+	// of a .list.
+	import Split from '@lucide/svelte/icons/split';
 	import { colorOf, groupColorOf } from '#lib/categories.svelte.ts';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import Money from '#lib/components/Money.svelte';
@@ -12,7 +14,16 @@
 	import { session } from '#lib/session.svelte.ts';
 	import type { Expense } from '#lib/types.ts';
 
-	let { expense: e, shared = false }: { expense: Expense; shared?: boolean } = $props();
+	let {
+		expense: e,
+		shared = false,
+		member = ''
+	}: {
+		expense: Expense;
+		shared?: boolean;
+		/** The member a list is filtered by, whose part of a split bill it shows. */
+		member?: string;
+	} = $props();
 
 	// The receipt's main category: the one with the largest share of its
 	// item totals; undefined when no item has one (or it is still loading).
@@ -60,6 +71,7 @@
 			<span class="nowrap">{date(e.issued_at)}</span>
 			{#if e.items.length}<span class="nowrap">· {count(e.items.length, 'stavka', 'stavke', 'stavki')}</span>{:else if !e.invoice_number}<span class="nowrap">· stavke nedostaju</span>{/if}
 			{#if !e.invoice_number}<span class="nowrap">· ručno</span>{/if}
+			{#if e.split}<span class="nowrap split" title="Podeljen račun">· <Split size={13} aria-hidden="true" /> podeljen</span>{/if}
 		</span>
 	</span>
 	<span class="amounts">
@@ -70,10 +82,20 @@
 				<Money amount={e.matched_total} currency={e.currency} />
 			</span>
 		{/if}
+		{#if e.portion !== undefined && e.portion !== e.total}
+			<span class="num small muted matched" title="Deo podeljenog računa">
+				<span>{member === session.userID ? 'vaš deo' : `deo: ${memberName(session.household, member)}`}</span>
+				<Money amount={e.portion} currency={e.currency} />
+			</span>
+		{/if}
 	</span>
 </a>
 
 <style>
+	.split :global(svg) {
+		vertical-align: -2px;
+	}
+
 	.expense {
 		display: flex;
 		align-items: center;

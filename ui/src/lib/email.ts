@@ -72,7 +72,7 @@ export const appNotificationKinds: { key: keyof AppNotifications; label: string;
 	{
 		key: 'expense_assigned',
 		label: 'Troškovi koje drugi dodaju za vas',
-		help: 'Kada neko iz domaćinstva doda trošak na vaše ime ili vam preda svoj.'
+		help: 'Kada neko iz domaćinstva doda trošak na vaše ime, preda vam svoj ili podeli račun sa vama.'
 	}
 ];
 

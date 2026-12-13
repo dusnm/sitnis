@@ -132,6 +132,7 @@ func (s *Service) Export(ctx context.Context, sc models.Scope, f models.ItemFilt
 	b := builder{
 		loc: s.loc, now: s.now(), to: to, list: list, used: map[string]bool{},
 		shared:    len(household.Members) > 1,
+		byMember:  f.OwnerID.Valid,
 		household: household,
 		category:  map[pgtype.UUID]models.Category{},
 		group:     map[pgtype.UUID]models.CategoryGroup{},
@@ -183,12 +184,15 @@ func (s *Service) list(ctx context.Context, householdID pgtype.UUID, f models.It
 
 // builder turns items into the sheets.
 type builder struct {
-	loc       *time.Location
-	now       time.Time
-	to        string
-	list      *models.RateList
-	used      map[string]bool
-	shared    bool
+	loc    *time.Location
+	now    time.Time
+	to     string
+	list   *models.RateList
+	used   map[string]bool
+	shared bool
+	// byMember: the items are one member's, with their part of each line
+	// (models.ListedItem.Portion), which differs on split bills.
+	byMember  bool
 	household models.Household
 	category  map[pgtype.UUID]models.Category
 	group     map[pgtype.UUID]models.CategoryGroup
@@ -216,9 +220,14 @@ func (b *builder) items(items []models.ListedItem) spreadsheet.Sheet {
 		{Title: "Iznos", Kind: spreadsheet.Number, Decimals: 2},
 		{Title: "Valuta", Width: 7},
 		{Title: "Iznos u " + b.to, Kind: spreadsheet.Number, Decimals: 2},
-		{Title: "Kategorija", Width: 28},
-		{Title: "Grupa", Width: 22},
 	}
+	if b.byMember {
+		cols = append(cols, spreadsheet.Column{Title: "Deo u " + b.to, Kind: spreadsheet.Number, Decimals: 2})
+	}
+	cols = append(cols,
+		spreadsheet.Column{Title: "Kategorija", Width: 28},
+		spreadsheet.Column{Title: "Grupa", Width: 22},
+	)
 	if b.shared {
 		cols = append(cols, spreadsheet.Column{Title: "Član", Width: 18}, spreadsheet.Column{Title: "Uneo/la", Width: 18})
 	}
@@ -249,8 +258,16 @@ func (b *builder) items(items []models.ListedItem) spreadsheet.Sheet {
 		row := []any{
 			at, at, text(it.Merchant.Name), text(it.Merchant.TaxID), text(it.Merchant.Location),
 			text(name), text(it.GTIN), quantity, unit, amount, it.Currency,
-			b.convert(int64(it.Total), it.Currency), text(category), text(group),
+			b.convert(int64(it.Total), it.Currency),
 		}
+		if b.byMember {
+			part := it.Total
+			if it.Portion != nil {
+				part = *it.Portion
+			}
+			row = append(row, b.convert(int64(part), it.Currency))
+		}
+		row = append(row, text(category), text(group))
 		if b.shared {
 			added := ""
 			if it.AddedBy.Valid {

@@ -69,6 +69,16 @@ func (c *Container) SetExpenseOwnerHandler() sienna.HandlerFunc {
 	return expenses.SetOwner(c.ExpensesService())
 }
 
+// SetExpenseSplitHandler handles PUT /api/v1/expenses/{id}/split.
+func (c *Container) SetExpenseSplitHandler() sienna.HandlerFunc {
+	return expenses.SetSplit(c.ExpensesService())
+}
+
+// DeleteExpenseSplitHandler handles DELETE /api/v1/expenses/{id}/split.
+func (c *Container) DeleteExpenseSplitHandler() sienna.HandlerFunc {
+	return expenses.DeleteSplit(c.ExpensesService())
+}
+
 // SetItemCategoryHandler handles PUT /api/v1/items/{id}/category.
 func (c *Container) SetItemCategoryHandler() sienna.HandlerFunc {
 	return expenses.SetItemCategory(c.ExpensesService())

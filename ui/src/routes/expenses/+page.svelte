@@ -81,7 +81,7 @@
 			}
 
 			m.expenses.push(e);
-			m.totals.set(e.currency, (m.totals.get(e.currency) ?? 0) + e.total);
+			m.totals.set(e.currency, (m.totals.get(e.currency) ?? 0) + (e.portion ?? e.total));
 		}
 
 		if (out.length && offset > 0) out[0].partial = true;
@@ -126,7 +126,7 @@
 	</div>
 {:else}
 	{#if active}
-		<ListTotal label={count(total, 'račun', 'računa', 'računa')} sums={meta?.sums ?? []} {loading} />
+		<ListTotal label={count(total, 'račun', 'računa', 'računa')} sums={meta?.sums ?? []} member={applied.owner} {loading} />
 	{/if}
 	<div class="stack" class:dim={loading}>
 		{#each months as m (m.key)}
@@ -147,7 +147,7 @@
 				</div>
 				<ul class="list card flush">
 					{#each m.expenses as e (e.id)}
-						<li><ExpenseRow expense={e} {shared} /></li>
+						<li><ExpenseRow expense={e} {shared} member={applied.owner} /></li>
 					{/each}
 				</ul>
 			</section>

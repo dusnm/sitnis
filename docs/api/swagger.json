@@ -2039,6 +2039,122 @@
                 }
             }
         },
+        "/api/v1/expenses/{id}/split": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Splits one of the household's bills, receipt or manual, among two to twenty members: equally, by percentages (values in basis points adding up to 10000) or by amounts (values in minor units adding up to the total). Each member's part counts as their spending in statistics, lists filtered by member and personal reports; the household's totals don't change. The owner's part is what the others' parts leave, so the owner may also leave themselves out. It replaces an earlier split; members newly in it are notified, unless it's you. Refunds can't be split.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "expenses"
+                ],
+                "summary": "Split a bill among members",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Expense ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Split",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/SetExpenseSplitRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/Expense"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "404": {
+                        "description": "No such expense",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid body (code validation_error), a member twice or values that don't add up (code split_invalid), someone outside the household (code split_not_member), or a refund (code split_not_allowed)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Ends a bill's split: all of it counts as its owner's again. Succeeds when it wasn't split.",
+                "tags": [
+                    "expenses"
+                ],
+                "summary": "Stop splitting a bill",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Expense ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "404": {
+                        "description": "No such expense",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/household": {
             "get": {
                 "security": [
@@ -4733,6 +4849,18 @@
                     "description": "OwnerID is the household member whose expense it is.",
                     "type": "string"
                 },
+                "portion": {
+                    "description": "Portion, in a list filtered by owner_id, is that member's part of\nthe bill in minor units of Currency: Total unless it is split.\nAbsent otherwise.",
+                    "type": "integer"
+                },
+                "split": {
+                    "description": "Split is how the bill is divided among household members; absent\nwhen it isn't.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/ExpenseSplit"
+                        }
+                    ]
+                },
                 "tax_id": {
                     "type": "string"
                 },
@@ -4781,6 +4909,45 @@
                 },
                 "total": {
                     "type": "integer"
+                }
+            }
+        },
+        "ExpenseSplit": {
+            "type": "object",
+            "properties": {
+                "mode": {
+                    "type": "string",
+                    "enum": [
+                        "equal",
+                        "percent",
+                        "amounts"
+                    ],
+                    "example": "equal"
+                },
+                "parts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ExpenseSplitPart"
+                    }
+                }
+            }
+        },
+        "ExpenseSplitPart": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "description": "Amount is the member's part, in minor units of the bill's currency.",
+                    "type": "integer",
+                    "example": 100000
+                },
+                "user_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "value": {
+                    "description": "Value is what was chosen: 1 for an equal split, basis points for\npercentages (2500 = 25 %), minor units for amounts.",
+                    "type": "integer",
+                    "example": 1
                 }
             }
         },
@@ -4957,6 +5124,10 @@
                     "description": "OwnerID is the household member whose expense it is, AddedBy who\nentered it (absent once they deleted their account).",
                     "type": "string"
                 },
+                "portion": {
+                    "description": "Portion, in a list filtered by owner_id, is that member's part of\nthe line: all of it, or in proportion to their part of a split\nbill. Absent otherwise.",
+                    "type": "integer"
+                },
                 "quantity_milli": {
                     "description": "QuantityMilli is in thousandths (1.5 kg = 1500).",
                     "type": "integer"
@@ -5128,7 +5299,8 @@
                     "enum": [
                         "monthly_report",
                         "expense_assigned",
-                        "data_export"
+                        "data_export",
+                        "expense_split"
                     ],
                     "example": "monthly_report"
                 },
@@ -5169,6 +5341,11 @@
                 "merchant": {
                     "type": "string",
                     "example": "Maxi"
+                },
+                "portion": {
+                    "description": "Portion is the user's part of a split bill (expense_split only),\nin minor units of Currency.",
+                    "type": "integer",
+                    "example": 62500
                 },
                 "total": {
                     "description": "Total is in minor units of Currency.",
@@ -5660,6 +5837,47 @@
                 }
             }
         },
+        "SetExpenseSplitPart": {
+            "type": "object",
+            "required": [
+                "user_id"
+            ],
+            "properties": {
+                "user_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "value": {
+                    "type": "integer",
+                    "example": 1
+                }
+            }
+        },
+        "SetExpenseSplitRequest": {
+            "type": "object",
+            "required": [
+                "mode",
+                "parts"
+            ],
+            "properties": {
+                "mode": {
+                    "description": "Mode is how Parts' values are read: \"equal\" (values are ignored),\n\"percent\" (basis points adding up to 10000) or \"amounts\" (minor\nunits adding up to the bill's total).",
+                    "type": "string",
+                    "enum": [
+                        "equal",
+                        "percent",
+                        "amounts"
+                    ],
+                    "example": "equal"
+                },
+                "parts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/SetExpenseSplitPart"
+                    }
+                }
+            }
+        },
         "SetItemCategoryRequest": {
             "type": "object",
             "properties": {
@@ -6046,6 +6264,11 @@
                     "description": "MatchedTotal, on expenses filtered by items, is the sum of the\nmatching items.",
                     "type": "integer",
                     "example": 812300
+                },
+                "portion": {
+                    "description": "Portion, on a list filtered by owner_id, is the sum of that\nmember's parts of the rows (see Expense.Portion).",
+                    "type": "integer",
+                    "example": 4012300
                 },
                 "total": {
                     "description": "Total is their sum, in minor units of Currency.",

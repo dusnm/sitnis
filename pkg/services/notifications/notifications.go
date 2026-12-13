@@ -43,6 +43,7 @@ const InboxLimit = 50
 type Store interface {
 	List(ctx context.Context, userID pgtype.UUID, limit int) ([]models.Notification, error)
 	AddExpenseAssigned(ctx context.Context, userID, expenseID, actorID pgtype.UUID) (actorName string, added bool, err error)
+	AddExpenseSplit(ctx context.Context, userID, expenseID, actorID pgtype.UUID) (actorName string, added bool, err error)
 	AddDataExport(ctx context.Context, userID, exportID pgtype.UUID) error
 	Unread(ctx context.Context, userID pgtype.UUID) (int, error)
 	MarkRead(ctx context.Context, userID, id pgtype.UUID) error
@@ -148,6 +149,60 @@ func (s *Service) ExpenseAssigned(ctx context.Context, e models.Expense, actorID
 
 	if _, err := s.Push(ctx, e.OwnerID, ExpenseMessage(e, name)); err != nil {
 		s.logger.Warn("pushing an expense notification", slog.Any("error", err))
+	}
+}
+
+// ExpenseSplit tells members that actorID split e with them: an entry in
+// each one's inbox, pushed to their browsers, for those who want them.
+// Errors are logged.
+func (s *Service) ExpenseSplit(ctx context.Context, e models.Expense, actorID pgtype.UUID, userIDs []pgtype.UUID) {
+	for _, u := range userIDs {
+		if u == actorID {
+			continue
+		}
+
+		name, added, err := s.store.AddExpenseSplit(ctx, u, e.ID, actorID)
+		if err != nil {
+			s.logger.Warn("adding a split notification", slog.Any("error", err))
+			continue
+		}
+
+		if !added {
+			continue
+		}
+
+		if _, err := s.Push(ctx, u, SplitMessage(e, u, name)); err != nil {
+			s.logger.Warn("pushing a split notification", slog.Any("error", err))
+		}
+	}
+}
+
+// SplitMessage is the push telling user that actor split e with them,
+// with their part.
+func SplitMessage(e models.Expense, user pgtype.UUID, actor string) Message {
+	if actor == "" {
+		actor = "Član domaćinstva"
+	}
+
+	var part models.Amount
+	if e.Split != nil {
+		for _, p := range e.Split.Parts {
+			if p.UserID == user {
+				part = p.Amount
+			}
+		}
+	}
+
+	body := "vaš deo " + pdfreport.Money(int64(part), e.Currency)
+	if e.Merchant != "" {
+		body = e.Merchant + ", " + body
+	}
+
+	return Message{
+		Title: actor + " je podelio/la račun sa vama",
+		Body:  body,
+		URL:   "/expenses/" + e.ID.String(),
+		Tag:   "expense-" + e.ID.String(),
 	}
 }
 

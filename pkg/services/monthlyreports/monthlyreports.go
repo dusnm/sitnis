@@ -452,6 +452,10 @@ func (s *Service) build(ctx context.Context, c repo.Candidate, month time.Time, 
 			Total: int64(e.Total), Currency: e.Currency, Group: groups[e.GroupID],
 		}
 
+		if e.Portion != nil && *e.Portion != e.Total {
+			x.Part, x.HasPart = int64(*e.Portion), true
+		}
+
 		if shared {
 			x.Member = cmp.Or(names[e.OwnerID], "Bivši član")
 			if e.AddedBy.Valid && e.AddedBy != e.OwnerID {

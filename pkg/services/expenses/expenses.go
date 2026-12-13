@@ -4,6 +4,7 @@ package expenses
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -45,6 +46,18 @@ var (
 	// ErrOwnerNotMember means the member an expense is for isn't in the
 	// household.
 	ErrOwnerNotMember = errors.New("owner is not a member of the household")
+
+	// ErrSplitNotMember means a member a bill is split with isn't in the
+	// household.
+	ErrSplitNotMember = errors.New("split member is not in the household")
+
+	// ErrSplitInvalid means a split's parts don't fit its mode: fewer
+	// than two or more than twenty members, a member twice, or values
+	// that aren't positive or don't add up.
+	ErrSplitInvalid = errors.New("invalid split")
+
+	// ErrSplitNotAllowed means the bill can't be split: a refund.
+	ErrSplitNotAllowed = errors.New("expense can't be split")
 )
 
 // Store persists expenses; *repositories/expenses.Repository implements it.
@@ -58,6 +71,8 @@ type Store interface {
 	SetItemCategory(ctx context.Context, householdID, itemID, categoryID pgtype.UUID) error
 	SetGroup(ctx context.Context, householdID, id, groupID pgtype.UUID) error
 	SetOwner(ctx context.Context, householdID, id, ownerID pgtype.UUID) (previous pgtype.UUID, err error)
+	SetSplit(ctx context.Context, householdID, id pgtype.UUID, mode string, parts []models.SplitPart) (before []pgtype.UUID, err error)
+	DeleteSplit(ctx context.Context, householdID, id pgtype.UUID) error
 	Delete(ctx context.Context, householdID, id pgtype.UUID) error
 	ListItems(ctx context.Context, householdID pgtype.UUID, f models.ItemFilter, limit, offset int) ([]models.ListedItem, models.Totals, error)
 	GetItem(ctx context.Context, householdID, id pgtype.UUID) (models.ListedItem, error)
@@ -80,6 +95,8 @@ type Learner interface {
 // them one; *services/notifications.Service implements it.
 type Notifier interface {
 	ExpenseAssigned(ctx context.Context, e models.Expense, actorID pgtype.UUID)
+	// ExpenseSplit tells members that a bill was split with them.
+	ExpenseSplit(ctx context.Context, e models.Expense, actorID pgtype.UUID, userIDs []pgtype.UUID)
 }
 
 // Service records and categorizes expenses. Every method acts for a
@@ -201,6 +218,51 @@ func (s *Service) SetOwner(ctx context.Context, sc models.Scope, id, ownerID pgt
 	s.notify(ctx, sc, e)
 
 	return nil
+}
+
+// SetSplit splits one of the household's bills among members by mode
+// (split.ModeEqual, ModePercent or ModeAmounts), replacing any earlier
+// split, and returns it. Members who weren't part of it before are
+// notified, except the member acting and the owner. Members outside the
+// household are ErrSplitNotMember, parts that don't fit ErrSplitInvalid,
+// a refund ErrSplitNotAllowed.
+func (s *Service) SetSplit(ctx context.Context, sc models.Scope, id pgtype.UUID, mode string, parts []models.SplitPart) (models.Expense, error) {
+	before, err := s.store.SetSplit(ctx, sc.HouseholdID, id, mode, parts)
+	switch {
+	case errors.Is(err, expensesrepo.ErrNotMember):
+		return models.Expense{}, ErrSplitNotMember
+	case errors.Is(err, expensesrepo.ErrSplitInvalid):
+		return models.Expense{}, ErrSplitInvalid
+	case errors.Is(err, expensesrepo.ErrSplitNotAllowed):
+		return models.Expense{}, ErrSplitNotAllowed
+	case err != nil:
+		return models.Expense{}, translate(err)
+	}
+
+	e, err := s.Get(ctx, sc, id)
+	if err != nil {
+		return models.Expense{}, err
+	}
+
+	if s.Notifier != nil && e.Split != nil {
+		var added []pgtype.UUID
+		for _, p := range e.Split.Parts {
+			if p.UserID != sc.UserID && p.UserID != e.OwnerID && !slices.Contains(before, p.UserID) {
+				added = append(added, p.UserID)
+			}
+		}
+
+		if len(added) > 0 {
+			s.Notifier.ExpenseSplit(ctx, e, sc.UserID, added)
+		}
+	}
+
+	return e, nil
+}
+
+// DeleteSplit ends a bill's split: all of it is its owner's again.
+func (s *Service) DeleteSplit(ctx context.Context, sc models.Scope, id pgtype.UUID) error {
+	return translate(s.store.DeleteSplit(ctx, sc.HouseholdID, id))
 }
 
 // notify tells e's owner the member added it for them or gave it to them,

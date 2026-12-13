@@ -236,7 +236,8 @@ to 0.0.19 or later `docs/upgrade/0.0.19.sql` (email; existing accounts
 are marked confirmed), to 0.0.20 or later `docs/upgrade/0.0.20.sql`
 (expenses added for another household member), and to 1.0.0 or later
 `docs/upgrade/1.0.0.sql` (personal data exports, account deletion, and
-choosing which notifications reach the inbox).
+choosing which notifications reach the inbox), and to 1.1.0 or later
+`docs/upgrade/1.1.0.sql` (splitting a bill among household members).
 Run the files in order, skipping those for versions you already have.
 
 ## Backups

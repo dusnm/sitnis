@@ -15,6 +15,7 @@ import (
 
 	"sitnis/pkg/dto"
 	"sitnis/pkg/models"
+	"sitnis/pkg/split"
 )
 
 // MaxItems limits the items in one expense.
@@ -227,7 +228,87 @@ type Expense struct {
 	// units of Currency, an expense without items counting as one; absent
 	// without them.
 	MatchedTotal *int64 `json:"matched_total,omitempty"`
+	// Split is how the bill is divided among household members; absent
+	// when it isn't.
+	Split *Split `json:"split,omitempty"`
+	// Portion, in a list filtered by owner_id, is that member's part of
+	// the bill in minor units of Currency: Total unless it is split.
+	// Absent otherwise.
+	Portion *int64 `json:"portion,omitempty"`
 } //	@name	Expense
+
+// Split is a bill divided among household members; each one's part
+// counts as their spending. The owner's part is what the others' leave.
+type Split struct {
+	Mode  string      `json:"mode" enums:"equal,percent,amounts" example:"equal"`
+	Parts []SplitPart `json:"parts"`
+} //	@name	ExpenseSplit
+
+// SplitPart is one member's part of a split bill.
+type SplitPart struct {
+	UserID string `json:"user_id" format:"uuid"`
+	// Value is what was chosen: 1 for an equal split, basis points for
+	// percentages (2500 = 25 %), minor units for amounts.
+	Value int64 `json:"value" example:"1"`
+	// Amount is the member's part, in minor units of the bill's currency.
+	Amount int64 `json:"amount" example:"100000"`
+} //	@name	ExpenseSplitPart
+
+// SetSplitRequest is the body of PUT /api/v1/expenses/{id}/split.
+type SetSplitRequest struct {
+	// Mode is how Parts' values are read: "equal" (values are ignored),
+	// "percent" (basis points adding up to 10000) or "amounts" (minor
+	// units adding up to the bill's total).
+	Mode  string             `json:"mode" validate:"required" enums:"equal,percent,amounts" example:"equal"`
+	Parts []SetSplitPartBody `json:"parts" validate:"required"`
+} //	@name	SetExpenseSplitRequest
+
+// SetSplitPartBody is one member of a split being set.
+type SetSplitPartBody struct {
+	UserID string `json:"user_id" validate:"required" format:"uuid"`
+	Value  int64  `json:"value" example:"1"`
+} //	@name	SetExpenseSplitPart
+
+// Validate implements sienna.Validator.
+func (r SetSplitRequest) Validate() error {
+	var v sienna.ValidationError
+	if !split.Valid(r.Mode) {
+		v.Add("/mode", "must be equal, percent or amounts")
+	}
+
+	if len(r.Parts) < split.MinParts || len(r.Parts) > split.MaxParts {
+		v.Add("/parts", fmt.Sprintf("must name %d to %d members", split.MinParts, split.MaxParts))
+	}
+
+	for i, p := range r.Parts {
+		checkID(&v, fmt.Sprintf("/parts/%d/user_id", i), p.UserID)
+		if r.Mode != split.ModeEqual && p.Value <= 0 {
+			v.Add(fmt.Sprintf("/parts/%d/value", i), "must be positive")
+		}
+	}
+
+	return v.Err()
+}
+
+// ToModel converts a validated request into the split's parts.
+func (r SetSplitRequest) ToModel() ([]models.SplitPart, error) {
+	out := make([]models.SplitPart, len(r.Parts))
+	for i, p := range r.Parts {
+		id, err := dto.ParseID(p.UserID)
+		if err != nil {
+			return nil, err
+		}
+
+		w := p.Value
+		if r.Mode == split.ModeEqual {
+			w = 1
+		}
+
+		out[i] = models.SplitPart{UserID: id, Weight: w}
+	}
+
+	return out, nil
+}
 
 // Item is an expense item in API responses.
 type Item struct {
@@ -272,6 +353,20 @@ func FromModel(e models.Expense) Expense {
 	if e.Matched != nil {
 		m := int64(*e.Matched)
 		out.MatchedTotal = &m
+	}
+
+	if e.Portion != nil {
+		p := int64(*e.Portion)
+		out.Portion = &p
+	}
+
+	if e.Split != nil {
+		out.Split = &Split{Mode: e.Split.Mode, Parts: make([]SplitPart, 0, len(e.Split.Parts))}
+		for _, p := range e.Split.Parts {
+			out.Split.Parts = append(out.Split.Parts, SplitPart{
+				UserID: dto.FormatID(p.UserID), Value: p.Weight, Amount: int64(p.Amount),
+			})
+		}
 	}
 
 	for _, it := range e.Items {
@@ -435,6 +530,9 @@ type Sum struct {
 	// MatchedTotal, on expenses filtered by items, is the sum of the
 	// matching items.
 	MatchedTotal *int64 `json:"matched_total,omitempty" example:"812300"`
+	// Portion, on a list filtered by owner_id, is the sum of that
+	// member's parts of the rows (see Expense.Portion).
+	Portion *int64 `json:"portion,omitempty" example:"4012300"`
 } //	@name	Sum
 
 // ListMeta is what the expense and item lists add to their page's meta:
@@ -460,6 +558,11 @@ func FromTotals(t models.Totals) ListMeta {
 		if s.Matched != nil {
 			m := int64(*s.Matched)
 			sum.MatchedTotal = &m
+		}
+
+		if s.Portion != nil {
+			p := int64(*s.Portion)
+			sum.Portion = &p
 		}
 
 		out.Sums = append(out.Sums, sum)

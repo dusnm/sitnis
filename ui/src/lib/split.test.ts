@@ -1,0 +1,65 @@
+import { describe, expect, it } from 'vitest';
+import { amounts, formatPercent, parsePercent, remaining, splitOrder, splitSummary, valid } from './split';
+
+describe('amounts', () => {
+	it('matches the server', () => {
+		expect(amounts(300000, [1, 1, 1])).toEqual([100000, 100000, 100000]);
+		expect(amounts(100, [1, 1, 1])).toEqual([34, 33, 33]);
+		expect(amounts(200, [1, 1, 1])).toEqual([67, 67, 66]);
+		expect(amounts(100, [3334, 3333, 3333])).toEqual([34, 33, 33]);
+		expect(amounts(1001, [600, 300, 100])).toEqual([601, 300, 100]);
+		expect(amounts(9_000_000_000_000, [9_000_000_000_000 - 1, 1])).toEqual([9_000_000_000_000 - 1, 1]);
+	});
+
+	it('adds up to the total', () => {
+		for (const total of [1, 7, 99, 100000, 123457]) {
+			const parts = amounts(total, [3, 5, 7, 11]);
+			expect(parts.reduce((a, b) => a + b, 0)).toBe(total);
+		}
+	});
+
+	it('gives nothing of nothing', () => {
+		expect(amounts(0, [1, 1])).toEqual([0, 0]);
+		expect(amounts(100, [])).toEqual([]);
+	});
+});
+
+describe('splitOrder', () => {
+	it('puts the owner first, then by ID', () => {
+		expect(splitOrder('b', ['c', 'a', 'b'])).toEqual(['b', 'a', 'c']);
+	});
+});
+
+describe('percentages', () => {
+	it('reads and writes basis points', () => {
+		expect(parsePercent('25')).toBe(2500);
+		expect(parsePercent('33,33')).toBe(3333);
+		expect(parsePercent('12.5 %')).toBe(1250);
+		expect(parsePercent('1,234')).toBeNull();
+		expect(parsePercent('x')).toBeNull();
+		expect(formatPercent(3333)).toBe('33,33');
+		expect(formatPercent(2500)).toBe('25');
+		expect(formatPercent(1250)).toBe('12,5');
+	});
+});
+
+describe('valid', () => {
+	it('needs two members and values that add up', () => {
+		expect(valid('equal', 100, [1, 1])).toBe(true);
+		expect(valid('equal', 100, [1])).toBe(false);
+		expect(valid('equal', -100, [1, 1])).toBe(false);
+		expect(valid('percent', 100, [5000, 5000])).toBe(true);
+		expect(valid('percent', 100, [5000, 4000])).toBe(false);
+		expect(valid('amounts', 100, [60, 40])).toBe(true);
+		expect(valid('amounts', 100, [100, 0])).toBe(false);
+		expect(remaining('amounts', 100, [60, 30])).toBe(10);
+		expect(remaining('percent', 100, [6000, 5000])).toBe(-1000);
+	});
+});
+
+describe('splitSummary', () => {
+	it('names the mode and the members', () => {
+		expect(splitSummary('equal', 3)).toBe('Podeljeno jednako na 3 člana');
+		expect(splitSummary('percent', 5)).toBe('Podeljeno po procentima na 5 članova');
+	});
+});

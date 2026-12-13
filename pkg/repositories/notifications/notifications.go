@@ -29,7 +29,8 @@ func (r *Repository) List(ctx context.Context, userID pgtype.UUID, limit int) ([
 	rows, err := r.db.Query(ctx, `
 		SELECT n.id, n.user_id, n.kind, n.created_at, n.read_at, n.report_id, m.month, COALESCE(m.scope, ''),
 			n.expense_id, COALESCE(e.merchant, ''), COALESCE(e.total, 0), COALESCE(e.currency, ''),
-			n.actor_id, COALESCE(a.display_name, ''), n.export_id, x.expires_at
+			n.actor_id, COALESCE(a.display_name, ''), n.export_id, x.expires_at,
+			CASE WHEN n.kind = 'expense_split' AND e.id IS NOT NULL THEN `+repositories.Portion("e", "n.user_id")+` END
 		FROM notifications n
 		LEFT JOIN monthly_reports m ON m.id = n.report_id
 		LEFT JOIN expenses e ON e.id = n.expense_id
@@ -47,9 +48,15 @@ func (r *Repository) List(ctx context.Context, userID pgtype.UUID, limit int) ([
 		var read pgtype.Timestamptz
 		var month pgtype.Date
 		var expires pgtype.Timestamptz
+		var portion pgtype.Int8
 		err := row.Scan(&n.ID, &n.UserID, &n.Kind, &n.CreatedAt, &read, &n.ReportID, &month, &n.ReportScope,
-			&n.Expense.ID, &n.Expense.Merchant, &n.Expense.Total, &n.Expense.Currency, &n.ActorID, &n.ActorName, &n.ExportID, &expires)
+			&n.Expense.ID, &n.Expense.Merchant, &n.Expense.Total, &n.Expense.Currency, &n.ActorID, &n.ActorName, &n.ExportID, &expires,
+			&portion)
 		n.ReadAt, n.ReportMonth, n.ExportExpiresAt = read.Time, month.Time, expires.Time
+		if portion.Valid {
+			a := models.Amount(portion.Int64)
+			n.Expense.Portion = &a
+		}
 
 		return n, err
 	})
@@ -60,12 +67,22 @@ func (r *Repository) List(ctx context.Context, userID pgtype.UUID, limit int) ([
 // (users.app_expenses). It returns the actor's display name and whether
 // it was added.
 func (r *Repository) AddExpenseAssigned(ctx context.Context, userID, expenseID, actorID pgtype.UUID) (string, bool, error) {
+	return r.addExpense(ctx, models.NotifyExpenseAssigned, userID, expenseID, actorID)
+}
+
+// AddExpenseSplit puts a NotifyExpenseSplit about the expense in the
+// user's inbox, as AddExpenseAssigned does; the same setting covers both.
+func (r *Repository) AddExpenseSplit(ctx context.Context, userID, expenseID, actorID pgtype.UUID) (string, bool, error) {
+	return r.addExpense(ctx, models.NotifyExpenseSplit, userID, expenseID, actorID)
+}
+
+func (r *Repository) addExpense(ctx context.Context, kind models.NotificationKind, userID, expenseID, actorID pgtype.UUID) (string, bool, error) {
 	var name string
 	err := r.db.QueryRow(ctx, `
 		INSERT INTO notifications (user_id, kind, expense_id, actor_id)
 		SELECT $1, $2, $3, $4 FROM users WHERE id = $1 AND app_expenses
 		RETURNING COALESCE((SELECT display_name FROM users WHERE id = $4), '')`,
-		userID, models.NotifyExpenseAssigned, expenseID, actorID).Scan(&name)
+		userID, kind, expenseID, actorID).Scan(&name)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", false, nil
 	}

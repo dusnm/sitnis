@@ -12,6 +12,7 @@ import (
 	_ "embed"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/signintech/gopdf"
@@ -105,6 +106,10 @@ type Expense struct {
 	Member, AddedBy string
 	Total           int64
 	Currency        string
+	// Part is the report's member's part of a bill split among members,
+	// in Currency; set in a personal report when it differs from Total.
+	Part    int64
+	HasPart bool
 	// Converted is Total in the report's currency; Converted is only
 	// meaningful when HasConverted is set and Currency differs.
 	Converted    int64
@@ -618,9 +623,23 @@ func (o *doc) expense(e Expense) {
 	first := max(min(len(e.Items), 3), 1)
 	o.need(30 + 14 + float64(first)*lineH)
 
+	// The line under the title: whose it is in a household report, the
+	// member's part of a split bill in a personal one.
+	var sub []string
+	if e.Member != "" {
+		line := "Član: " + e.Member
+		if e.AddedBy != "" {
+			line += " · uneo/la " + e.AddedBy
+		}
+		sub = append(sub, line)
+	}
+	if e.HasPart {
+		sub = append(sub, "Podeljen račun · vaš deo "+Money(e.Part, e.Currency))
+	}
+
 	title := func(cont bool) {
 		h := 24.0
-		if e.Member != "" {
+		if len(sub) > 0 {
 			h = 32
 		}
 
@@ -637,14 +656,10 @@ func (o *doc) expense(e Expense) {
 		}
 		o.text(marginX+10, o.y+6, o.fit(label, contentW-o.width(total)-34))
 
-		if e.Member != "" {
+		if len(sub) > 0 {
 			o.font(false, 8)
 			o.color(muted)
-			line := "Član: " + e.Member
-			if e.AddedBy != "" {
-				line += " · uneo/la " + e.AddedBy
-			}
-			o.text(marginX+10, o.y+19, o.fit(line, contentW-20))
+			o.text(marginX+10, o.y+19, o.fit(strings.Join(sub, " · "), contentW-20))
 		}
 
 		o.y += h + 4

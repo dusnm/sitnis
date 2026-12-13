@@ -186,6 +186,10 @@ type ItemDetails struct {
 	// absent without one.
 	CategoryGroupID   string `json:"category_group_id,omitempty" format:"uuid"`
 	CategoryGroupName string `json:"category_group_name,omitempty"`
+	// Portion, in a list filtered by owner_id, is that member's part of
+	// the line: all of it, or in proportion to their part of a split
+	// bill. Absent otherwise.
+	Portion *int64 `json:"portion,omitempty"`
 } //	@name	ItemDetails
 
 // Merchant is who an expense was paid to; an expense entered by hand has a
@@ -199,6 +203,16 @@ type Merchant struct {
 
 // FromListedItem converts a listed item for an API response.
 func FromListedItem(it models.ListedItem) ItemDetails {
+	out := fromListedItem(it)
+	if it.Portion != nil {
+		p := int64(*it.Portion)
+		out.Portion = &p
+	}
+
+	return out
+}
+
+func fromListedItem(it models.ListedItem) ItemDetails {
 	if it.Missing {
 		return ItemDetails{
 			ExpenseID:         dto.FormatID(it.ExpenseID),

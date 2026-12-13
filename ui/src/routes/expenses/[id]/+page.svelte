@@ -1,5 +1,8 @@
 <script lang="ts">
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+	import Split from '@lucide/svelte/icons/split';
+	import Avatar from '#lib/components/Avatar.svelte';
+	import SplitDialog from '#lib/components/SplitDialog.svelte';
 	import { ask } from '#lib/dialog.svelte.ts';
 	import Skeleton from '#lib/components/Skeleton.svelte';
 	import { goto } from '$app/navigation';
@@ -11,7 +14,8 @@
 	import MemberSelect from '#lib/components/MemberSelect.svelte';
 	import Money from '#lib/components/Money.svelte';
 	import { dateTime, money, quantity } from '#lib/format.ts';
-	import { addedByNote } from '#lib/members.ts';
+	import { addedByNote, memberName } from '#lib/members.ts';
+	import { splitSummary } from '#lib/split.ts';
 	import { message } from '#lib/messages.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import type { Expense } from '#lib/types.ts';
@@ -125,6 +129,11 @@
 	}
 
 	const shared = $derived((session.household?.members.length ?? 0) > 1);
+
+	// Splitting the bill among members; refunds can't be split.
+	let splitting = $state(false);
+	const canSplit = $derived(shared && !!expense && expense.total > 0);
+	const photoOf = (id: string) => session.household?.members.find((m) => m.user_id === id)?.photo_version;
 </script>
 
 <svelte:head><title>{expense?.merchant || 'Trošak'} · Sitniš</title></svelte:head>
@@ -152,6 +161,27 @@
 			</div>
 			<div class="total num"><Money amount={expense.total} currency={expense.currency} big /></div>
 		</div>
+
+		{#if expense.split}
+			<div class="split stack">
+				<div class="spread">
+					<span class="small muted iconic"><Split size={16} aria-hidden="true" /> {splitSummary(expense.split.mode, expense.split.parts.length)}</span>
+					{#if canSplit}<button class="btn small" onclick={() => (splitting = true)}>Izmeni podelu</button>{/if}
+				</div>
+				<ul class="parts">
+					{#each expense.split.parts as p (p.user_id)}
+						{@const name = memberName(session.household, p.user_id)}
+						<li>
+							<Avatar userID={p.user_id} version={photoOf(p.user_id)} {name} size={24} />
+							<span class="who">{name}{p.user_id === session.userID ? ' (vi)' : ''}</span>
+							<span class="num"><Money amount={p.amount} currency={expense.currency} /></span>
+						</li>
+					{/each}
+				</ul>
+			</div>
+		{:else if canSplit}
+			<div><button class="btn small iconic" onclick={() => (splitting = true)}><Split size={16} aria-hidden="true" /> Podeli račun</button></div>
+		{/if}
 
 		{#if expense.invoice_number}
 			<div class="small muted">
@@ -206,6 +236,15 @@
 		{#if !expense.invoice_number}<a class="btn" href={`/expenses/${expense.id}/edit`}>Izmeni</a>{/if}
 		<button class="btn danger" onclick={remove}>Obriši</button>
 	</div>
+	<SplitDialog
+		open={splitting}
+		{expense}
+		onclose={() => (splitting = false)}
+		onsaved={(e) => {
+			expense = e;
+			splitting = false;
+		}}
+	/>
 {:else if !error}
 	<Skeleton variant="card" />
 {/if}
@@ -221,6 +260,38 @@
 
 	h1 {
 		margin: 0 0 4px;
+	}
+
+	.split {
+		border-top: 1px solid var(--border);
+		padding-top: 12px;
+		gap: 8px;
+	}
+
+	.parts {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		gap: 6px;
+	}
+
+	.parts li {
+		display: grid;
+		grid-template-columns: auto 1fr auto;
+		align-items: center;
+		gap: 10px;
+	}
+
+	.parts .who {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.parts .num {
+		font-weight: 600;
 	}
 
 	.top {

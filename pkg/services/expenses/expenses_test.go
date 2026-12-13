@@ -53,6 +53,55 @@ func (f *fakeStore) SetOwner(_ context.Context, _, id, ownerID pgtype.UUID) (pgt
 	return e.OwnerID, nil
 }
 
+// SetSplit stores the split with equal amounts (enough for the service's
+// tests) and returns who was in it before.
+func (f *fakeStore) SetSplit(_ context.Context, _, id pgtype.UUID, mode string, parts []models.SplitPart) ([]pgtype.UUID, error) {
+	e, ok := f.stored[id]
+	switch {
+	case f.err != nil:
+		return nil, f.err
+	case !ok:
+		return nil, repositories.ErrNotFound
+	case e.Total <= 0:
+		return nil, expensesrepo.ErrSplitNotAllowed
+	case len(parts) < 2:
+		return nil, expensesrepo.ErrSplitInvalid
+	}
+
+	var before []pgtype.UUID
+	if e.Split != nil {
+		for _, p := range e.Split.Parts {
+			before = append(before, p.UserID)
+		}
+	}
+
+	sp := &models.Split{Mode: mode}
+	for _, p := range parts {
+		if !f.members[p.UserID] {
+			return nil, expensesrepo.ErrNotMember
+		}
+		p.Amount = e.Total / models.Amount(len(parts))
+		sp.Parts = append(sp.Parts, p)
+	}
+
+	e.Split = sp
+	f.stored[id] = e
+
+	return before, nil
+}
+
+func (f *fakeStore) DeleteSplit(_ context.Context, _, id pgtype.UUID) error {
+	e, ok := f.stored[id]
+	if !ok {
+		return repositories.ErrNotFound
+	}
+
+	e.Split = nil
+	f.stored[id] = e
+
+	return nil
+}
+
 func (f *fakeStore) SetGroup(_ context.Context, _, id, groupID pgtype.UUID) error {
 	e, ok := f.stored[id]
 	switch {
@@ -175,14 +224,20 @@ func (f *fakeCategories) GroupExists(_ context.Context, _, id pgtype.UUID) (bool
 	return f.owned[id], nil
 }
 
-// notifier records the expenses it was told about, with their actors.
+// notifier records the expenses it was told about, with their actors,
+// and the members told about splits.
 type notifier struct {
 	told   []models.Expense
 	actors []pgtype.UUID
+	split  []pgtype.UUID
 }
 
 func (n *notifier) ExpenseAssigned(_ context.Context, e models.Expense, actorID pgtype.UUID) {
 	n.told, n.actors = append(n.told, e), append(n.actors, actorID)
+}
+
+func (n *notifier) ExpenseSplit(_ context.Context, _ models.Expense, _ pgtype.UUID, userIDs []pgtype.UUID) {
+	n.split = append(n.split, userIDs...)
 }
 
 var (
@@ -470,6 +525,73 @@ func TestSetOwner(t *testing.T) {
 	}
 
 	if err := svc.SetOwner(t.Context(), owner, models.NewID(), other); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unknown expense: %v", err)
+	}
+}
+
+func TestSetSplit(t *testing.T) {
+	store, cats := newStore(), &fakeCategories{}
+	third := models.NewID()
+	store.members[third] = true
+	n := &notifier{}
+	svc := New(store, cats)
+	svc.Notifier = n
+
+	e := own(models.Expense{ID: models.NewID(), HouseholdID: owner.HouseholdID, Total: 300}, owner.UserID)
+	store.stored[e.ID] = e
+
+	parts := []models.SplitPart{{UserID: owner.UserID, Weight: 1}, {UserID: other, Weight: 1}}
+	got, err := svc.SetSplit(t.Context(), owner, e.ID, "equal", parts)
+	if err != nil || got.Split == nil || len(got.Split.Parts) != 2 {
+		t.Fatalf("split %+v: %v", got.Split, err)
+	}
+
+	// The other member is told; the owner acting isn't.
+	if len(n.split) != 1 || n.split[0] != other {
+		t.Fatalf("told %v", n.split)
+	}
+
+	// Adding a third member tells only them.
+	parts = append(parts, models.SplitPart{UserID: third, Weight: 1})
+	if _, err := svc.SetSplit(t.Context(), owner, e.ID, "equal", parts); err != nil {
+		t.Fatal(err)
+	}
+
+	if len(n.split) != 2 || n.split[1] != third {
+		t.Fatalf("told %v", n.split)
+	}
+
+	// Another member splitting it doesn't tell themself or the owner.
+	n.split = nil
+	if err := svc.DeleteSplit(t.Context(), owner, e.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	byOther := models.Scope{UserID: other, HouseholdID: owner.HouseholdID}
+	if _, err := svc.SetSplit(t.Context(), byOther, e.ID, "equal", parts); err != nil {
+		t.Fatal(err)
+	}
+
+	if len(n.split) != 1 || n.split[0] != third {
+		t.Fatalf("told %v", n.split)
+	}
+
+	if _, err := svc.SetSplit(t.Context(), owner, e.ID, "equal",
+		[]models.SplitPart{{UserID: owner.UserID, Weight: 1}, {UserID: unknown, Weight: 1}}); !errors.Is(err, ErrSplitNotMember) {
+		t.Fatalf("non-member: %v", err)
+	}
+
+	if _, err := svc.SetSplit(t.Context(), owner, e.ID, "equal", parts[:1]); !errors.Is(err, ErrSplitInvalid) {
+		t.Fatalf("one member: %v", err)
+	}
+
+	refund := own(models.Expense{ID: models.NewID(), HouseholdID: owner.HouseholdID, Total: -100}, owner.UserID)
+	store.stored[refund.ID] = refund
+	if _, err := svc.SetSplit(t.Context(), owner, refund.ID, "equal", parts); !errors.Is(err, ErrSplitNotAllowed) {
+		t.Fatalf("refund: %v", err)
+	}
+
+	if _, err := svc.SetSplit(t.Context(), owner, models.NewID(), "equal", parts); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unknown expense: %v", err)
 	}
 }

@@ -1,15 +1,23 @@
 <script lang="ts">
 	// Above a filtered list (Računi, Stavke): how many match and their total
 	// over every page, in the user's currency; on Računi filtered by items,
-	// also the part that's those items. Amounts in currencies without a rate
-	// follow in their own.
+	// also the part that's those items; filtered by member, what their parts
+	// of split bills come to. Amounts in currencies without a rate follow in
+	// their own.
 	import BigMoney from '#lib/components/BigMoney.svelte';
 	import { money } from '#lib/format.ts';
 	import { rates, sumIn, type SumIn } from '#lib/rates.svelte.ts';
+	import { memberName } from '#lib/members.ts';
+	import { session } from '#lib/session.svelte.ts';
 	import type { Sum } from '#lib/types.ts';
 	import { viewCurrency } from '#lib/view.svelte.ts';
 
-	let { label, sums, loading = false }: { label: string; sums: Sum[]; loading?: boolean } = $props();
+	let {
+		label,
+		sums,
+		loading = false,
+		member = ''
+	}: { label: string; sums: Sum[]; loading?: boolean; member?: string } = $props();
 
 	const RATE_NOTE = '* Iznosi u stranim valutama preračunati su po srednjem kursu NBS.';
 
@@ -21,6 +29,12 @@
 	);
 	// The part is worth showing only when it's less than the whole.
 	const partial = $derived(!!matched && sums.some((s) => (s.matched_total ?? 0) !== s.total));
+	// Filtered by member: their parts, when split bills make them differ.
+	const portion = $derived(
+		sums.some((s) => s.portion !== undefined && s.portion !== s.total)
+			? sumIn(rates.list, sums.map((s) => [s.currency, s.portion ?? s.total]), viewCurrency())
+			: null
+	);
 </script>
 
 {#snippet amount(t: SumIn, big: boolean)}
@@ -40,6 +54,12 @@
 		<div class="spread small muted">
 			<span>od toga stavke za ove filtere</span>
 			<span class="num" title={matched.main?.converted ? RATE_NOTE : undefined}>{@render amount(matched, false)}</span>
+		</div>
+	{/if}
+	{#if portion}
+		<div class="spread small muted">
+			<span>{member === session.userID ? 'od toga vaš deo' : `od toga deo: ${memberName(session.household, member)}`}</span>
+			<span class="num" title={portion.main?.converted ? RATE_NOTE : undefined}>{@render amount(portion, false)}</span>
 		</div>
 	{/if}
 </div>

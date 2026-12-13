@@ -47,10 +47,12 @@ type Profile struct {
 	PhotoKey string
 }
 
-// Expense roles: the user's own, or one they added for another member.
+// Expense roles: the user's own, one they added for another member, or
+// another member's bill split with them.
 const (
 	RoleOwner    = "owner"
 	RoleAddedFor = "added_for"
+	RoleSplit    = "split"
 )
 
 // Expense is an expense the user owns, or added for another member.
@@ -72,6 +74,20 @@ type Expense struct {
 	// GroupID is the group a receipt without items is counted in.
 	GroupID pgtype.UUID
 	Items   []Item
+	// YourPart is the user's part of the bill (Total when it isn't split,
+	// 0 for one they added for someone else and have no part of).
+	YourPart int64
+	// SplitMode and Split are how the bill is split among members, the
+	// owner first; "" and nil when it isn't.
+	SplitMode string
+	Split     []SplitShare
+}
+
+// SplitShare is a member's part of a split bill.
+type SplitShare struct {
+	// Name is the member's display name.
+	Name   string
+	Amount int64
 }
 
 // Item is a line of an expense.
@@ -197,15 +213,17 @@ func profile(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, d *Data) error 
 	return repositories.NotFound(err)
 }
 
-// exported are the expenses an export holds: the user's own, and those
-// they added for others.
-const exported = `(e.owner_id = $1 OR e.added_by = $1)`
+// exported are the expenses an export holds: the user's own, those they
+// added for others, and others' bills split with them.
+var exported = `(e.added_by = $1 OR ` + repositories.Involves("e", "$1") + `)`
 
 func expenseList(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, d *Data) error {
 	rows, err := tx.Query(ctx, `
-		SELECT e.id, CASE WHEN e.owner_id = $1 THEN '`+RoleOwner+`' ELSE '`+RoleAddedFor+`' END,
+		SELECT e.id, CASE WHEN e.owner_id = $1 THEN '`+RoleOwner+`'
+				WHEN `+repositories.Involves("e", "$1")+` THEN '`+RoleSplit+`' ELSE '`+RoleAddedFor+`' END,
 			o.display_name, COALESCE(a.display_name, ''), e.merchant, COALESCE(e.tax_id, ''), COALESCE(e.location, ''),
-			e.issued_at, e.total, e.currency, COALESCE(e.invoice_number, ''), COALESCE(e.url, ''), e.category_group_id
+			e.issued_at, e.total, e.currency, COALESCE(e.invoice_number, ''), COALESCE(e.url, ''), e.category_group_id,
+			`+repositories.Portion("e", "$1")+`, COALESCE(e.split_mode, '')
 		FROM expenses e
 		JOIN users o ON o.id = e.owner_id
 		LEFT JOIN users a ON a.id = e.added_by
@@ -218,9 +236,48 @@ func expenseList(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, d *Data) er
 	d.Expenses, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (Expense, error) {
 		var e Expense
 		err := row.Scan(&e.ID, &e.Role, &e.OwnerName, &e.AddedByName, &e.Merchant, &e.TaxID, &e.Location,
-			&e.IssuedAt, &e.Total, &e.Currency, &e.InvoiceNumber, &e.URL, &e.GroupID)
+			&e.IssuedAt, &e.Total, &e.Currency, &e.InvoiceNumber, &e.URL, &e.GroupID, &e.YourPart, &e.SplitMode)
 
 		return e, err
+	})
+	if err != nil {
+		return err
+	}
+
+	return splitShares(ctx, tx, userID, d)
+}
+
+// splitShares fills in the members' parts of the split bills, the owner
+// first; the owner's is what the others' leave.
+func splitShares(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, d *Data) error {
+	index := make(map[pgtype.UUID]int, len(d.Expenses))
+	for i, e := range d.Expenses {
+		index[e.ID] = i
+	}
+
+	rows, err := tx.Query(ctx, `
+		SELECT s.expense_id, u.display_name,
+			CASE WHEN s.user_id = e.owner_id
+				THEN e.total - (SELECT COALESCE(sum(o.amount), 0) FROM expense_splits o
+					WHERE o.expense_id = e.id AND o.user_id <> e.owner_id)
+				ELSE s.amount END
+		FROM expense_splits s
+		JOIN expenses e ON e.id = s.expense_id
+		JOIN users u ON u.id = s.user_id
+		WHERE `+exported+`
+		ORDER BY s.expense_id, s.user_id = e.owner_id DESC, s.user_id`, userID)
+	if err != nil {
+		return err
+	}
+
+	var expenseID pgtype.UUID
+	var sh SplitShare
+	_, err = pgx.ForEachRow(rows, []any{&expenseID, &sh.Name, &sh.Amount}, func() error {
+		if i, ok := index[expenseID]; ok {
+			d.Expenses[i].Split = append(d.Expenses[i].Split, sh)
+		}
+
+		return nil
 	})
 
 	return err

@@ -341,6 +341,18 @@ definitions:
       owner_id:
         description: OwnerID is the household member whose expense it is.
         type: string
+      portion:
+        description: |-
+          Portion, in a list filtered by owner_id, is that member's part of
+          the bill in minor units of Currency: Total unless it is split.
+          Absent otherwise.
+        type: integer
+      split:
+        allOf:
+        - $ref: '#/definitions/ExpenseSplit'
+        description: |-
+          Split is how the bill is divided among household members; absent
+          when it isn't.
       tax_id:
         type: string
       total:
@@ -385,6 +397,36 @@ definitions:
       quantity_milli:
         type: integer
       total:
+        type: integer
+    type: object
+  ExpenseSplit:
+    properties:
+      mode:
+        enum:
+        - equal
+        - percent
+        - amounts
+        example: equal
+        type: string
+      parts:
+        items:
+          $ref: '#/definitions/ExpenseSplitPart'
+        type: array
+    type: object
+  ExpenseSplitPart:
+    properties:
+      amount:
+        description: Amount is the member's part, in minor units of the bill's currency.
+        example: 100000
+        type: integer
+      user_id:
+        format: uuid
+        type: string
+      value:
+        description: |-
+          Value is what was chosen: 1 for an equal split, basis points for
+          percentages (2500 = 25 %), minor units for amounts.
+        example: 1
         type: integer
     type: object
   FieldError:
@@ -514,6 +556,12 @@ definitions:
           OwnerID is the household member whose expense it is, AddedBy who
           entered it (absent once they deleted their account).
         type: string
+      portion:
+        description: |-
+          Portion, in a list filtered by owner_id, is that member's part of
+          the line: all of it, or in proportion to their part of a split
+          bill. Absent otherwise.
+        type: integer
       quantity_milli:
         description: QuantityMilli is in thousandths (1.5 kg = 1500).
         type: integer
@@ -642,6 +690,7 @@ definitions:
         - monthly_report
         - expense_assigned
         - data_export
+        - expense_split
         example: monthly_report
         type: string
       read_at:
@@ -671,6 +720,12 @@ definitions:
       merchant:
         example: Maxi
         type: string
+      portion:
+        description: |-
+          Portion is the user's part of a split bill (expense_split only),
+          in minor units of Currency.
+        example: 62500
+        type: integer
       total:
         description: Total is in minor units of Currency.
         example: 125000
@@ -1045,6 +1100,38 @@ definitions:
     required:
     - owner_id
     type: object
+  SetExpenseSplitPart:
+    properties:
+      user_id:
+        format: uuid
+        type: string
+      value:
+        example: 1
+        type: integer
+    required:
+    - user_id
+    type: object
+  SetExpenseSplitRequest:
+    properties:
+      mode:
+        description: |-
+          Mode is how Parts' values are read: "equal" (values are ignored),
+          "percent" (basis points adding up to 10000) or "amounts" (minor
+          units adding up to the bill's total).
+        enum:
+        - equal
+        - percent
+        - amounts
+        example: equal
+        type: string
+      parts:
+        items:
+          $ref: '#/definitions/SetExpenseSplitPart'
+        type: array
+    required:
+    - mode
+    - parts
+    type: object
   SetItemCategoryRequest:
     properties:
       category_id:
@@ -1327,6 +1414,12 @@ definitions:
           MatchedTotal, on expenses filtered by items, is the sum of the
           matching items.
         example: 812300
+        type: integer
+      portion:
+        description: |-
+          Portion, on a list filtered by owner_id, is the sum of that
+          member's parts of the rows (see Expense.Portion).
+        example: 4012300
         type: integer
       total:
         description: Total is their sum, in minor units of Currency.
@@ -2889,6 +2982,88 @@ paths:
       security:
       - BearerAuth: []
       summary: Give an expense to another member
+      tags:
+      - expenses
+  /api/v1/expenses/{id}/split:
+    delete:
+      description: 'Ends a bill''s split: all of it counts as its owner''s again.
+        Succeeds when it wasn''t split.'
+      parameters:
+      - description: Expense ID
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "404":
+          description: No such expense
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: Stop splitting a bill
+      tags:
+      - expenses
+    put:
+      consumes:
+      - application/json
+      description: 'Splits one of the household''s bills, receipt or manual, among
+        two to twenty members: equally, by percentages (values in basis points adding
+        up to 10000) or by amounts (values in minor units adding up to the total).
+        Each member''s part counts as their spending in statistics, lists filtered
+        by member and personal reports; the household''s totals don''t change. The
+        owner''s part is what the others'' parts leave, so the owner may also leave
+        themselves out. It replaces an earlier split; members newly in it are notified,
+        unless it''s you. Refunds can''t be split.'
+      parameters:
+      - description: Expense ID
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Split
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/SetExpenseSplitRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/Expense'
+              type: object
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "404":
+          description: No such expense
+          schema:
+            $ref: '#/definitions/Problem'
+        "422":
+          description: Invalid body (code validation_error), a member twice or values
+            that don't add up (code split_invalid), someone outside the household
+            (code split_not_member), or a refund (code split_not_allowed)
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: Split a bill among members
       tags:
       - expenses
   /api/v1/household:

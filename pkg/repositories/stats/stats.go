@@ -15,7 +15,7 @@ import (
 )
 
 // Filter selects expenses: a household's, issued in [From, To), and only
-// Owner's when Owner is valid.
+// the bills Owner has a part of when Owner is valid, counting that part.
 type Filter struct {
 	HouseholdID pgtype.UUID
 	Owner       pgtype.UUID
@@ -74,7 +74,7 @@ type ItemTotal struct {
 	IssuedAt  time.Time
 }
 
-// MemberTotal is spending by expenses one member added.
+// MemberTotal is one member's spending: their parts of the bills.
 type MemberTotal struct {
 	Owner    pgtype.UUID
 	Currency string
@@ -91,11 +91,22 @@ func New(db repositories.DBTX) *Repository {
 	return &Repository{db: db}
 }
 
-// scoped are the filtered expenses, as a CTE named e.
-const scoped = `e AS (
-	SELECT id, owner_id, total, currency, issued_at, tax_id, merchant, category_group_id FROM expenses
-	WHERE household_id = $1 AND issued_at >= $2 AND issued_at < $3 AND ($4::uuid IS NULL OR owner_id = $4)
+// scoped are the filtered expenses, as a CTE named e. Filtered by owner
+// ($4), they are the bills that member has a part of, and total is that
+// part (see repositories.Portion); bill is always the whole bill.
+var scoped = `e AS (
+	SELECT x.id, x.owner_id, x.total AS bill,
+		CASE WHEN $4::uuid IS NULL THEN x.total ELSE ` + repositories.Portion("x", "$4::uuid") + ` END AS total,
+		x.currency, x.issued_at, x.tax_id, x.merchant, x.category_group_id
+	FROM expenses x
+	WHERE x.household_id = $1 AND x.issued_at >= $2 AND x.issued_at < $3
+		AND ($4::uuid IS NULL OR ` + repositories.Involves("x", "$4::uuid") + `)
 )`
+
+// share is the SQL for item line i's part that is e's member's: all of
+// it unless the bill is split, else in proportion to their part.
+const share = `CASE WHEN e.total = e.bill OR e.bill = 0 THEN i.total
+	ELSE round(i.total::numeric * e.total / e.bill)::bigint END`
 
 func args(f Filter) []any {
 	var owner any
@@ -123,11 +134,24 @@ func (r *Repository) Totals(ctx context.Context, f Filter) ([]CurrencyTotal, err
 // Totals.
 func (r *Repository) Categories(ctx context.Context, f Filter) ([]CategoryTotal, error) {
 	rows, err := r.db.Query(ctx, `WITH `+scoped+`,
-		lines AS (
-			SELECT i.expense_id, i.category_id, sum(i.total) AS total
+		raw AS (
+			SELECT i.expense_id, i.category_id, sum(i.total) AS total,
+				sum(`+share+`) AS part
 			FROM expense_items i JOIN e ON e.id = i.expense_id
 			WHERE i.household_id = $1
 			GROUP BY 1, 2
+		),
+		-- A member's part of a split bill, spread over its lines: rounding
+		-- leaves a para or two, which go to the largest line when the
+		-- items make up the whole bill (else to what they don't cover).
+		lines AS (
+			SELECT r.expense_id, r.category_id,
+				r.part + CASE WHEN e.total <> e.bill
+					AND sum(r.total) OVER w = e.bill
+					AND row_number() OVER (w ORDER BY abs(r.total) DESC, r.category_id NULLS LAST) = 1
+					THEN e.total - sum(r.part) OVER w ELSE 0 END AS total
+			FROM raw r JOIN e ON e.id = r.expense_id
+			WINDOW w AS (PARTITION BY r.expense_id)
 		),
 		covered AS (SELECT expense_id, sum(total) AS total FROM lines GROUP BY 1),
 		parts AS (
@@ -190,10 +214,10 @@ func (r *Repository) Merchants(ctx context.Context, f Filter) ([]MerchantTotal, 
 func (r *Repository) TopItems(ctx context.Context, f Filter, n int) ([]ItemTotal, error) {
 	rows, err := r.db.Query(ctx, `WITH `+scoped+`,
 		ranked AS (
-			SELECT i.id, i.expense_id, i.name, i.quantity, i.total, e.currency, e.merchant, e.issued_at,
-				row_number() OVER (PARTITION BY e.currency ORDER BY i.total DESC, i.id) AS n
+			SELECT i.id, i.expense_id, i.name, i.quantity, `+share+` AS total, e.currency, e.merchant, e.issued_at,
+				row_number() OVER (PARTITION BY e.currency ORDER BY `+share+` DESC, i.id) AS n
 			FROM expense_items i JOIN e ON e.id = i.expense_id
-			WHERE i.household_id = $1 AND i.total > 0
+			WHERE i.household_id = $1 AND i.total > 0 AND `+share+` > 0
 		)
 		SELECT id, expense_id, name, quantity, total, currency, merchant, issued_at
 		FROM ranked WHERE n <= $5
@@ -205,10 +229,27 @@ func (r *Repository) TopItems(ctx context.Context, f Filter, n int) ([]ItemTotal
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[ItemTotal])
 }
 
-// Members sums spending per member who added the expenses, and currency.
+// Members sums spending per member, and currency: each member's part of
+// the bills (the whole bill for one that isn't split).
 func (r *Repository) Members(ctx context.Context, f Filter) ([]MemberTotal, error) {
-	rows, err := r.db.Query(ctx, `WITH `+scoped+`
-		SELECT owner_id, currency, sum(total)::bigint FROM e GROUP BY 1, 2`, args(f)...)
+	rows, err := r.db.Query(ctx, `WITH `+scoped+`,
+		others AS (
+			SELECT s.expense_id, sum(s.amount) AS amount
+			FROM expense_splits s JOIN e ON e.id = s.expense_id
+			WHERE s.user_id <> e.owner_id
+			GROUP BY 1
+		),
+		portions AS (
+			SELECT e.owner_id AS user_id, e.currency, e.bill - COALESCE(o.amount, 0) AS amount
+			FROM e LEFT JOIN others o ON o.expense_id = e.id
+			UNION ALL
+			SELECT s.user_id, e.currency, s.amount
+			FROM expense_splits s JOIN e ON e.id = s.expense_id
+			WHERE s.user_id <> e.owner_id
+		)
+		SELECT user_id, currency, sum(amount)::bigint FROM portions
+		WHERE $4::uuid IS NULL OR user_id = $4
+		GROUP BY 1, 2`, args(f)...)
 	if err != nil {
 		return nil, err
 	}

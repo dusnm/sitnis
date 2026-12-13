@@ -117,9 +117,16 @@ func (r *Repository) Delete(ctx context.Context, userID, giveTo pgtype.UUID) (De
 
 		// Everything else of the user's cascades; who entered an expense,
 		// acted in a notification or made or used an invite becomes NULL.
-		_, err = tx.Exec(ctx, `DELETE FROM users WHERE id = $1`, userID)
+		// Their parts of split bills go back to the bills' owners.
+		if _, err = tx.Exec(ctx, `DELETE FROM users WHERE id = $1`, userID); err != nil {
+			return err
+		}
 
-		return err
+		if last {
+			return nil
+		}
+
+		return repositories.PruneSplits(ctx, tx, household)
 	})
 
 	return d, err

@@ -123,7 +123,7 @@
 	</div>
 {:else}
 	{#if active}
-		<ListTotal label={count(total, 'stavka', 'stavke', 'stavki')} sums={meta?.sums ?? []} {loading} />
+		<ListTotal label={count(total, 'stavka', 'stavke', 'stavki')} sums={meta?.sums ?? []} member={applied.owner} {loading} />
 	{:else}
 		<p class="small muted count">
 			{count(total, 'stavka', 'stavke', 'stavki')}
@@ -152,7 +152,12 @@
 						onchange={(c) => setCategory(it, c)}
 					/>
 				{/if}
-				<div class="num amount"><Money amount={it.total} currency={it.currency} /></div>
+				<div class="num amount">
+					<Money amount={it.total} currency={it.currency} />
+					{#if it.portion !== undefined && it.portion !== it.total}
+						<div class="small muted part" title="Deo podeljenog računa">deo <Money amount={it.portion} currency={it.currency} /></div>
+					{/if}
+				</div>
 			</li>
 		{/each}
 	</ul>
@@ -212,6 +217,11 @@
 		font-weight: 600;
 		text-align: right;
 		min-width: 90px;
+	}
+
+	.part {
+		font-weight: 400;
+		white-space: nowrap;
 	}
 
 	.pager {

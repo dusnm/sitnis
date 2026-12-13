@@ -306,6 +306,21 @@ func move(ctx context.Context, tx pgx.Tx, userID, from, to pgtype.UUID) error {
 		olds, news = append(olds, c.id), append(news, target)
 	}
 
+	// Bills are only split among members of their household: the user's
+	// parts of bills that stay leave with them, and so do the others'
+	// parts of the user's bills, which leave. A bill left with one member
+	// isn't split any more.
+	if _, err := tx.Exec(ctx, `
+		DELETE FROM expense_splits s USING expenses e
+		WHERE e.id = s.expense_id AND e.household_id = $2
+		  AND ((s.user_id = $1) <> (e.owner_id = $1))`, userID, from); err != nil {
+		return err
+	}
+
+	if err := repositories.PruneSplits(ctx, tx, from); err != nil {
+		return err
+	}
+
 	// Receipts without items keep their group: to's with the same code,
 	// else the same name, else Ostalo.
 	if _, err := tx.Exec(ctx, `

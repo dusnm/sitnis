@@ -49,15 +49,30 @@ var itemOrders = map[models.ItemSort]string{
 	models.ItemsTotalAsc:  "i.total ASC, i.id ASC",
 }
 
+// scanListed scans listedColumns and then the item's portion (NULL when
+// the list isn't filtered by member).
 func scanListed(row pgx.Row) (models.ListedItem, error) {
 	var it models.ListedItem
+	var portion pgtype.Int8
 	err := row.Scan(&it.ID, &it.ExpenseID, &it.OwnerID, &it.HouseholdID, &it.CategoryID, &it.Name, &it.Quantity, &it.Total,
 		&it.GTIN, &it.CategorySource, &it.CategoryName,
 		&it.IssuedAt, &it.Currency, &it.InvoiceNumber,
 		&it.Merchant.Name, &it.Merchant.TaxID, &it.Merchant.Location,
-		&it.Missing, &it.GroupID, &it.GroupName, &it.AddedBy)
+		&it.Missing, &it.GroupID, &it.GroupName, &it.AddedBy, &portion)
+	if portion.Valid {
+		a := models.Amount(portion.Int64)
+		it.Portion = &a
+	}
 
 	return it, err
+}
+
+// itemPortion is the SQL for the part of item line i that is the member
+// in parameter user's: in proportion to their part of the bill e.
+func itemPortion(user string) string {
+	p := repositories.Portion("e", user)
+	return `CASE WHEN e.total = 0 OR (` + p + `) = e.total THEN i.total
+		ELSE round(i.total::numeric * (` + p + `) / e.total)::bigint END`
 }
 
 // conditions builds a WHERE clause from fixed fragments; values only ever
@@ -164,7 +179,7 @@ func itemConditions(householdID pgtype.UUID, f models.ItemFilter) *conditions {
 	}
 
 	if f.OwnerID.Valid {
-		c.add("i.owner_id = ?", f.OwnerID)
+		c.add(repositories.Involves("e", "?::uuid"), f.OwnerID, f.OwnerID)
 	}
 
 	return c
@@ -181,8 +196,15 @@ func (r *Repository) ListItems(ctx context.Context, householdID pgtype.UUID, f m
 
 	c := itemConditions(householdID, f)
 
-	totals, err := sums(ctx, r.db, `SELECT e.currency, count(*), sum(i.total)::bigint, NULL::bigint `+listedFrom+` `+c.where()+
-		` GROUP BY e.currency`, c.args)
+	// Filtered by member, each line and the sums carry their part.
+	portion := "NULL::bigint"
+	if f.OwnerID.Valid {
+		c.args = append(c.args, f.OwnerID)
+		portion = itemPortion(fmt.Sprintf("$%d::uuid", len(c.args)))
+	}
+
+	totals, err := sums(ctx, r.db, `SELECT e.currency, count(*), sum(i.total)::bigint, NULL::bigint, sum(`+portion+`)::bigint `+
+		listedFrom+` `+c.where()+` GROUP BY e.currency`, c.args)
 	if err != nil {
 		return nil, models.Totals{}, err
 	}
@@ -197,7 +219,7 @@ func (r *Repository) ListItems(ctx context.Context, householdID pgtype.UUID, f m
 	}
 
 	args := append(c.args, lim, offset)
-	rows, err := r.db.Query(ctx, `SELECT `+listedColumns+` `+listedFrom+` `+c.where()+
+	rows, err := r.db.Query(ctx, `SELECT `+listedColumns+`, `+portion+` `+listedFrom+` `+c.where()+
 		fmt.Sprintf(` ORDER BY %s LIMIT $%d OFFSET $%d`, order, len(args)-1, len(args)), args...)
 	if err != nil {
 		return nil, models.Totals{}, err
@@ -213,7 +235,7 @@ func (r *Repository) ListItems(ctx context.Context, householdID pgtype.UUID, f m
 // GetItem returns one of the household's items, or
 // repositories.ErrNotFound.
 func (r *Repository) GetItem(ctx context.Context, householdID, id pgtype.UUID) (models.ListedItem, error) {
-	it, err := scanListed(r.db.QueryRow(ctx, `SELECT `+listedColumns+` `+listedFrom+`
+	it, err := scanListed(r.db.QueryRow(ctx, `SELECT `+listedColumns+`, NULL::bigint `+listedFrom+`
 		WHERE i.id = $1 AND i.household_id = $2 AND NOT i.missing`, id, householdID))
 	if err != nil {
 		return models.ListedItem{}, repositories.NotFound(err)

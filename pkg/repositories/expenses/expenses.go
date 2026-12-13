@@ -152,12 +152,17 @@ func (r *Repository) Insert(ctx context.Context, s models.Scope, e models.Expens
 
 // columns selects an expense row; optional text columns read as "".
 const columns = `e.id, e.owner_id, e.added_by, e.household_id, COALESCE(e.invoice_number, ''), e.issued_at, e.total, e.currency,
-	COALESCE(e.tax_id, ''), e.merchant, COALESCE(e.location, ''), COALESCE(e.url, ''), e.category_group_id`
+	COALESCE(e.tax_id, ''), e.merchant, COALESCE(e.location, ''), COALESCE(e.url, ''), e.category_group_id,
+	COALESCE(e.split_mode, '')`
 
 func scanExpense(row pgx.Row) (models.Expense, error) {
 	var e models.Expense
+	var mode string
 	err := row.Scan(&e.ID, &e.OwnerID, &e.AddedBy, &e.HouseholdID, &e.InvoiceNumber, &e.IssuedAt, &e.Total, &e.Currency,
-		&e.TaxID, &e.Merchant, &e.Location, &e.URL, &e.GroupID)
+		&e.TaxID, &e.Merchant, &e.Location, &e.URL, &e.GroupID, &mode)
+	if mode != "" {
+		e.Split = &models.Split{Mode: mode}
+	}
 
 	return e, err
 }
@@ -187,7 +192,12 @@ func (r *Repository) Get(ctx context.Context, householdID, id pgtype.UUID) (mode
 
 	e.Items = items[id]
 
-	return e, nil
+	list := []models.Expense{e}
+	if err := r.splits(ctx, householdID, list); err != nil {
+		return models.Expense{}, err
+	}
+
+	return list[0], nil
 }
 
 // expenseOrders are the ORDER BY clauses of the sorts; expense ID breaks
@@ -216,7 +226,7 @@ func expenseConditions(householdID pgtype.UUID, f models.ExpenseFilter) (c *cond
 	}
 
 	if f.OwnerID.Valid {
-		c.add("e.owner_id = ?", f.OwnerID)
+		c.add(repositories.Involves("e", "?::uuid"), f.OwnerID, f.OwnerID)
 	}
 
 	if f.Merchant != "" {
@@ -269,7 +279,14 @@ func (r *Repository) List(ctx context.Context, householdID pgtype.UUID, f models
 		matched = "(SELECT COALESCE(sum(i.total), 0) FROM " + itemRows + " i WHERE " + item + ")"
 	}
 
-	totals, err := sums(ctx, r.db, `SELECT e.currency, count(*), sum(e.total)::bigint, sum(`+matched+`)::bigint
+	// Filtered by member, each expense and the sums carry their part.
+	portion := "NULL::bigint"
+	if f.OwnerID.Valid {
+		c.args = append(c.args, f.OwnerID)
+		portion = repositories.Portion("e", fmt.Sprintf("$%d::uuid", len(c.args)))
+	}
+
+	totals, err := sums(ctx, r.db, `SELECT e.currency, count(*), sum(e.total)::bigint, sum(`+matched+`)::bigint, sum(`+portion+`)::bigint
 		FROM expenses e `+c.where()+` GROUP BY e.currency`, c.args)
 	if err != nil {
 		return nil, models.Totals{}, err
@@ -286,7 +303,7 @@ func (r *Repository) List(ctx context.Context, householdID pgtype.UUID, f models
 	}
 
 	args := append(c.args, limit, max(f.Offset, 0))
-	rows, err := r.db.Query(ctx, `SELECT `+columns+`, `+matched+` FROM expenses e `+c.where()+
+	rows, err := r.db.Query(ctx, `SELECT `+columns+`, `+matched+`, `+portion+` FROM expenses e `+c.where()+
 		fmt.Sprintf(` ORDER BY %s LIMIT $%d OFFSET $%d`, order, len(args)-1, len(args)), args...)
 	if err != nil {
 		return nil, models.Totals{}, err
@@ -294,12 +311,20 @@ func (r *Repository) List(ctx context.Context, householdID pgtype.UUID, f models
 
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (models.Expense, error) {
 		var e models.Expense
-		var m pgtype.Int8
+		var m, p pgtype.Int8
+		var mode string
 		err := row.Scan(&e.ID, &e.OwnerID, &e.AddedBy, &e.HouseholdID, &e.InvoiceNumber, &e.IssuedAt, &e.Total, &e.Currency,
-			&e.TaxID, &e.Merchant, &e.Location, &e.URL, &e.GroupID, &m)
+			&e.TaxID, &e.Merchant, &e.Location, &e.URL, &e.GroupID, &mode, &m, &p)
+		if mode != "" {
+			e.Split = &models.Split{Mode: mode}
+		}
 		if m.Valid {
 			a := models.Amount(m.Int64)
 			e.Matched = &a
+		}
+		if p.Valid {
+			a := models.Amount(p.Int64)
+			e.Portion = &a
 		}
 
 		return e, err
@@ -322,11 +347,15 @@ func (r *Repository) List(ctx context.Context, householdID pgtype.UUID, f models
 		list[i].Items = items[list[i].ID]
 	}
 
+	if err := r.splits(ctx, householdID, list); err != nil {
+		return nil, models.Totals{}, err
+	}
+
 	return list, totals, nil
 }
 
 // sums runs a query grouped by currency (currency, count, total, matched
-// total or NULL) and adds up its counts, the largest sum first.
+// total or NULL, portion or NULL) and adds up its counts, the largest sum first.
 func sums(ctx context.Context, db repositories.DBTX, query string, args []any) (models.Totals, error) {
 	rows, err := db.Query(ctx, query+` ORDER BY 3 DESC, 1`, args...)
 	if err != nil {
@@ -335,11 +364,15 @@ func sums(ctx context.Context, db repositories.DBTX, query string, args []any) (
 
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (models.CurrencySum, error) {
 		var s models.CurrencySum
-		var m pgtype.Int8
-		err := row.Scan(&s.Currency, &s.Count, &s.Total, &m)
+		var m, p pgtype.Int8
+		err := row.Scan(&s.Currency, &s.Count, &s.Total, &m, &p)
 		if m.Valid {
 			a := models.Amount(m.Int64)
 			s.Matched = &a
+		}
+		if p.Valid {
+			a := models.Amount(p.Int64)
+			s.Portion = &a
 		}
 
 		return s, err
@@ -422,6 +455,10 @@ func (r *Repository) Update(ctx context.Context, householdID pgtype.UUID, e mode
 			UPDATE expenses SET issued_at = $3, total = $4, currency = $5, merchant = $6, category_group_id = $7, owner_id = $8
 			WHERE id = $1 AND household_id = $2`,
 			e.ID, householdID, e.IssuedAt, e.Total, e.Currency, e.Merchant, wholeBillGroup(e), owner); err != nil {
+			return err
+		}
+
+		if err := recomputeSplit(ctx, tx, e.ID, owner, e.Total); err != nil {
 			return err
 		}
 

@@ -45,6 +45,21 @@ func (f *fakeService) SetOwner(_ context.Context, _ models.Scope, _, ownerID pgt
 	return f.err
 }
 
+func (f *fakeService) SetSplit(_ context.Context, _ models.Scope, _ pgtype.UUID, mode string, parts []models.SplitPart) (models.Expense, error) {
+	if f.err != nil {
+		return models.Expense{}, f.err
+	}
+
+	e := f.stored
+	e.Split = &models.Split{Mode: mode, Parts: parts}
+
+	return e, nil
+}
+
+func (f *fakeService) DeleteSplit(context.Context, models.Scope, pgtype.UUID) error {
+	return f.err
+}
+
 func (f *fakeService) Get(_ context.Context, _ models.Scope, id pgtype.UUID) (models.Expense, error) {
 	if f.err != nil {
 		return models.Expense{}, f.err
@@ -133,6 +148,8 @@ func manageRouter(s expenses.Service, p auth.Principal) *sienna.Router {
 		api.Put("/items/{id}/category", expenses.SetItemCategory(s))
 		api.Put("/expenses/{id}/group", expenses.SetGroup(s))
 		api.Put("/expenses/{id}/owner", expenses.SetOwner(s))
+		api.Put("/expenses/{id}/split", expenses.SetSplit(s))
+		api.Delete("/expenses/{id}/split", expenses.DeleteSplit(s))
 	})
 
 	return r
@@ -202,6 +219,19 @@ func TestManageStatuses(t *testing.T) {
 		{"owner not member", http.MethodPut, "/api/v1/expenses/" + id + "/owner", `{"owner_id": "` + models.NewID().String() + `"}`, svc.ErrOwnerNotMember, false, http.StatusUnprocessableEntity},
 		{"owner unknown expense", http.MethodPut, "/api/v1/expenses/" + id + "/owner", `{"owner_id": "` + models.NewID().String() + `"}`, svc.ErrNotFound, false, http.StatusNotFound},
 		{"owner anonymous", http.MethodPut, "/api/v1/expenses/" + id + "/owner", `{"owner_id": "` + models.NewID().String() + `"}`, nil, true, http.StatusUnauthorized},
+		{"split", http.MethodPut, "/api/v1/expenses/" + id + "/split", splitBody("equal", 1, 1), nil, false, http.StatusOK},
+		{"split by percent", http.MethodPut, "/api/v1/expenses/" + id + "/split", splitBody("percent", 6000, 4000), nil, false, http.StatusOK},
+		{"split bad mode", http.MethodPut, "/api/v1/expenses/" + id + "/split", splitBody("shares", 1, 1), nil, false, http.StatusUnprocessableEntity},
+		{"split one member", http.MethodPut, "/api/v1/expenses/" + id + "/split", `{"mode": "equal", "parts": [{"user_id": "` + models.NewID().String() + `"}]}`, nil, false, http.StatusUnprocessableEntity},
+		{"split zero value", http.MethodPut, "/api/v1/expenses/" + id + "/split", splitBody("amounts", 45000, 0), nil, false, http.StatusUnprocessableEntity},
+		{"split bad user", http.MethodPut, "/api/v1/expenses/" + id + "/split", `{"mode": "equal", "parts": [{"user_id": "x"}, {"user_id": "y"}]}`, nil, false, http.StatusUnprocessableEntity},
+		{"split not member", http.MethodPut, "/api/v1/expenses/" + id + "/split", splitBody("equal", 1, 1), svc.ErrSplitNotMember, false, http.StatusUnprocessableEntity},
+		{"split invalid", http.MethodPut, "/api/v1/expenses/" + id + "/split", splitBody("amounts", 1, 1), svc.ErrSplitInvalid, false, http.StatusUnprocessableEntity},
+		{"split refund", http.MethodPut, "/api/v1/expenses/" + id + "/split", splitBody("equal", 1, 1), svc.ErrSplitNotAllowed, false, http.StatusUnprocessableEntity},
+		{"split unknown expense", http.MethodPut, "/api/v1/expenses/" + id + "/split", splitBody("equal", 1, 1), svc.ErrNotFound, false, http.StatusNotFound},
+		{"split anonymous", http.MethodPut, "/api/v1/expenses/" + id + "/split", splitBody("equal", 1, 1), nil, true, http.StatusUnauthorized},
+		{"unsplit", http.MethodDelete, "/api/v1/expenses/" + id + "/split", "", nil, false, http.StatusNoContent},
+		{"unsplit unknown expense", http.MethodDelete, "/api/v1/expenses/" + id + "/split", "", svc.ErrNotFound, false, http.StatusNotFound},
 		{"update bad owner", http.MethodPut, "/api/v1/expenses/" + id, strings.Replace(update, `"total"`, `"owner_id": "x", "total"`, 1), nil, false, http.StatusUnprocessableEntity},
 		{"update owner not member", http.MethodPut, "/api/v1/expenses/" + id, update, svc.ErrOwnerNotMember, false, http.StatusUnprocessableEntity},
 		{"list by group", http.MethodGet, "/api/v1/expenses?category_group_id=" + id, "", nil, false, http.StatusOK},
@@ -219,6 +249,13 @@ func TestManageStatuses(t *testing.T) {
 			}
 		})
 	}
+}
+
+// splitBody is a split request between two new members with values a
+// and b.
+func splitBody(mode string, a, b int64) string {
+	return fmt.Sprintf(`{"mode": %q, "parts": [{"user_id": %q, "value": %d}, {"user_id": %q, "value": %d}]}`,
+		mode, models.NewID().String(), a, models.NewID().String(), b)
 }
 
 func TestListQuery(t *testing.T) {

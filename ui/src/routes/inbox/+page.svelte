@@ -3,6 +3,7 @@
 	import FileArchive from '@lucide/svelte/icons/file-archive';
 	import FileText from '@lucide/svelte/icons/file-text';
 	import Receipt from '@lucide/svelte/icons/receipt';
+	import Split from '@lucide/svelte/icons/split';
 	import X from '@lucide/svelte/icons/x';
 	import Skeleton from '#lib/components/Skeleton.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
@@ -62,6 +63,16 @@
 			return `${n.actor?.display_name ?? 'Bivši član'} je dodao/la trošak za vas: ${what}`;
 		}
 
+		if (n.kind === 'expense_split' && n.expense) {
+			const what = [
+				n.expense.merchant,
+				n.expense.portion !== undefined && `vaš deo ${money(n.expense.portion, n.expense.currency)}`
+			]
+				.filter(Boolean)
+				.join(', ');
+			return `${n.actor?.display_name ?? 'Bivši član'} je podelio/la račun sa vama: ${what}`;
+		}
+
 		if (n.kind === 'data_export') return 'Vaši podaci su spremni za preuzimanje';
 
 		return 'Obaveštenje';
@@ -88,7 +99,7 @@
 		{#each list as n (n.id)}
 			<li class="card note" class:unread={!n.read_at}>
 				<span class="icon" aria-hidden="true">
-					{#if n.kind === 'expense_assigned'}<Receipt size={22} />{:else if n.kind === 'data_export'}<FileArchive size={22} />{:else}<FileText size={22} />{/if}
+					{#if n.kind === 'expense_assigned'}<Receipt size={22} />{:else if n.kind === 'expense_split'}<Split size={22} />{:else if n.kind === 'data_export'}<FileArchive size={22} />{:else}<FileText size={22} />{/if}
 				</span>
 				<div class="what">
 					<strong>{title(n)}</strong>

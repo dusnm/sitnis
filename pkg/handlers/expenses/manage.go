@@ -24,6 +24,8 @@ type Service interface {
 	SetItemCategory(ctx context.Context, s models.Scope, itemID, categoryID pgtype.UUID) error
 	SetGroup(ctx context.Context, s models.Scope, id, groupID pgtype.UUID) error
 	SetOwner(ctx context.Context, s models.Scope, id, ownerID pgtype.UUID) error
+	SetSplit(ctx context.Context, s models.Scope, id pgtype.UUID, mode string, parts []models.SplitPart) (models.Expense, error)
+	DeleteSplit(ctx context.Context, s models.Scope, id pgtype.UUID) error
 	Delete(ctx context.Context, s models.Scope, id pgtype.UUID) error
 	ListItems(ctx context.Context, s models.Scope, f models.ItemFilter, limit, offset int) ([]models.ListedItem, models.Totals, error)
 	GetItem(ctx context.Context, s models.Scope, id pgtype.UUID) (models.ListedItem, error)
@@ -341,6 +343,83 @@ func SetOwner(svc Service) sienna.HandlerFunc {
 		}
 
 		if err := svc.SetOwner(r.Context(), sc, id, ownerID); err != nil {
+			return handlererrors.Map(err)
+		}
+
+		return sienna.NoContent(w)
+	}
+}
+
+// SetSplit handles PUT /api/v1/expenses/{id}/split.
+//
+//	@Summary		Split a bill among members
+//	@Description	Splits one of the household's bills, receipt or manual, among two to twenty members: equally, by percentages (values in basis points adding up to 10000) or by amounts (values in minor units adding up to the total). Each member's part counts as their spending in statistics, lists filtered by member and personal reports; the household's totals don't change. The owner's part is what the others' parts leave, so the owner may also leave themselves out. It replaces an earlier split; members newly in it are notified, unless it's you. Refunds can't be split.
+//	@Tags			expenses
+//	@Accept			json
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			id		path		string						true	"Expense ID"	format(uuid)
+//	@Param			body	body		dtoexpenses.SetSplitRequest	true	"Split"
+//	@Success		200		{object}	apidoc.Envelope{data=dtoexpenses.Expense}
+//	@Failure		401		{object}	apidoc.Problem	"Not signed in"
+//	@Failure		404		{object}	apidoc.Problem	"No such expense"
+//	@Failure		422		{object}	apidoc.Problem	"Invalid body (code validation_error), a member twice or values that don't add up (code split_invalid), someone outside the household (code split_not_member), or a refund (code split_not_allowed)"
+//	@Router			/api/v1/expenses/{id}/split [put]
+func SetSplit(svc Service) sienna.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		sc, err := scope(r)
+		if err != nil {
+			return err
+		}
+
+		id, err := pathID(r, "The expense was not found.")
+		if err != nil {
+			return err
+		}
+
+		in, err := sienna.DecodeJSON[dtoexpenses.SetSplitRequest](r, 16<<10)
+		if err != nil {
+			return err
+		}
+
+		parts, err := in.ToModel()
+		if err != nil {
+			return sienna.BadRequest("The request could not be read.")
+		}
+
+		e, err := svc.SetSplit(r.Context(), sc, id, in.Mode, parts)
+		if err != nil {
+			return handlererrors.Map(err)
+		}
+
+		return sienna.OK(w, dtoexpenses.FromModel(e))
+	}
+}
+
+// DeleteSplit handles DELETE /api/v1/expenses/{id}/split.
+//
+//	@Summary		Stop splitting a bill
+//	@Description	Ends a bill's split: all of it counts as its owner's again. Succeeds when it wasn't split.
+//	@Tags			expenses
+//	@Security		BearerAuth
+//	@Param			id	path	string	true	"Expense ID"	format(uuid)
+//	@Success		204
+//	@Failure		401	{object}	apidoc.Problem	"Not signed in"
+//	@Failure		404	{object}	apidoc.Problem	"No such expense"
+//	@Router			/api/v1/expenses/{id}/split [delete]
+func DeleteSplit(svc Service) sienna.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		sc, err := scope(r)
+		if err != nil {
+			return err
+		}
+
+		id, err := pathID(r, "The expense was not found.")
+		if err != nil {
+			return err
+		}
+
+		if err := svc.DeleteSplit(r.Context(), sc, id); err != nil {
 			return handlererrors.Map(err)
 		}
 

@@ -47,6 +47,33 @@ type Expense struct {
 	// when the list had none. An expense without items counts as one item
 	// of its whole total, in its group.
 	Matched *Amount
+	// Split is how the bill is divided among household members; nil when
+	// it isn't.
+	Split *Split
+	// Portion is one member's part of the bill, when a list was filtered
+	// by member (ExpenseFilter.OwnerID); nil otherwise. It equals Total
+	// for an expense that isn't split.
+	Portion *Amount
+}
+
+// Split is a bill divided among household members. Each member's part
+// counts as their spending; the owner's is what the others' parts leave
+// of the total, so it changes when a member leaves.
+type Split struct {
+	// Mode is split.ModeEqual, ModePercent or ModeAmounts.
+	Mode  string
+	Parts []SplitPart
+}
+
+// SplitPart is one member's part of a split bill.
+type SplitPart struct {
+	UserID pgtype.UUID
+	// Weight is what was chosen: 1 for an equal split, basis points for
+	// percentages, minor units for amounts.
+	Weight int64
+	// Amount is the member's part of the total, in its currency. For the
+	// owner it is what the others' parts leave.
+	Amount Amount
 }
 
 // Item is one line of an expense. Categories are per item, so a mixed
@@ -191,6 +218,9 @@ type CurrencySum struct {
 	Count    int
 	Total    Amount
 	Matched  *Amount
+	// Portion, on a list filtered by member, is the sum of that member's
+	// parts of the rows (see Expense.Portion); nil otherwise.
+	Portion *Amount
 }
 
 // ItemFilters reports whether f filters by items.
@@ -230,6 +260,10 @@ type ListedItem struct {
 	GroupName     string
 	// AddedBy is who entered its expense (see Expense.AddedBy).
 	AddedBy pgtype.UUID
+	// Portion, on a list filtered by member, is that member's part of the
+	// line: all of it, or a share in proportion to their part of a split
+	// bill. nil otherwise.
+	Portion *Amount
 }
 
 // ItemSort orders listed items; ties are broken by item ID.

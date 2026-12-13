@@ -19,8 +19,10 @@ Iznosi su u najmanjim jedinicama valute (para, cent): 125050 RSD je
   profil.json        nalog: e-adresa, ime, valute, izveštaji, e-poruke koje
                      primate, domaćinstvo i kada ste mu se pridružili,
                      da li je uključena dvostepena prijava
-  troskovi.json      troškovi koji su vaši (role "owner") i troškovi koje ste
-                     dodali drugim članovima ("added_for"), sa stavkama
+  troskovi.json      troškovi koji su vaši (role "owner"), troškovi koje ste
+                     dodali drugim članovima ("added_for") i računi drugih
+                     članova podeljeni sa vama ("split"), sa stavkama i
+                     vašim delom (your_part)
   stavke.csv         iste stavke, jedna po redu (za tabele)
   kategorije.json    kategorije i grupe u kojima su ti troškovi i stavke
   sesije.json        trenutne prijave: uređaj (User-Agent), IP adresa, trajanje
@@ -47,8 +49,10 @@ is 1,250.50 RSD. Times are UTC (RFC 3339).
   profil.json        account: email, name, currencies, reports, the emails
                      you get, your household and when you joined it,
                      whether two-factor sign-in is on
-  troskovi.json      expenses that are yours (role "owner") and those you
-                     added for other members ("added_for"), with their items
+  troskovi.json      expenses that are yours (role "owner"), those you added
+                     for other members ("added_for") and other members'
+                     bills split with you ("split"), with their items and
+                     your part (your_part)
   stavke.csv         the same items, one per row (for spreadsheets)
   kategorije.json    the categories and groups of those expenses and items
   sesije.json        current sign-ins: device (User-Agent), IP address, expiry

@@ -48,6 +48,8 @@ const (
 	// NotifyDataExport says a copy of the user's data (ExportID) is ready
 	// to download.
 	NotifyDataExport NotificationKind = "data_export"
+	// NotifyExpenseSplit says another member split a bill with the user.
+	NotifyExpenseSplit NotificationKind = "expense_split"
 )
 
 // Notification is an entry in a user's inbox: a kind and what it is
@@ -64,8 +66,9 @@ type Notification struct {
 	ReportID    pgtype.UUID
 	ReportMonth time.Time
 	ReportScope ReportScope
-	// Expense is the expense a NotifyExpenseAssigned is about (its ID,
-	// merchant, total and currency).
+	// Expense is the expense a NotifyExpenseAssigned or NotifyExpenseSplit
+	// is about (its ID, merchant, total and currency); for a split, its
+	// Portion is the user's part.
 	Expense Expense
 	// ActorID and ActorName are the member who added or gave it; invalid
 	// and "" once they delete their account.

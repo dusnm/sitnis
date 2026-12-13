@@ -42,6 +42,28 @@ export interface Expense {
 	// In a list filtered by item name or category: the sum of the items
 	// that match.
 	matched_total?: number;
+	/** How the bill is divided among household members; absent when it isn't. */
+	split?: Split;
+	/** In a list filtered by member: their part of the bill (total unless split). */
+	portion?: number;
+}
+
+export type SplitMode = 'equal' | 'percent' | 'amounts';
+
+/** A bill divided among household members; each part counts as that
+ * member's spending. The owner's part is what the others' leave. */
+export interface Split {
+	mode: SplitMode;
+	/** The owner first. */
+	parts: SplitPart[];
+}
+
+export interface SplitPart {
+	user_id: string;
+	/** What was chosen: 1 for equal, basis points for percent, minor units for amounts. */
+	value: number;
+	/** The member's part, in minor units of the bill's currency. */
+	amount: number;
 }
 
 // A listed item; a receipt without items is listed as one row with
@@ -57,6 +79,8 @@ export interface ItemDetails extends Item {
 	issued_at: string;
 	invoice_number?: string;
 	merchant: { name: string; tax_id?: string; location?: string };
+	/** In a list filtered by member: their part of the line. */
+	portion?: number;
 }
 
 export interface Category {
@@ -192,6 +216,8 @@ export interface Sum {
 	total: number;
 	/** Računi filtered by items: the sum of the matching items. */
 	matched_total?: number;
+	/** A list filtered by member: the sum of their parts. */
+	portion?: number;
 }
 
 export interface ClientInfo {
@@ -274,12 +300,13 @@ export interface MonthlyReport {
 export interface Notification {
 	id: string;
 	/** expense_assigned: actor added expense for you, or gave it to you.
+	 * expense_split: actor split expense with you (portion is your part).
 	 * data_export: a copy of your data (export) is ready to download. */
-	kind: 'monthly_report' | 'expense_assigned' | 'data_export';
+	kind: 'monthly_report' | 'expense_assigned' | 'data_export' | 'expense_split';
 	created_at: string;
 	read_at?: string;
 	report?: MonthlyReport;
-	expense?: { id: string; merchant: string; total: number; currency: string };
+	expense?: { id: string; merchant: string; total: number; currency: string; portion?: number };
 	/** Absent once they deleted their account. */
 	actor?: { id: string; display_name: string };
 	/** The export a data_export is about. */

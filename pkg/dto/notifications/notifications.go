@@ -19,11 +19,12 @@ const (
 
 // Notification is an inbox entry. Clients word it from its kind:
 // monthly_report says report (with its month) is ready; expense_assigned
-// says actor added expense for the user, or gave it to them; data_export
-// says a copy of the user's data (export) is ready to download.
+// says actor added expense for the user, or gave it to them;
+// expense_split says actor split expense with the user; data_export says
+// a copy of the user's data (export) is ready to download.
 type Notification struct {
 	ID        string `json:"id" format:"uuid"`
-	Kind      string `json:"kind" enums:"monthly_report,expense_assigned,data_export" example:"monthly_report"`
+	Kind      string `json:"kind" enums:"monthly_report,expense_assigned,data_export,expense_split" example:"monthly_report"`
 	CreatedAt string `json:"created_at" format:"date-time"`
 	// ReadAt is absent while it is unread.
 	ReadAt  string               `json:"read_at,omitempty" format:"date-time"`
@@ -43,13 +44,17 @@ type NotificationExport struct {
 	ExpiresAt string `json:"expires_at,omitempty" format:"date-time"`
 } //	@name	NotificationExport
 
-// NotificationExpense is the expense an expense_assigned is about.
+// NotificationExpense is the expense an expense_assigned or expense_split
+// is about.
 type NotificationExpense struct {
 	ID       string `json:"id" format:"uuid"`
 	Merchant string `json:"merchant" example:"Maxi"`
 	// Total is in minor units of Currency.
 	Total    int64  `json:"total" example:"125000"`
 	Currency string `json:"currency" example:"RSD"`
+	// Portion is the user's part of a split bill (expense_split only),
+	// in minor units of Currency.
+	Portion *int64 `json:"portion,omitempty" example:"62500"`
 } //	@name	NotificationExpense
 
 // Actor is a member a notification names.
@@ -141,6 +146,10 @@ func FromNotification(n models.Notification) Notification {
 		out.Expense = &NotificationExpense{
 			ID: dto.FormatID(n.Expense.ID), Merchant: n.Expense.Merchant,
 			Total: int64(n.Expense.Total), Currency: n.Expense.Currency,
+		}
+		if n.Expense.Portion != nil {
+			p := int64(*n.Expense.Portion)
+			out.Expense.Portion = &p
 		}
 	}
 

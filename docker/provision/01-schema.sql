@@ -264,6 +264,10 @@ CREATE TABLE expenses (
     -- nobody has chosen one. Checked at the end of the transaction, like
     -- categories.group_id, so a household move can remap it.
     category_group_id uuid,
+    -- How the bill is split among members (see expense_splits): 'equal',
+    -- 'percent' or 'amounts'; NULL when it isn't. Only for reopening the
+    -- split the way it was made.
+    split_mode      text CHECK (split_mode IN ('equal', 'percent', 'amounts')),
     -- Unique per owner, so joining a household never conflicts; imports
     -- also refuse an invoice the household already has.
     UNIQUE (owner_id, invoice_number),
@@ -321,6 +325,30 @@ CREATE TABLE expense_items (
 CREATE INDEX expense_items_expense_idx ON expense_items (expense_id);
 -- Listing a household's items by category (GET /api/v1/items).
 CREATE INDEX expense_items_household_category_idx ON expense_items (household_id, category_id);
+
+-- A bill split among household members: each member's part counts as
+-- their spending. weight is what the member chose (1 for an equal split,
+-- basis points for percentages, minor units for amounts); amount is their
+-- part of the total, spread by largest remainder so the parts add up to
+-- it, and recomputed when the total changes. The owner's part is always
+-- the total minus the others' parts, so a member who leaves or deletes
+-- their account hands theirs back; the owner's own row only records that
+-- they take part.
+CREATE TABLE expense_splits (
+    expense_id    uuid NOT NULL,
+    household_id  uuid NOT NULL,
+    user_id       uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    weight        bigint NOT NULL CHECK (weight > 0),
+    amount        bigint NOT NULL CHECK (amount >= 0),
+    PRIMARY KEY (expense_id, user_id),
+    FOREIGN KEY (expense_id, household_id) REFERENCES expenses (id, household_id)
+        ON UPDATE CASCADE ON DELETE CASCADE,
+    -- Only members of the bill's household; checked at the end of the
+    -- transaction, so a household move can drop the rows first.
+    FOREIGN KEY (user_id, household_id) REFERENCES household_members (user_id, household_id)
+        DEFERRABLE INITIALLY DEFERRED
+);
+CREATE INDEX expense_splits_user_idx ON expense_splits (user_id);
 
 -- Products from the retail chains' published price lists (open data,
 -- `sitnis import-prices`), for categorizing items: a barcode or a
@@ -456,12 +484,13 @@ CREATE UNIQUE INDEX data_exports_pending_key ON data_exports (user_id) WHERE sta
 -- A user's inbox. A notification is a kind and what it is about, not
 -- text: clients word it. read_at is NULL until the user has seen it.
 -- 'monthly_report': report_id is ready. 'expense_assigned': actor_id
--- added expense_id for the user, or gave it to them. 'data_export':
+-- added expense_id for the user, or gave it to them. 'expense_split':
+-- actor_id split expense_id with the user. 'data_export':
 -- export_id is ready to download. Server-only.
 CREATE TABLE notifications (
     id          uuid PRIMARY KEY DEFAULT uuidv7(),
     user_id     uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    kind        text NOT NULL CHECK (kind IN ('monthly_report', 'expense_assigned', 'data_export')),
+    kind        text NOT NULL CHECK (kind IN ('monthly_report', 'expense_assigned', 'data_export', 'expense_split')),
     report_id   uuid REFERENCES monthly_reports (id) ON DELETE CASCADE,
     expense_id  uuid REFERENCES expenses (id) ON DELETE CASCADE,
     actor_id    uuid REFERENCES users (id) ON DELETE SET NULL,
@@ -470,7 +499,8 @@ CREATE TABLE notifications (
     read_at     timestamptz,
     CHECK (kind <> 'monthly_report' OR report_id IS NOT NULL),
     CHECK (kind <> 'expense_assigned' OR expense_id IS NOT NULL),
-    CHECK (kind <> 'data_export' OR export_id IS NOT NULL)
+    CHECK (kind <> 'data_export' OR export_id IS NOT NULL),
+    CHECK (kind <> 'expense_split' OR expense_id IS NOT NULL)
 );
 CREATE INDEX notifications_user_idx ON notifications (user_id, created_at DESC);
 
