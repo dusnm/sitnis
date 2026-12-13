@@ -102,3 +102,27 @@ export function splitSummary(mode: SplitMode, members: number): string {
 export function weights(mode: SplitMode, values: number[]): number[] {
 	return mode === 'equal' ? values.map(() => 1) : values;
 }
+
+/**
+ * Rebalances a split as it's edited. Locked members (those whose value was
+ * typed) keep theirs; what's left of target is spread evenly over the
+ * others, none below 0. When no one is left to take the rest, everyone but
+ * keep (the member just edited) is unlocked first, so the chain starts again.
+ */
+export function rebalance(
+	target: number,
+	values: (number | null)[],
+	locked: boolean[],
+	keep = -1
+): { values: number[]; locked: boolean[] } {
+	let locks = [...locked];
+	if (locks.every((l) => l)) locks = locks.map((_, i) => i === keep);
+
+	const fixed = values.reduce<number>((s, v, i) => (locks[i] ? s + (v ?? 0) : s), 0);
+	const open = locks.flatMap((l, i) => (l ? [] : [i]));
+	const shares = amounts(Math.max(0, target - fixed), open.map(() => 1));
+	const out = values.map((v) => v ?? 0);
+	open.forEach((i, k) => (out[i] = shares[k]));
+
+	return { values: out, locked: locks };
+}

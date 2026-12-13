@@ -2,6 +2,9 @@
 	// Splits a bill among household members: equally, by percentages or by
 	// amounts. Each member's part counts as their spending; the owner's is
 	// what the others' leave, so the owner may also leave themself out.
+	// Typing a member's value locks it and spreads the rest evenly over the
+	// members not yet changed (see rebalance in split.ts).
+	import Lock from '@lucide/svelte/icons/lock';
 	import { del, put } from '#lib/api.ts';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import Money from '#lib/components/Money.svelte';
@@ -14,6 +17,7 @@
 		amounts,
 		formatPercent,
 		parsePercent,
+		rebalance,
 		remaining,
 		splitModes,
 		splitOrder,
@@ -43,6 +47,8 @@
 		on: boolean;
 		/** The value as typed: a percentage or an amount. */
 		text: string;
+		/** Typed by the user: kept while the others take the rest. */
+		locked: boolean;
 	}
 
 	let mode = $state<SplitMode>('equal');
@@ -66,7 +72,8 @@
 				label: c.label,
 				photo: h?.members.find((m) => m.user_id === c.id)?.photo_version,
 				on: expense.split ? !!p : true,
-				text: value
+				text: value,
+				locked: false
 			};
 		});
 	}
@@ -112,12 +119,50 @@
 		return out;
 	});
 
-	// Fills the chosen rows' values in equal shares.
+	const show = (v: number) => (mode === 'percent' ? formatPercent(v) : fmt(v));
+
+	// Gives the members not locked what the locked ones leave, in equal
+	// shares; keep is the member just changed, who stays locked if the
+	// chain starts again.
+	function spread(keep?: Row) {
+		if (mode === 'equal') return;
+		const rs = chosen;
+		const r = rebalance(
+			mode === 'percent' ? PERCENT_TOTAL : expense.total,
+			rs.map(valueOf),
+			rs.map((x) => x.locked),
+			keep ? rs.indexOf(keep) : -1
+		);
+		rs.forEach((x, i) => {
+			x.locked = r.locked[i];
+			if (!x.locked) x.text = show(r.values[i]);
+		});
+	}
+
+	// A member's value was typed: it's locked and the others take the rest.
+	// Emptied, it's unlocked and takes its share again.
+	function edit(r: Row, text: string) {
+		r.text = text;
+		r.locked = text.trim() !== '';
+		if (r.locked && valueOf(r) === null) return;
+		spread(r.locked ? r : undefined);
+	}
+
+	function unlock(r: Row) {
+		r.locked = false;
+		spread();
+	}
+
+	// Members join or leave: the unlocked ones share the rest again.
+	function toggle(r: Row) {
+		if (!r.on) r.locked = false;
+		spread();
+	}
+
+	// Equal shares for every chosen member, locks cleared.
 	function evenly() {
-		const n = chosen.length;
-		if (n === 0) return;
-		const shares = amounts(mode === 'percent' ? PERCENT_TOTAL : expense.total, chosen.map(() => 1));
-		chosen.forEach((r, i) => (r.text = mode === 'percent' ? formatPercent(shares[i]) : fmt(shares[i])));
+		rows.forEach((r) => (r.locked = false));
+		spread();
 	}
 
 	function setMode(m: SplitMode) {
@@ -186,14 +231,28 @@
 		{#each rows as r (r.id)}
 			<li class="row" class:off={!r.on}>
 				<label class="who">
-					<input type="checkbox" bind:checked={r.on} disabled={busy} />
+					<input type="checkbox" bind:checked={r.on} onchange={() => toggle(r)} disabled={busy} />
 					<Avatar userID={r.id} version={r.photo} name={r.label} size={26} />
 					<span class="name">{r.label}</span>
 				</label>
 				{#if mode !== 'equal' && r.on}
 					<span class="value">
+						{#if r.locked}
+							<button
+								type="button"
+								class="lock"
+								title="Ovaj iznos ste uneli; ostali dele ostatak. Kliknite da ga oslobodite."
+								aria-label={`Oslobodi ${r.label}`}
+								disabled={busy}
+								onclick={() => unlock(r)}><Lock size={14} aria-hidden="true" /></button
+							>
+						{:else}
+							<span class="lock" aria-hidden="true"></span>
+						{/if}
 						<input
-							bind:value={r.text}
+							value={r.text}
+							oninput={(e) => edit(r, e.currentTarget.value)}
+							class:locked={r.locked}
 							inputmode="decimal"
 							aria-label={`${mode === 'percent' ? 'Procenat' : 'Iznos'} za ${r.label}`}
 							disabled={busy}
@@ -209,6 +268,7 @@
 	</ul>
 
 	{#if mode !== 'equal'}
+		<p class="small muted">Kada promenite nečiji deo, on ostaje takav, a ostatak se jednako deli onima koje niste menjali.</p>
 		<div class="spread left small">
 			<span class:bad={readable && left !== 0} class="muted">
 				{#if !readable}
@@ -324,8 +384,31 @@
 		gap: 4px;
 	}
 
+	.lock {
+		flex: none;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 28px;
+		height: 28px;
+		padding: 0;
+		border: 0;
+		border-radius: var(--radius-sm);
+		background: none;
+		color: var(--accent);
+		cursor: pointer;
+	}
+
+	.lock:hover {
+		background: var(--accent-soft);
+	}
+
+	.value input.locked {
+		border-color: var(--accent);
+	}
+
 	.value input {
-		width: 92px;
+		width: 104px;
 		min-height: 36px;
 		text-align: right;
 	}
@@ -381,6 +464,25 @@
 
 		.part {
 			min-width: 76px;
+		}
+
+		/* The name and part on one line, the value under them. */
+		.row {
+			grid-template-columns: 1fr auto;
+			row-gap: 4px;
+			padding: 8px 0;
+		}
+
+		.value {
+			grid-row: 2;
+			grid-column: 1 / -1;
+			padding-left: 64px;
+		}
+
+		.value input {
+			flex: 1;
+			width: auto;
+			min-width: 0;
 		}
 	}
 </style>

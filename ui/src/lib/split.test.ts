@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { amounts, formatPercent, parsePercent, remaining, splitOrder, splitSummary, valid } from './split';
+import { amounts, formatPercent, parsePercent, rebalance, remaining, splitOrder, splitSummary, valid } from './split';
 
 describe('amounts', () => {
 	it('matches the server', () => {
@@ -61,5 +61,37 @@ describe('splitSummary', () => {
 	it('names the mode and the members', () => {
 		expect(splitSummary('equal', 3)).toBe('Podeljeno jednako na 3 člana');
 		expect(splitSummary('percent', 5)).toBe('Podeljeno po procentima na 5 članova');
+	});
+});
+
+describe('rebalance', () => {
+	it('spreads the rest over members not yet changed', () => {
+		// 40.000 RSD among Alice, Bob and Mark; Alice sets hers to 10.000.
+		let r = rebalance(4000000, [1000000, 1333333, 1333333], [true, false, false], 0);
+		expect(r.values).toEqual([1000000, 1500000, 1500000]);
+
+		// Then Bob's to 5.000: Mark takes the rest.
+		r = rebalance(4000000, [1000000, 500000, 1500000], [true, true, false], 1);
+		expect(r.values).toEqual([1000000, 500000, 2500000]);
+
+		// Alice changes hers again; Bob stays, Mark takes the rest.
+		r = rebalance(4000000, [2000000, 500000, 2500000], r.locked, 0);
+		expect(r.values).toEqual([2000000, 500000, 1500000]);
+		expect(r.locked).toEqual([true, true, false]);
+	});
+
+	it('starts the chain again when everyone is locked', () => {
+		const r = rebalance(4000000, [2000000, 500000, 1000000], [true, true, true], 2);
+		expect(r.values).toEqual([1500000, 1500000, 1000000]);
+		expect(r.locked).toEqual([false, false, true]);
+	});
+
+	it('gives the others nothing when the locked ones take it all', () => {
+		expect(rebalance(10000, [12000, 0, 0], [true, false, false], 0).values).toEqual([12000, 0, 0]);
+		expect(rebalance(10000, [null, 0, 0], [true, false, false], 0).values).toEqual([0, 5000, 5000]);
+	});
+
+	it('spreads evenly without locks', () => {
+		expect(rebalance(10000, [0, 0, 0], [false, false, false]).values).toEqual([3334, 3333, 3333]);
 	});
 });
