@@ -1,5 +1,5 @@
 -- Upgrade an existing database to 1.1.0: splitting a bill among household
--- members. Run it once, before starting the 1.1.0 image:
+-- members, and telling users when the app is updated. Run it once, before starting the 1.1.0 image:
 --
 --   docker compose -f docker/prod/docker-compose.yml exec -T db \
 --     psql -U sitnis -d sitnis -v ON_ERROR_STOP=1 < docs/upgrade/1.1.0.sql
@@ -28,12 +28,22 @@ CREATE TABLE expense_splits (
 );
 CREATE INDEX expense_splits_user_idx ON expense_splits (user_id);
 
--- A member split a bill with the user.
+-- A member split a bill with the user; the app was updated to a release.
 ALTER TABLE notifications
+    ADD COLUMN app_version text,
     DROP CONSTRAINT notifications_kind_check,
     ADD CONSTRAINT notifications_kind_check
-        CHECK (kind IN ('monthly_report', 'expense_assigned', 'data_export', 'expense_split')),
-    ADD CONSTRAINT notifications_check3 CHECK (kind <> 'expense_split' OR expense_id IS NOT NULL);
+        CHECK (kind IN ('monthly_report', 'expense_assigned', 'data_export', 'expense_split', 'app_updated')),
+    ADD CONSTRAINT notifications_check3 CHECK (kind <> 'expense_split' OR expense_id IS NOT NULL),
+    ADD CONSTRAINT notifications_check4 CHECK (kind <> 'app_updated' OR app_version IS NOT NULL);
+
+-- The last release announced to the users. This database ran 1.0.0, so
+-- starting 1.1.0 announces it.
+CREATE TABLE app_state (
+    id                boolean PRIMARY KEY DEFAULT true CHECK (id),
+    announced_version text NOT NULL
+);
+INSERT INTO app_state (announced_version) VALUES ('1.0.0');
 
 -- PowerSync syncs expenses; its role and publication get the splits too.
 DO $$

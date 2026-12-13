@@ -301,8 +301,10 @@ export interface Notification {
 	id: string;
 	/** expense_assigned: actor added expense for you, or gave it to you.
 	 * expense_split: actor split expense with you (portion is your part).
-	 * data_export: a copy of your data (export) is ready to download. */
-	kind: 'monthly_report' | 'expense_assigned' | 'data_export' | 'expense_split';
+	 * data_export: a copy of your data (export) is ready to download.
+	 * app_updated: the server was updated to app_version. An older app may
+	 * get kinds it doesn't know yet. */
+	kind: 'monthly_report' | 'expense_assigned' | 'data_export' | 'expense_split' | 'app_updated';
 	created_at: string;
 	read_at?: string;
 	report?: MonthlyReport;
@@ -311,6 +313,8 @@ export interface Notification {
 	actor?: { id: string; display_name: string };
 	/** The export a data_export is about. */
 	export?: { id: string; expires_at?: string };
+	/** The release an app_updated announces, e.g. "1.1.0". */
+	app_version?: string;
 }
 
 /** A requested copy of the user's personal data (GET/POST /me/exports);

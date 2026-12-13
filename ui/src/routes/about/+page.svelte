@@ -1,6 +1,8 @@
 <script lang="ts">
 	// About Sitniš: what it is, who made it, its license, and the code and
 	// data it builds on. Open to everyone, signed in or not.
+	import { appVersion } from '#lib/update.svelte.ts';
+
 	const components: { name: string; url: string; license: string; what: string }[] = [
 		{ name: 'sienna', url: 'https://github.com/dusnm/sienna', license: 'LGPL-3.0', what: 'veb okvir servera' },
 		{ name: 'pgx', url: 'https://github.com/jackc/pgx', license: 'MIT', what: 'PostgreSQL drajver' },
@@ -75,6 +77,9 @@ SOFTWARE.`;
 		<img src="/logo.svg" alt="" width="112" height="112" />
 		<div>
 			<h1>Sitniš</h1>
+			<p class="small muted">
+				{appVersion ? `Verzija ${appVersion}` : 'Razvojna verzija'} · <a href="/whats-new">Šta je novo</a>
+			</p>
 			<p class="muted">
 				Kućni budžet bez prepisivanja: skenirajte QR kod sa fiskalnog računa, a Sitniš upiše iznos, prodavca i stavke,
 				razvrsta ih po kategorijama i pokaže na šta odlazi novac.

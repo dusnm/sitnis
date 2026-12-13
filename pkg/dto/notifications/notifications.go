@@ -21,10 +21,12 @@ const (
 // monthly_report says report (with its month) is ready; expense_assigned
 // says actor added expense for the user, or gave it to them;
 // expense_split says actor split expense with the user; data_export says
-// a copy of the user's data (export) is ready to download.
+// a copy of the user's data (export) is ready to download; app_updated
+// says the server was updated to app_version. Clients should show a
+// generic entry for a kind they don't know.
 type Notification struct {
 	ID        string `json:"id" format:"uuid"`
-	Kind      string `json:"kind" enums:"monthly_report,expense_assigned,data_export,expense_split" example:"monthly_report"`
+	Kind      string `json:"kind" enums:"monthly_report,expense_assigned,data_export,expense_split,app_updated" example:"monthly_report"`
 	CreatedAt string `json:"created_at" format:"date-time"`
 	// ReadAt is absent while it is unread.
 	ReadAt  string               `json:"read_at,omitempty" format:"date-time"`
@@ -34,6 +36,8 @@ type Notification struct {
 	// their account.
 	Actor  *Actor              `json:"actor,omitempty"`
 	Export *NotificationExport `json:"export,omitempty"`
+	// AppVersion is the release an app_updated announces.
+	AppVersion string `json:"app_version,omitempty" example:"1.1.0"`
 } //	@name	Notification
 
 // NotificationExport is the data export a data_export is about; its ZIP
@@ -134,6 +138,7 @@ func stamp(t time.Time) string {
 func FromNotification(n models.Notification) Notification {
 	out := Notification{
 		ID: dto.FormatID(n.ID), Kind: string(n.Kind), CreatedAt: stamp(n.CreatedAt), ReadAt: stamp(n.ReadAt),
+		AppVersion: n.AppVersion,
 	}
 
 	if n.ReportID.Valid {

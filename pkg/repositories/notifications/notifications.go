@@ -29,7 +29,7 @@ func (r *Repository) List(ctx context.Context, userID pgtype.UUID, limit int) ([
 	rows, err := r.db.Query(ctx, `
 		SELECT n.id, n.user_id, n.kind, n.created_at, n.read_at, n.report_id, m.month, COALESCE(m.scope, ''),
 			n.expense_id, COALESCE(e.merchant, ''), COALESCE(e.total, 0), COALESCE(e.currency, ''),
-			n.actor_id, COALESCE(a.display_name, ''), n.export_id, x.expires_at,
+			n.actor_id, COALESCE(a.display_name, ''), n.export_id, x.expires_at, COALESCE(n.app_version, ''),
 			CASE WHEN n.kind = 'expense_split' AND e.id IS NOT NULL THEN `+repositories.Portion("e", "n.user_id")+` END
 		FROM notifications n
 		LEFT JOIN monthly_reports m ON m.id = n.report_id
@@ -51,7 +51,7 @@ func (r *Repository) List(ctx context.Context, userID pgtype.UUID, limit int) ([
 		var portion pgtype.Int8
 		err := row.Scan(&n.ID, &n.UserID, &n.Kind, &n.CreatedAt, &read, &n.ReportID, &month, &n.ReportScope,
 			&n.Expense.ID, &n.Expense.Merchant, &n.Expense.Total, &n.Expense.Currency, &n.ActorID, &n.ActorName, &n.ExportID, &expires,
-			&portion)
+			&n.AppVersion, &portion)
 		n.ReadAt, n.ReportMonth, n.ExportExpiresAt = read.Time, month.Time, expires.Time
 		if portion.Valid {
 			a := models.Amount(portion.Int64)
@@ -98,6 +98,50 @@ func (r *Repository) AddDataExport(ctx context.Context, userID, exportID pgtype.
 		userID, models.NotifyDataExport, exportID)
 
 	return err
+}
+
+// AnnounceRelease records version as the last release announced, and
+// puts a NotifyAppUpdated about it in every user's inbox, when newer says
+// it is newer than the one announced before. The first start of a server
+// only records it: there is nobody to tell yet. It returns the users
+// told, none when it was announced before (also by another server
+// starting at the same time: the row is locked).
+func (r *Repository) AnnounceRelease(ctx context.Context, version string, newer func(announced string) bool) ([]pgtype.UUID, error) {
+	var users []pgtype.UUID
+	err := repositories.InTx(ctx, r.db, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `
+			INSERT INTO app_state (announced_version) VALUES ($1) ON CONFLICT (id) DO NOTHING`, version)
+		if err != nil || tag.RowsAffected() == 1 {
+			return err
+		}
+
+		var announced string
+		if err := tx.QueryRow(ctx, `SELECT announced_version FROM app_state FOR UPDATE`).Scan(&announced); err != nil {
+			return err
+		}
+
+		if !newer(announced) {
+			return nil
+		}
+
+		if _, err := tx.Exec(ctx, `UPDATE app_state SET announced_version = $1`, version); err != nil {
+			return err
+		}
+
+		rows, err := tx.Query(ctx, `
+			INSERT INTO notifications (user_id, kind, app_version)
+			SELECT id, $1, $2 FROM users
+			RETURNING user_id`, models.NotifyAppUpdated, version)
+		if err != nil {
+			return err
+		}
+
+		users, err = pgx.CollectRows(rows, pgx.RowTo[pgtype.UUID])
+
+		return err
+	})
+
+	return users, err
 }
 
 // Unread counts the user's unread notifications.

@@ -318,3 +318,42 @@ func TestExpenseAssignedInbox(t *testing.T) {
 		}
 	})
 }
+
+func TestAnnounceRelease(t *testing.T) {
+	withTx(t, func(ctx context.Context, tx pgx.Tx) {
+		if _, err := tx.Exec(ctx, `DELETE FROM app_state`); err != nil {
+			t.Fatal(err)
+		}
+
+		inbox := notifications.New(tx)
+		ana := newUser(t, ctx, tx, "release-ana")
+		newer := func(v string) func(string) bool {
+			return func(announced string) bool { return announced != v }
+		}
+
+		// The first start records its version and tells nobody.
+		if users, err := inbox.AnnounceRelease(ctx, "1.0.0", newer("1.0.0")); err != nil || len(users) != 0 {
+			t.Fatalf("first start: %v %v", users, err)
+		}
+
+		users, err := inbox.AnnounceRelease(ctx, "1.1.0", newer("1.1.0"))
+		if err != nil || !slices.Contains(users, ana.ID) {
+			t.Fatalf("update: %v %v", users, err)
+		}
+
+		list, err := inbox.List(ctx, ana.ID, 10)
+		if err != nil || len(list) != 1 || list[0].Kind != models.NotifyAppUpdated || list[0].AppVersion != "1.1.0" {
+			t.Fatalf("inbox %+v %v", list, err)
+		}
+
+		// The same release again tells nobody.
+		if users, err := inbox.AnnounceRelease(ctx, "1.1.0", newer("1.1.0")); err != nil || len(users) != 0 {
+			t.Fatalf("again: %v %v", users, err)
+		}
+
+		var v string
+		if err := tx.QueryRow(ctx, `SELECT announced_version FROM app_state`).Scan(&v); err != nil || v != "1.1.0" {
+			t.Fatalf("announced %q %v", v, err)
+		}
+	})
+}

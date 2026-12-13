@@ -50,6 +50,9 @@ const (
 	NotifyDataExport NotificationKind = "data_export"
 	// NotifyExpenseSplit says another member split a bill with the user.
 	NotifyExpenseSplit NotificationKind = "expense_split"
+	// NotifyAppUpdated says the server was updated to a new release
+	// (AppVersion); every user gets one per release.
+	NotifyAppUpdated NotificationKind = "app_updated"
 )
 
 // Notification is an entry in a user's inbox: a kind and what it is
@@ -78,6 +81,9 @@ type Notification struct {
 	// ExportExpiresAt when it is deleted (zero until ready).
 	ExportID        pgtype.UUID
 	ExportExpiresAt time.Time
+	// AppVersion is the release a NotifyAppUpdated announces, e.g.
+	// "1.1.0".
+	AppVersion string
 }
 
 // PushSubscription is a browser's Web Push subscription, valid while

@@ -1,0 +1,60 @@
+// What changed in each release, for "Šta je novo" (/whats-new) and the
+// note an updated app shows once. It ships with the app, so it works
+// offline and on any server. Add the new release at the top when
+// releasing; its version must match the tag (v1.1.0 → '1.1.0').
+
+export interface Release {
+	version: string;
+	/** The release date, YYYY-MM-DD. */
+	date: string;
+	/** What users notice, a sentence each, the most important first. */
+	highlights: string[];
+	/** Something the user must do, e.g. add the app to the home screen again. */
+	action?: string;
+}
+
+export const releases: Release[] = [
+	{
+		version: '1.1.0',
+		date: '2026-12-14',
+		highlights: [
+			'Račun možete podeliti sa članovima domaćinstva: jednako, po procentima ili po iznosima. Svakome se njegov deo računa u lične troškove.',
+			'Sitniš se sam ažurira kada izađe nova verzija, a ovde piše šta je novo.'
+		]
+	},
+	{
+		version: '1.0.0',
+		date: '2026-12-08',
+		highlights: [
+			'Možete preuzeti kopiju svih svojih podataka i obrisati nalog.',
+			'Stranica Privatnost kaže šta se čuva, zašto i koliko dugo.',
+			'Izveštaji su sada Datoteke: mesečni izveštaji i kopije vaših podataka na jednom mestu.',
+			'U Podešavanjima birate koja obaveštenja stižu u aplikaciju, na uređaj i e-poštom.'
+		]
+	}
+];
+
+/** A release's version number, or null for anything else ("dev-…"). */
+export function parseVersion(v: string): [number, number, number] | null {
+	const m = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(v);
+	return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+}
+
+/** Negative when a is older than b, positive when newer, 0 when equal. */
+export function compareVersions(a: [number, number, number], b: [number, number, number]): number {
+	return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+}
+
+/** The release of version, if the changelog has it. */
+export const release = (version: string): Release | undefined => releases.find((r) => r.version === version);
+
+/**
+ * Whether to tell the user the app was updated: from the version this
+ * device last ran (seen, null the first time) to current. Only between
+ * releases and upwards; the first run and development builds say nothing.
+ */
+export function updatedSince(seen: string | null, current: string): boolean {
+	const now = parseVersion(current);
+	const before = seen === null ? null : parseVersion(seen);
+	return !!now && !!before && compareVersions(before, now) < 0;
+}

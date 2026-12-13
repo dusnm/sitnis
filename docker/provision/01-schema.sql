@@ -484,25 +484,36 @@ CREATE UNIQUE INDEX data_exports_pending_key ON data_exports (user_id) WHERE sta
 -- A user's inbox. A notification is a kind and what it is about, not
 -- text: clients word it. read_at is NULL until the user has seen it.
 -- 'monthly_report': report_id is ready. 'expense_assigned': actor_id
--- added expense_id for the user, or gave it to them. 'expense_split':
+-- added expense_id for the user, or gave it to them. 'app_updated': the
+-- server was updated to app_version. 'expense_split':
 -- actor_id split expense_id with the user. 'data_export':
 -- export_id is ready to download. Server-only.
 CREATE TABLE notifications (
     id          uuid PRIMARY KEY DEFAULT uuidv7(),
     user_id     uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    kind        text NOT NULL CHECK (kind IN ('monthly_report', 'expense_assigned', 'data_export', 'expense_split')),
+    kind        text NOT NULL CHECK (kind IN ('monthly_report', 'expense_assigned', 'data_export', 'expense_split', 'app_updated')),
     report_id   uuid REFERENCES monthly_reports (id) ON DELETE CASCADE,
     expense_id  uuid REFERENCES expenses (id) ON DELETE CASCADE,
     actor_id    uuid REFERENCES users (id) ON DELETE SET NULL,
     export_id   uuid REFERENCES data_exports (id) ON DELETE CASCADE,
+    app_version text,
     created_at  timestamptz NOT NULL DEFAULT now(),
     read_at     timestamptz,
     CHECK (kind <> 'monthly_report' OR report_id IS NOT NULL),
     CHECK (kind <> 'expense_assigned' OR expense_id IS NOT NULL),
     CHECK (kind <> 'data_export' OR export_id IS NOT NULL),
-    CHECK (kind <> 'expense_split' OR expense_id IS NOT NULL)
+    CHECK (kind <> 'expense_split' OR expense_id IS NOT NULL),
+    CHECK (kind <> 'app_updated' OR app_version IS NOT NULL)
 );
 CREATE INDEX notifications_user_idx ON notifications (user_id, created_at DESC);
+
+-- The last release announced to the users (an 'app_updated' notification
+-- each): one row, written when a server first starts and when it starts
+-- on a newer release, so each release is announced once. Server-only.
+CREATE TABLE app_state (
+    id                boolean PRIMARY KEY DEFAULT true CHECK (id),
+    announced_version text NOT NULL
+);
 
 -- Web Push subscriptions (RFC 8030), one per signed-in browser that turned
 -- notifications on. They end with the session: signing out of a device

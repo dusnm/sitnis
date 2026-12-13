@@ -3,6 +3,7 @@
 	import FileArchive from '@lucide/svelte/icons/file-archive';
 	import FileText from '@lucide/svelte/icons/file-text';
 	import Receipt from '@lucide/svelte/icons/receipt';
+	import Sparkles from '@lucide/svelte/icons/sparkles';
 	import Split from '@lucide/svelte/icons/split';
 	import X from '@lucide/svelte/icons/x';
 	import Skeleton from '#lib/components/Skeleton.svelte';
@@ -56,6 +57,8 @@
 			list = list.filter((x) => x.id !== n.id);
 		});
 
+	const known = new Set(['monthly_report', 'expense_assigned', 'expense_split', 'data_export', 'app_updated']);
+
 	function title(n: Notification): string {
 		if (n.kind === 'monthly_report' && n.report) return `Mesečni izveštaj za ${reportMonth(n.report)} je spreman`;
 		if (n.kind === 'expense_assigned' && n.expense) {
@@ -74,8 +77,10 @@
 		}
 
 		if (n.kind === 'data_export') return 'Vaši podaci su spremni za preuzimanje';
+		if (n.kind === 'app_updated') return `Sitniš je ažuriran na verziju ${n.app_version ?? ''}`.trim();
 
-		return 'Obaveštenje';
+		// A kind this version doesn't know: the server is newer than the app.
+		return 'Novo obaveštenje';
 	}
 </script>
 
@@ -99,7 +104,7 @@
 		{#each list as n (n.id)}
 			<li class="card note" class:unread={!n.read_at}>
 				<span class="icon" aria-hidden="true">
-					{#if n.kind === 'expense_assigned'}<Receipt size={22} />{:else if n.kind === 'expense_split'}<Split size={22} />{:else if n.kind === 'data_export'}<FileArchive size={22} />{:else}<FileText size={22} />{/if}
+					{#if n.kind === 'expense_assigned'}<Receipt size={22} />{:else if n.kind === 'expense_split'}<Split size={22} />{:else if n.kind === 'data_export'}<FileArchive size={22} />{:else if n.kind === 'app_updated'}<Sparkles size={22} />{:else}<FileText size={22} />{/if}
 				</span>
 				<div class="what">
 					<strong>{title(n)}</strong>
@@ -107,7 +112,8 @@
 						{[
 							dateTime(n.created_at),
 							n.report?.scope === 'own' && 'samo vaši troškovi',
-							n.export?.expires_at && `preuzmite do ${date(n.export.expires_at)}`
+							n.export?.expires_at && `preuzmite do ${date(n.export.expires_at)}`,
+							!known.has(n.kind) && 'osvežite aplikaciju da vidite više'
 						]
 							.filter(Boolean)
 							.join(' · ')}
@@ -120,6 +126,10 @@
 				{:else if n.kind === 'data_export'}
 					<div class="actions">
 						<a class="btn small primary" href="/files#podaci">Otvori</a>
+					</div>
+				{:else if n.kind === 'app_updated'}
+					<div class="actions">
+						<a class="btn small primary" href="/whats-new">Šta je novo</a>
 					</div>
 				{:else if n.report}
 					{@const r = n.report as MonthlyReport}

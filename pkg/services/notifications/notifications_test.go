@@ -28,6 +28,9 @@ func (s *store) List(context.Context, pgtype.UUID, int) ([]models.Notification, 
 	return nil, nil
 }
 func (s *store) AddDataExport(context.Context, pgtype.UUID, pgtype.UUID) error { return nil }
+func (s *store) AnnounceRelease(context.Context, string, func(string) bool) ([]pgtype.UUID, error) {
+	return nil, nil
+}
 
 func (s *store) AddExpenseAssigned(context.Context, pgtype.UUID, pgtype.UUID, pgtype.UUID) (string, bool, error) {
 	return "", true, nil

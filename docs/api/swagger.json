@@ -5280,6 +5280,11 @@
                         }
                     ]
                 },
+                "app_version": {
+                    "description": "AppVersion is the release an app_updated announces.",
+                    "type": "string",
+                    "example": "1.1.0"
+                },
                 "created_at": {
                     "type": "string",
                     "format": "date-time"
@@ -5300,7 +5305,8 @@
                         "monthly_report",
                         "expense_assigned",
                         "data_export",
-                        "expense_split"
+                        "expense_split",
+                        "app_updated"
                     ],
                     "example": "monthly_report"
                 },

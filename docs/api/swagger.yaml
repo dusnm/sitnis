@@ -675,6 +675,10 @@ definitions:
         description: |-
           Actor is who added or gave the expense; absent once they deleted
           their account.
+      app_version:
+        description: AppVersion is the release an app_updated announces.
+        example: 1.1.0
+        type: string
       created_at:
         format: date-time
         type: string
@@ -691,6 +695,7 @@ definitions:
         - expense_assigned
         - data_export
         - expense_split
+        - app_updated
         example: monthly_report
         type: string
       read_at:

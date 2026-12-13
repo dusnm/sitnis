@@ -6,8 +6,8 @@
 	import '@fontsource/ibm-plex-mono/600.css';
 	import '@fontsource/ibm-plex-mono/700.css';
 	import '../app.css';
-	import { goto } from '$app/navigation';
-	import { page } from '$app/state';
+	import { beforeNavigate, goto } from '$app/navigation';
+	import { page, updated } from '$app/state';
 	import { untrack } from 'svelte';
 	import { loadCategories, resetCategories } from '#lib/categories.svelte.ts';
 	import { initials } from '#lib/format.ts';
@@ -18,6 +18,8 @@
 	import { clearPhotos } from '#lib/avatars.ts';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+	import UpdateNotice from '#lib/components/UpdateNotice.svelte';
+	import { checkUpdated, prefetchUpdate } from '#lib/update.svelte.ts';
 	import { loadProfile, profile, setProfile } from '#lib/profile.svelte.ts';
 	import { loadRates, resetRates } from '#lib/rates.svelte.ts';
 	import { inbox, refreshUnread } from '#lib/inbox.svelte.ts';
@@ -35,7 +37,7 @@
 	// Sign-in pages, for the signed out only; open pages, for everyone; the
 	// pages of links from mail, for everyone and shown like the sign-in pages.
 	const publicPaths = ['/login', '/register', '/forgot-password'];
-	const openPaths = ['/about', '/privacy'];
+	const openPaths = ['/about', '/privacy', '/whats-new'];
 	const mailPaths = ['/verify-email', '/confirm-email', '/reset-password'];
 	const isPublic = $derived(publicPaths.includes(page.url.pathname));
 	const isOpen = $derived(openPaths.includes(page.url.pathname));
@@ -119,6 +121,16 @@
 			document.removeEventListener('visibilitychange', visible);
 			navigator.serviceWorker?.removeEventListener('message', message);
 		};
+	});
+
+	// A new release: fetch it in the background, and load the next page in
+	// full so it arrives between pages, never in the middle of a form.
+	checkUpdated();
+	$effect(() => {
+		if (updated.current) prefetchUpdate();
+	});
+	beforeNavigate(({ willUnload, to }) => {
+		if (updated.current && !willUnload && to?.url) location.href = to.url.href;
 	});
 
 	// The cookie's settings were applied before paint (app.html); this also
@@ -228,6 +240,7 @@
 	</header>
 
 	<main class="page">
+		<UpdateNotice />
 		{@render children()}
 	</main>
 
@@ -263,6 +276,7 @@
 		</div>
 	</header>
 	<main class="page open">
+		<UpdateNotice />
 		{@render children()}
 		{@render footer()}
 	</main>

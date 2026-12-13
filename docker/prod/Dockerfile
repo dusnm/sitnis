@@ -8,13 +8,16 @@
 # The web UI: a static single-page app.
 FROM --platform=$BUILDPLATFORM node:22-trixie-slim AS ui
 
+ARG VERSION=dev
+
 WORKDIR /src/ui
 
 COPY ui/package.json ui/package-lock.json ./
 RUN npm ci
 
 COPY ui/ ./
-RUN npm run build
+# The release, so open apps can tell they're out of date (/_app/version.json).
+RUN SITNIS_VERSION=${VERSION} npm run build
 
 # The server: a static binary.
 FROM --platform=$BUILDPLATFORM golang:1.26-trixie AS build

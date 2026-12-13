@@ -45,6 +45,7 @@ type Store interface {
 	AddExpenseAssigned(ctx context.Context, userID, expenseID, actorID pgtype.UUID) (actorName string, added bool, err error)
 	AddExpenseSplit(ctx context.Context, userID, expenseID, actorID pgtype.UUID) (actorName string, added bool, err error)
 	AddDataExport(ctx context.Context, userID, exportID pgtype.UUID) error
+	AnnounceRelease(ctx context.Context, version string, newer func(announced string) bool) ([]pgtype.UUID, error)
 	Unread(ctx context.Context, userID pgtype.UUID) (int, error)
 	MarkRead(ctx context.Context, userID, id pgtype.UUID) error
 	MarkAllRead(ctx context.Context, userID pgtype.UUID) error

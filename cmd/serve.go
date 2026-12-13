@@ -104,6 +104,9 @@ func Serve(res container.Resources, version string, _ []string) int {
 		logger.Info("APP_SMTP_* not set; no email is sent and addresses are not verified")
 	}
 
+	// Tell everyone about a new release, once: an inbox entry and a push.
+	go c.NotificationsService().AnnounceRelease(ctx, version)
+
 	if !c.Config.VAPID.Enabled() {
 		logger.Info("APP_VAPID_* not set; notifications stay in the app's inbox (no push)")
 	}

@@ -106,8 +106,8 @@
 	<div class="part stack">
 		<h3>U aplikaciji</h3>
 		<p class="small muted">
-			Šta stiže u <a href="/inbox">Obaveštenja</a>; uređaji iznad javljaju samo ono što je ovde uključeno. Kada su vaši podaci
-			spremni za preuzimanje, obaveštenje stiže uvek.
+			Šta stiže u <a href="/inbox">Obaveštenja</a>; uređaji iznad javljaju samo ono što je ovde uključeno. Uvek stižu
+			obaveštenja kada su vaši podaci spremni za preuzimanje i kada se Sitniš ažurira na novu verziju.
 		</p>
 
 		{#if appError}<div class="alert" role="alert">{appError}</div>{/if}
