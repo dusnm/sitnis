@@ -140,12 +140,20 @@
 	}
 
 	// A member's value was typed: it's locked and the others take the rest.
-	// Emptied, it's unlocked and takes its share again.
+	// An empty field is left alone while it's being retyped (see leave).
 	function edit(r: Row, text: string) {
 		r.text = text;
-		r.locked = text.trim() !== '';
-		if (r.locked && valueOf(r) === null) return;
-		spread(r.locked ? r : undefined);
+		if (text.trim() === '') return;
+		r.locked = true;
+		if (valueOf(r) === null) return;
+		spread(r);
+	}
+
+	// Left empty, a member is unlocked and takes their share again.
+	function leave(r: Row) {
+		if (r.text.trim() !== '') return;
+		r.locked = false;
+		spread();
 	}
 
 	function unlock(r: Row) {
@@ -252,6 +260,7 @@
 						<input
 							value={r.text}
 							oninput={(e) => edit(r, e.currentTarget.value)}
+							onblur={() => leave(r)}
 							class:locked={r.locked}
 							inputmode="decimal"
 							aria-label={`${mode === 'percent' ? 'Procenat' : 'Iznos'} za ${r.label}`}
