@@ -15,6 +15,14 @@ export interface Release {
 
 export const releases: Release[] = [
 	{
+		version: '1.1.1',
+		date: '2026-12-13',
+		highlights: [
+			'Lakše deljenje računa: kada promenite nečiji iznos ili procenat, on ostaje takav, a ostatak se sam jednako raspodeli ostalima.',
+			'Katanac pokazuje čije ste delove uneli; dodirnite ga da deo ponovo prati ostale.'
+		]
+	},
+	{
 		version: '1.1.0',
 		date: '2026-12-13',
 		highlights: [
