@@ -25,7 +25,7 @@ database schema and the NGINX config come from this repository, at the
 release you deploy:
 
 ```sh
-git clone --branch v1.0.0 https://github.com/dusnm/sitnis.git /opt/sitnis
+git clone --branch v1.1.0 https://github.com/dusnm/sitnis.git /opt/sitnis
 cd /opt/sitnis
 ```
 
@@ -48,7 +48,7 @@ the two keys base64:
 | `POWERSYNC_DB_PASSWORD` | A password for the replication role PowerSync (mobile sync) will use. The role is created now, even before PowerSync is deployed. | hex |
 | `APP_SIGNING_KEY` | Signs session tokens. Changing it signs everyone out. | base64 |
 | `APP_TOTP_KEY` | Encrypts two-factor secrets. **Losing it disables everyone's two-factor sign-in**: keep a copy somewhere other than the database backups. | base64 |
-| `SITNIS_VERSION` | The release to run, e.g. `1.0.0`. Leaving it unset means `latest`. | |
+| `SITNIS_VERSION` | The release to run, e.g. `1.1.0`. Leaving it unset means `latest`. | |
 
 ```sh
 head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n'; echo   # hex
@@ -237,7 +237,8 @@ are marked confirmed), to 0.0.20 or later `docs/upgrade/0.0.20.sql`
 (expenses added for another household member), and to 1.0.0 or later
 `docs/upgrade/1.0.0.sql` (personal data exports, account deletion, and
 choosing which notifications reach the inbox), and to 1.1.0 or later
-`docs/upgrade/1.1.0.sql` (splitting a bill among household members).
+`docs/upgrade/1.1.0.sql` (splitting a bill among household members, and
+announcing each release).
 Run the files in order, skipping those for versions you already have.
 
 ## Backups

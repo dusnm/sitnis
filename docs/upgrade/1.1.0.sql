@@ -1,5 +1,6 @@
 -- Upgrade an existing database to 1.1.0: splitting a bill among household
--- members, and telling users when the app is updated. Run it once, before starting the 1.1.0 image:
+-- members, and telling users when the app is updated. Run it once,
+-- before starting the 1.1.0 image:
 --
 --   docker compose -f docker/prod/docker-compose.yml exec -T db \
 --     psql -U sitnis -d sitnis -v ON_ERROR_STOP=1 < docs/upgrade/1.1.0.sql
