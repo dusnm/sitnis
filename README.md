@@ -150,6 +150,13 @@ that turned notifications on in Podešavanja (`push_subscriptions`, via
   and WNS.
 - A subscription the push service reports gone (404 or 410) is deleted.
 
+Users who turn it on get a reminder the day before one of their cheques
+can be cashed (a `cheque_due` notification), sent daily at 09:00 Belgrade
+time, and soon after a start later in the day. Each cheque is reminded
+of once (`expense_installments.reminded_at`), and an advisory lock keeps
+two servers from sending them at once. `sitnis cheque-reminders` sends
+them by hand.
+
 ## Web UI
 
 The web app lives in `ui/`: SvelteKit built as a static single-page app
@@ -357,7 +364,7 @@ SITNIS_TEST_DATABASE_URL=postgres://sitnis:sitnis@localhost:5432/sitnis go test 
 
 ```
 main.go              embeds the API docs (docs/api), runs cmd
-cmd/                 serve, seed, invite, refresh-prices, refresh-rates, monthly-reports, vapid-keys, routes, …
+cmd/                 serve, seed, invite, refresh-prices, refresh-rates, monthly-reports, cheque-reminders, vapid-keys, routes, …
 pkg/config           environment configuration
 pkg/container        service construction and shutdown
 pkg/app              middleware stack and routes (`// sienna:routes` marks where `sienna new` adds routes)

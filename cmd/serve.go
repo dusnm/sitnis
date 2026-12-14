@@ -97,6 +97,10 @@ func Serve(res container.Resources, version string, _ []string) int {
 		c.MonthlyReportsScheduler().Start()
 	}
 
+	// Remind users the day before their cheques can be cashed (daily,
+	// 09:00 Belgrade, and soon after a start later in the day).
+	c.ChequeRemindersScheduler().Start()
+
 	// Send queued email (verification links, notifications).
 	if c.Config.SMTP.Enabled() {
 		c.EmailWorker().Start()

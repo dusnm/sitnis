@@ -44,6 +44,7 @@ type Store interface {
 	List(ctx context.Context, userID pgtype.UUID, limit int) ([]models.Notification, error)
 	AddExpenseAssigned(ctx context.Context, userID, expenseID, actorID pgtype.UUID) (actorName string, added bool, err error)
 	AddExpenseSplit(ctx context.Context, userID, expenseID, actorID pgtype.UUID) (actorName string, added bool, err error)
+	AddChequeDue(ctx context.Context, c models.Obligation) (ownerID pgtype.UUID, added bool, err error)
 	AddDataExport(ctx context.Context, userID, exportID pgtype.UUID) error
 	AnnounceRelease(ctx context.Context, version string, newer func(announced string) bool) ([]pgtype.UUID, error)
 	Unread(ctx context.Context, userID pgtype.UUID) (int, error)
@@ -223,6 +224,38 @@ func ExpenseMessage(e models.Expense, actor string) Message {
 		Body:  body,
 		URL:   "/expenses/" + e.ID.String(),
 		Tag:   "expense-" + e.ID.String(),
+	}
+}
+
+// ChequeDue tells the owner of cheque c's expense that it can be cashed
+// tomorrow, and marks it reminded of, so it is told once: an entry in
+// their inbox, pushed to their browsers, when they want those. It reports
+// whether they were told; a failed push is only logged.
+func (s *Service) ChequeDue(ctx context.Context, c models.Obligation) (bool, error) {
+	owner, added, err := s.store.AddChequeDue(ctx, c)
+	if err != nil || !added {
+		return false, err
+	}
+
+	if _, err := s.Push(ctx, owner, ChequeMessage(c)); err != nil {
+		s.logger.Warn("pushing a cheque reminder", slog.Any("error", err))
+	}
+
+	return true, nil
+}
+
+// ChequeMessage is the push saying cheque c can be cashed tomorrow.
+func ChequeMessage(c models.Obligation) Message {
+	body := fmt.Sprintf("ček %d od %d, %s", c.N, c.Count, pdfreport.Money(int64(c.Amount+c.Fee), c.Currency))
+	if c.Merchant != "" {
+		body = c.Merchant + ": " + body
+	}
+
+	return Message{
+		Title: "Sutra se može unovčiti ček",
+		Body:  body,
+		URL:   "/expenses/" + c.ExpenseID.String(),
+		Tag:   fmt.Sprintf("cheque-%s-%d", c.ExpenseID.String(), c.N),
 	}
 }
 

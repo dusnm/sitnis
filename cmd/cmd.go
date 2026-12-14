@@ -20,6 +20,7 @@ const (
 	refreshPrices Command = "refresh-prices"
 	refreshRates  Command = "refresh-rates"
 	monthly       Command = "monthly-reports"
+	cheques       Command = "cheque-reminders"
 	vapidKeys     Command = "vapid-keys"
 	mailTest      Command = "mail-test"
 	verifyEmail   Command = "verify-email"
@@ -29,7 +30,7 @@ const (
 	help          Command = "help"
 )
 
-var commands = []Command{serve, seed, invite, refreshPrices, refreshRates, monthly, vapidKeys, mailTest, verifyEmail, storageCmd, routes, versionCmd, help}
+var commands = []Command{serve, seed, invite, refreshPrices, refreshRates, monthly, cheques, vapidKeys, mailTest, verifyEmail, storageCmd, routes, versionCmd, help}
 
 func (c Command) description() string {
 	switch c {
@@ -45,6 +46,8 @@ func (c Command) description() string {
 		return "fetch the NBS official middle exchange rates (-date YYYY-MM-DD; default today)"
 	case monthly:
 		return "make the monthly reports now (-month YYYY-MM, default last month; -user email; -force remakes)"
+	case cheques:
+		return "send the reminders for cheques that can be cashed tomorrow now (each is sent once)"
 	case vapidKeys:
 		return "print a new VAPID key pair for Web Push (APP_VAPID_*)"
 	case mailTest:
@@ -102,6 +105,8 @@ func Run(args []string, version string, res container.Resources) int {
 		return RefreshRates(res, args[1:])
 	case monthly:
 		return MonthlyReports(res, args[1:])
+	case cheques:
+		return ChequeReminders(res, args[1:])
 	case vapidKeys:
 		return VAPIDKeys(res, args[1:])
 	case mailTest:

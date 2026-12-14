@@ -4687,6 +4687,10 @@
         "AppNotifications": {
             "type": "object",
             "properties": {
+                "cheque_due": {
+                    "description": "ChequeDue: one of your cheques can be cashed tomorrow.",
+                    "type": "boolean"
+                },
                 "expense_assigned": {
                     "description": "ExpenseAssigned: another member added an expense for you, or gave\nyou one.",
                     "type": "boolean"
@@ -4700,6 +4704,9 @@
         "AppNotificationsUpdate": {
             "type": "object",
             "properties": {
+                "cheque_due": {
+                    "type": "boolean"
+                },
                 "expense_assigned": {
                     "type": "boolean"
                 },
@@ -5661,6 +5668,14 @@
                     "type": "string",
                     "example": "1.1.0"
                 },
+                "cheque": {
+                    "description": "Cheque is the cheque a cheque_due is about; absent once its plan\nchanged and it is gone.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/NotificationCheque"
+                        }
+                    ]
+                },
                 "created_at": {
                     "type": "string",
                     "format": "date-time"
@@ -5682,7 +5697,8 @@
                         "expense_assigned",
                         "data_export",
                         "expense_split",
-                        "app_updated"
+                        "app_updated",
+                        "cheque_due"
                     ],
                     "example": "monthly_report"
                 },
@@ -5706,6 +5722,29 @@
                 "id": {
                     "type": "string",
                     "format": "uuid"
+                }
+            }
+        },
+        "NotificationCheque": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "description": "Amount is what it is written for, its part of the plan's fee\nincluded, in minor units of the expense's currency.",
+                    "type": "integer",
+                    "example": 505000
+                },
+                "count": {
+                    "type": "integer",
+                    "example": 12
+                },
+                "due_on": {
+                    "type": "string",
+                    "format": "date",
+                    "example": "2026-12-15"
+                },
+                "n": {
+                    "type": "integer",
+                    "example": 3
                 }
             }
         },

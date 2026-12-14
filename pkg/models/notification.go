@@ -53,6 +53,9 @@ const (
 	// NotifyAppUpdated says the server was updated to a new release
 	// (AppVersion); every user gets one per release.
 	NotifyAppUpdated NotificationKind = "app_updated"
+	// NotifyChequeDue says one of the user's cheques (Installment of
+	// Expense's plan) can be cashed tomorrow.
+	NotifyChequeDue NotificationKind = "cheque_due"
 )
 
 // Notification is an entry in a user's inbox: a kind and what it is
@@ -69,8 +72,8 @@ type Notification struct {
 	ReportID    pgtype.UUID
 	ReportMonth time.Time
 	ReportScope ReportScope
-	// Expense is the expense a NotifyExpenseAssigned or NotifyExpenseSplit
-	// is about (its ID, merchant, total and currency); for a split, its
+	// Expense is the expense a NotifyExpenseAssigned, NotifyExpenseSplit
+	// or NotifyChequeDue is about (its ID, merchant, total and currency); for a split, its
 	// Portion is the user's part.
 	Expense Expense
 	// ActorID and ActorName are the member who added or gave it; invalid
@@ -84,6 +87,10 @@ type Notification struct {
 	// AppVersion is the release a NotifyAppUpdated announces, e.g.
 	// "1.1.0".
 	AppVersion string
+	// Installment is the cheque a NotifyChequeDue is about: its N of
+	// Count, the day it can be cashed (DueOn), and its Amount and Fee.
+	// Zero when its plan changed and it is gone.
+	Installment Obligation
 }
 
 // PushSubscription is a browser's Web Push subscription, valid while

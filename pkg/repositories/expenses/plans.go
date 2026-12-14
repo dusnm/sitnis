@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -32,7 +33,8 @@ const today = `(now() AT TIME ZONE 'Europe/Belgrade')::date`
 // earlier plan. p's installments are put in date order and numbered from
 // 1; their weights are the amounts the user typed (0 when none was),
 // which must add up to the total when given. An installment keeps its
-// Uncashed mark when one with its number had it. A total that isn't
+// Uncashed mark when one with its number had it, and its reminder (see
+// notifications.ChequesDue) when one had its number and date. A total that isn't
 // positive is ErrPlanNotAllowed, a plan that doesn't fit ErrPlanInvalid,
 // an unknown expense repositories.ErrNotFound.
 func (r *Repository) SetPlan(ctx context.Context, householdID, id pgtype.UUID, p models.Plan) error {
@@ -81,7 +83,26 @@ func (r *Repository) SetPlan(ctx context.Context, householdID, id pgtype.UUID, p
 			return err
 		}
 
-		if _, err := tx.Exec(ctx, `DELETE FROM expense_installments WHERE expense_id = $1`, id); err != nil {
+		// A cheque reminded of stays so while its number and date stay.
+		rows, err = tx.Query(ctx, `
+			DELETE FROM expense_installments WHERE expense_id = $1
+			RETURNING n, due_on, reminded_at`, id)
+		if err != nil {
+			return err
+		}
+
+		type cheque struct {
+			n   int16
+			due string
+		}
+		reminded := map[cheque]pgtype.Timestamptz{}
+		var n int16
+		var due pgtype.Date
+		var at pgtype.Timestamptz
+		if _, err := pgx.ForEachRow(rows, []any{&n, &due, &at}, func() error {
+			reminded[cheque{n, due.Time.Format(time.DateOnly)}] = at
+			return nil
+		}); err != nil {
 			return err
 		}
 
@@ -89,11 +110,12 @@ func (r *Repository) SetPlan(ctx context.Context, householdID, id pgtype.UUID, p
 		amounts, fees := plan.Schedule(total, int64(p.Fee), weights)
 		for i, in := range list {
 			n := int16(i + 1)
+			due := pgtype.Date{Time: in.DueOn, Valid: true}
 			if _, err := tx.Exec(ctx, `
-				INSERT INTO expense_installments (expense_id, household_id, n, due_on, weight, amount, fee, cheque_number, uncashed)
-				VALUES ($1, $2, $3, $4, $5, $6, $7, NULLIF($8, ''), $9)`,
-				id, householdID, n, pgtype.Date{Time: in.DueOn, Valid: true}, weights[i], amounts[i], fees[i],
-				in.ChequeNumber, slices.Contains(uncashed, n)); err != nil {
+				INSERT INTO expense_installments (expense_id, household_id, n, due_on, weight, amount, fee, cheque_number, uncashed, reminded_at)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, NULLIF($8, ''), $9, $10)`,
+				id, householdID, n, due, weights[i], amounts[i], fees[i],
+				in.ChequeNumber, slices.Contains(uncashed, n), reminded[cheque{n, in.DueOn.Format(time.DateOnly)}]); err != nil {
 				return err
 			}
 		}

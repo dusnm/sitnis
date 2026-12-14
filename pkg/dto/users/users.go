@@ -80,6 +80,7 @@ type EmailNotifications struct {
 type AppNotificationsUpdate struct {
 	MonthlyReport   *bool `json:"monthly_report,omitempty"`
 	ExpenseAssigned *bool `json:"expense_assigned,omitempty"`
+	ChequeDue       *bool `json:"cheque_due,omitempty"`
 } //	@name	AppNotificationsUpdate
 
 // Apply returns p with the fields set in u changed.
@@ -90,6 +91,10 @@ func (u AppNotificationsUpdate) Apply(p models.AppPrefs) models.AppPrefs {
 
 	if u.ExpenseAssigned != nil {
 		p.Expenses = *u.ExpenseAssigned
+	}
+
+	if u.ChequeDue != nil {
+		p.Cheques = *u.ChequeDue
 	}
 
 	return p
@@ -104,11 +109,13 @@ type AppNotifications struct {
 	// ExpenseAssigned: another member added an expense for you, or gave
 	// you one.
 	ExpenseAssigned bool `json:"expense_assigned"`
+	// ChequeDue: one of your cheques can be cashed tomorrow.
+	ChequeDue bool `json:"cheque_due"`
 } //	@name	AppNotifications
 
 // FromAppPrefs converts preferences for an API response.
 func FromAppPrefs(p models.AppPrefs) AppNotifications {
-	return AppNotifications{MonthlyReport: p.Reports, ExpenseAssigned: p.Expenses}
+	return AppNotifications{MonthlyReport: p.Reports, ExpenseAssigned: p.Expenses, ChequeDue: p.Cheques}
 }
 
 // FromEmailPrefs converts preferences for an API response.

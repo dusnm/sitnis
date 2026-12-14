@@ -22,11 +22,12 @@ const (
 // says actor added expense for the user, or gave it to them;
 // expense_split says actor split expense with the user; data_export says
 // a copy of the user's data (export) is ready to download; app_updated
-// says the server was updated to app_version. Clients should show a
-// generic entry for a kind they don't know.
+// says the server was updated to app_version; cheque_due says cheque (of
+// expense's plan) can be cashed tomorrow. Clients should show a generic
+// entry for a kind they don't know.
 type Notification struct {
 	ID        string `json:"id" format:"uuid"`
-	Kind      string `json:"kind" enums:"monthly_report,expense_assigned,data_export,expense_split,app_updated" example:"monthly_report"`
+	Kind      string `json:"kind" enums:"monthly_report,expense_assigned,data_export,expense_split,app_updated,cheque_due" example:"monthly_report"`
 	CreatedAt string `json:"created_at" format:"date-time"`
 	// ReadAt is absent while it is unread.
 	ReadAt  string               `json:"read_at,omitempty" format:"date-time"`
@@ -38,7 +39,21 @@ type Notification struct {
 	Export *NotificationExport `json:"export,omitempty"`
 	// AppVersion is the release an app_updated announces.
 	AppVersion string `json:"app_version,omitempty" example:"1.1.0"`
+	// Cheque is the cheque a cheque_due is about; absent once its plan
+	// changed and it is gone.
+	Cheque *NotificationCheque `json:"cheque,omitempty"`
 } //	@name	Notification
+
+// NotificationCheque is the cheque a cheque_due is about: installment n
+// of count of its expense's plan.
+type NotificationCheque struct {
+	N     int    `json:"n" example:"3"`
+	Count int    `json:"count" example:"12"`
+	DueOn string `json:"due_on" format:"date" example:"2026-12-15"`
+	// Amount is what it is written for, its part of the plan's fee
+	// included, in minor units of the expense's currency.
+	Amount int64 `json:"amount" example:"505000"`
+} //	@name	NotificationCheque
 
 // NotificationExport is the data export a data_export is about; its ZIP
 // is at /api/v1/me/exports/{id}/zip.
@@ -160,6 +175,13 @@ func FromNotification(n models.Notification) Notification {
 
 	if n.ActorID.Valid {
 		out.Actor = &Actor{ID: dto.FormatID(n.ActorID), DisplayName: n.ActorName}
+	}
+
+	if n.Kind == models.NotifyChequeDue && n.Installment.N > 0 {
+		in := n.Installment
+		out.Cheque = &NotificationCheque{
+			N: in.N, Count: in.Count, DueOn: in.DueOn.Format(dto.DateLayout), Amount: int64(in.Amount + in.Fee),
+		}
 	}
 
 	if n.ExportID.Valid {

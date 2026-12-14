@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Banknote from '@lucide/svelte/icons/banknote';
 	import BellOff from '@lucide/svelte/icons/bell-off';
 	import FileArchive from '@lucide/svelte/icons/file-archive';
 	import FileText from '@lucide/svelte/icons/file-text';
@@ -57,7 +58,7 @@
 			list = list.filter((x) => x.id !== n.id);
 		});
 
-	const known = new Set(['monthly_report', 'expense_assigned', 'expense_split', 'data_export', 'app_updated']);
+	const known = new Set(['monthly_report', 'expense_assigned', 'expense_split', 'data_export', 'app_updated', 'cheque_due']);
 
 	function title(n: Notification): string {
 		if (n.kind === 'monthly_report' && n.report) return `Mesečni izveštaj za ${reportMonth(n.report)} je spreman`;
@@ -74,6 +75,12 @@
 				.filter(Boolean)
 				.join(', ');
 			return `${n.actor?.display_name ?? 'Bivši član'} je podelio/la račun sa vama: ${what}`;
+		}
+
+		if (n.kind === 'cheque_due' && n.expense) {
+			const c = n.cheque;
+			const what = [n.expense.merchant, c && money(c.amount, n.expense.currency)].filter(Boolean).join(', ');
+			return `Sutra se može unovčiti ček${c ? ` ${c.n} od ${c.count}` : ''}${what ? `: ${what}` : ''}`;
 		}
 
 		if (n.kind === 'data_export') return 'Vaši podaci su spremni za preuzimanje';
@@ -104,7 +111,7 @@
 		{#each list as n (n.id)}
 			<li class="card note" class:unread={!n.read_at}>
 				<span class="icon" aria-hidden="true">
-					{#if n.kind === 'expense_assigned'}<Receipt size={22} />{:else if n.kind === 'expense_split'}<Split size={22} />{:else if n.kind === 'data_export'}<FileArchive size={22} />{:else if n.kind === 'app_updated'}<Sparkles size={22} />{:else}<FileText size={22} />{/if}
+					{#if n.kind === 'expense_assigned'}<Receipt size={22} />{:else if n.kind === 'expense_split'}<Split size={22} />{:else if n.kind === 'data_export'}<FileArchive size={22} />{:else if n.kind === 'app_updated'}<Sparkles size={22} />{:else if n.kind === 'cheque_due'}<Banknote size={22} />{:else}<FileText size={22} />{/if}
 				</span>
 				<div class="what">
 					<strong>{title(n)}</strong>
@@ -113,6 +120,7 @@
 							dateTime(n.created_at),
 							n.report?.scope === 'own' && 'samo vaši troškovi',
 							n.export?.expires_at && `preuzmite do ${date(n.export.expires_at)}`,
+							n.cheque && `datum na čeku ${date(n.cheque.due_on)}`,
 							!known.has(n.kind) && 'osvežite aplikaciju da vidite više'
 						]
 							.filter(Boolean)

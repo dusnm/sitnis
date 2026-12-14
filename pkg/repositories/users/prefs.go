@@ -19,7 +19,8 @@ func (r *Repository) SetEmailPrefs(ctx context.Context, id pgtype.UUID, p models
 // SetAppPrefs sets which notifications reach the user's inbox.
 func (r *Repository) SetAppPrefs(ctx context.Context, id pgtype.UUID, p models.AppPrefs) error {
 	return exactlyOne(r.db.Exec(ctx, `
-		UPDATE users SET app_reports = $2, app_expenses = $3 WHERE id = $1`, id, p.Reports, p.Expenses))
+		UPDATE users SET app_reports = $2, app_expenses = $3, app_cheques = $4 WHERE id = $1`,
+		id, p.Reports, p.Expenses, p.Cheques))
 }
 
 // UnsubscribeByToken turns every notification email off for the user

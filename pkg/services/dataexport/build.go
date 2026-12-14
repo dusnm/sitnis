@@ -238,6 +238,7 @@ type EmailPrefs struct {
 type AppPrefs struct {
 	MonthlyReport   bool `json:"monthly_report"`
 	ExpenseAssigned bool `json:"expense_assigned"`
+	ChequeDue       bool `json:"cheque_due"`
 }
 
 // Household is the user's household.
@@ -251,7 +252,7 @@ func profileOf(p repo.Profile) Profile {
 		Email: p.Email, DisplayName: p.DisplayName, EmailVerifiedAt: stamp(p.EmailVerifiedAt),
 		Currency: p.Currency, SecondaryCurrency: p.SecondaryCurrency, ReportScope: p.ReportScope,
 		EmailPrefs: EmailPrefs{MonthlyReport: p.EmailPrefs.Reports, Security: p.EmailPrefs.Security, Household: p.EmailPrefs.Household},
-		AppPrefs:   AppPrefs{MonthlyReport: p.AppPrefs.Reports, ExpenseAssigned: p.AppPrefs.Expenses},
+		AppPrefs:   AppPrefs{MonthlyReport: p.AppPrefs.Reports, ExpenseAssigned: p.AppPrefs.Expenses, ChequeDue: p.AppPrefs.Cheques},
 		Household:  Household{Name: p.HouseholdName, JoinedAt: stamp(p.JoinedAt)},
 		TwoFactor:  p.TwoFactor,
 	}
@@ -560,6 +561,7 @@ type Notification struct {
 	Merchant    string `json:"merchant,omitempty"`
 	Actor       string `json:"actor,omitempty"`
 	ExportID    string `json:"export_id,omitempty"`
+	Installment int    `json:"installment,omitempty"`
 }
 
 func notificationsOf(list []repo.Notification) []Notification {
@@ -573,6 +575,7 @@ func notificationsOf(list []repo.Notification) []Notification {
 		out = append(out, Notification{
 			Kind: n.Kind, CreatedAt: stamp(n.CreatedAt), ReadAt: stamp(n.ReadAt), ReportMonth: month,
 			ExpenseID: id(n.ExpenseID), Merchant: n.Merchant, Actor: n.ActorName, ExportID: id(n.ExportID),
+			Installment: n.Installment,
 		})
 	}
 

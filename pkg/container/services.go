@@ -10,10 +10,12 @@ import (
 	"sitnis/pkg/rates/nbs"
 	"sitnis/pkg/repositories"
 	reportsrepo "sitnis/pkg/repositories/monthlyreports"
+	noticesrepo "sitnis/pkg/repositories/notifications"
 	"sitnis/pkg/repositories/pricedownloads"
 	"sitnis/pkg/services/auth"
 	categorysvc "sitnis/pkg/services/categories"
 	"sitnis/pkg/services/categorize"
+	"sitnis/pkg/services/chequereminders"
 	"sitnis/pkg/services/dataexport"
 	"sitnis/pkg/services/expenses"
 	"sitnis/pkg/services/households"
@@ -58,6 +60,8 @@ type serviceGetters struct {
 	monthlyReports   lazy[*monthlyreports.Service]
 	dataExports      lazy[*dataexport.Service]
 	reportScheduler  lazy[*monthlyreports.Scheduler]
+	chequeReminders  lazy[*chequereminders.Service]
+	chequeScheduler  lazy[*chequereminders.Scheduler]
 }
 
 // NotificationsService is the users' inbox, and Web Push when VAPID keys
@@ -115,6 +119,37 @@ func (c *Container) reportsLocker() monthlyreports.Locker {
 	}
 
 	return repositories.NewAdvisoryLock(pool, reportsrepo.LockKey)
+}
+
+// ChequeRemindersService tells users the day before one of their
+// cheques can be cashed.
+func (c *Container) ChequeRemindersService() *chequereminders.Service {
+	return c.services.chequeReminders.get(func() *chequereminders.Service {
+		return chequereminders.New(c.NotificationsRepository(), c.NotificationsService(), c.chequesLocker(),
+			chequereminders.DefaultSchedule().Location, c.Logger())
+	})
+}
+
+// ChequeRemindersScheduler sends the cheque reminders daily; serve starts
+// it and it stops when the container closes.
+func (c *Container) ChequeRemindersScheduler() *chequereminders.Scheduler {
+	return c.services.chequeScheduler.get(func() *chequereminders.Scheduler {
+		s := chequereminders.NewScheduler(c.ChequeRemindersService(), chequereminders.DefaultSchedule(), c.Logger())
+		c.OnClose(s)
+
+		return s
+	})
+}
+
+// chequesLocker holds the cheque reminders' lock, or fails when there is
+// no database.
+func (c *Container) chequesLocker() chequereminders.Locker {
+	pool, err := c.DB()
+	if err != nil {
+		return failingLocker{err: err}
+	}
+
+	return repositories.NewAdvisoryLock(pool, noticesrepo.ChequesLockKey)
 }
 
 // SessionPurger deletes expired sessions hourly; serve starts it and it

@@ -42,6 +42,9 @@ type AppPrefs struct {
 	// Expenses: another member added an expense for the user or gave
 	// them one (NotifyExpenseAssigned).
 	Expenses bool
+	// Cheques: one of the user's cheques can be cashed tomorrow
+	// (NotifyChequeDue).
+	Cheques bool
 }
 
 // EmailVerified reports whether the user's address is confirmed.

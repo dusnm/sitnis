@@ -4,6 +4,7 @@ package notifications
 
 import (
 	"errors"
+	"time"
 
 	"context"
 
@@ -30,10 +31,13 @@ func (r *Repository) List(ctx context.Context, userID pgtype.UUID, limit int) ([
 		SELECT n.id, n.user_id, n.kind, n.created_at, n.read_at, n.report_id, m.month, COALESCE(m.scope, ''),
 			n.expense_id, COALESCE(e.merchant, ''), COALESCE(e.total, 0), COALESCE(e.currency, ''),
 			n.actor_id, COALESCE(a.display_name, ''), n.export_id, x.expires_at, COALESCE(n.app_version, ''),
-			CASE WHEN n.kind = 'expense_split' AND e.id IS NOT NULL THEN `+repositories.Portion("e", "n.user_id")+` END
+			CASE WHEN n.kind = 'expense_split' AND e.id IS NOT NULL THEN `+repositories.Portion("e", "n.user_id")+` END,
+			COALESCE(i.n, 0), (SELECT count(*) FROM expense_installments c WHERE c.expense_id = i.expense_id),
+			i.due_on, COALESCE(i.amount, 0), COALESCE(i.fee, 0)
 		FROM notifications n
 		LEFT JOIN monthly_reports m ON m.id = n.report_id
 		LEFT JOIN expenses e ON e.id = n.expense_id
+		LEFT JOIN expense_installments i ON i.expense_id = n.expense_id AND i.n = n.installment_n
 		LEFT JOIN users a ON a.id = n.actor_id
 		LEFT JOIN data_exports x ON x.id = n.export_id
 		WHERE n.user_id = $1
@@ -49,10 +53,12 @@ func (r *Repository) List(ctx context.Context, userID pgtype.UUID, limit int) ([
 		var month pgtype.Date
 		var expires pgtype.Timestamptz
 		var portion pgtype.Int8
+		var due pgtype.Date
+		in := &n.Installment
 		err := row.Scan(&n.ID, &n.UserID, &n.Kind, &n.CreatedAt, &read, &n.ReportID, &month, &n.ReportScope,
 			&n.Expense.ID, &n.Expense.Merchant, &n.Expense.Total, &n.Expense.Currency, &n.ActorID, &n.ActorName, &n.ExportID, &expires,
-			&n.AppVersion, &portion)
-		n.ReadAt, n.ReportMonth, n.ExportExpiresAt = read.Time, month.Time, expires.Time
+			&n.AppVersion, &portion, &in.N, &in.Count, &due, &in.Amount, &in.Fee)
+		n.ReadAt, n.ReportMonth, n.ExportExpiresAt, in.DueOn = read.Time, month.Time, expires.Time, due.Time
 		if portion.Valid {
 			a := models.Amount(portion.Int64)
 			n.Expense.Portion = &a
@@ -88,6 +94,76 @@ func (r *Repository) addExpense(ctx context.Context, kind models.NotificationKin
 	}
 
 	return name, err == nil, err
+}
+
+// ChequesLockKey is the advisory lock a run of the cheque reminders
+// holds ("sitnisch").
+const ChequesLockKey int64 = 0x7369746e69736368
+
+// ChequesDue lists the cheques of method's plans (plan.MethodCheques)
+// that can be cashed on day (a date) and weren't reminded of yet, except
+// those the user marked as not cashed: with their expense, owner, N of
+// Count, and amount and fee.
+func (r *Repository) ChequesDue(ctx context.Context, method string, day time.Time) ([]models.Obligation, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT e.id, e.owner_id, e.merchant, e.currency, p.method, COALESCE(p.bank, ''),
+			i.n, (SELECT count(*) FROM expense_installments c WHERE c.expense_id = i.expense_id),
+			i.due_on, COALESCE(i.cheque_number, ''), i.amount, i.fee
+		FROM expense_installments i
+		JOIN expense_plans p ON p.expense_id = i.expense_id
+		JOIN expenses e ON e.id = i.expense_id
+		WHERE p.method = $1 AND i.due_on = $2 AND i.reminded_at IS NULL AND NOT i.uncashed
+		ORDER BY e.id, i.n`, method, pgtype.Date{Time: day, Valid: true})
+	if err != nil {
+		return nil, err
+	}
+
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (models.Obligation, error) {
+		var o models.Obligation
+		var due pgtype.Date
+		err := row.Scan(&o.ExpenseID, &o.OwnerID, &o.Merchant, &o.Currency, &o.Method, &o.Bank,
+			&o.N, &o.Count, &due, &o.ChequeNumber, &o.Amount, &o.Fee)
+		o.DueOn = due.Time
+
+		return o, err
+	})
+}
+
+// AddChequeDue marks cheque c (from ChequesDue) reminded of and, when its
+// expense's owner wants those (users.app_cheques), puts a NotifyChequeDue
+// about it in their inbox, both at once. It returns the owner and whether
+// the notification was added: not when the owner doesn't want it, nor
+// when the cheque was reminded of meanwhile (by another run), marked as
+// not cashed, or moved to another day.
+func (r *Repository) AddChequeDue(ctx context.Context, c models.Obligation) (pgtype.UUID, bool, error) {
+	var owner pgtype.UUID
+	var added bool
+	err := repositories.InTx(ctx, r.db, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `
+			UPDATE expense_installments i SET reminded_at = now()
+			FROM expense_plans p
+			WHERE i.expense_id = $1 AND i.n = $2 AND p.expense_id = i.expense_id AND p.method = $3
+				AND i.due_on = $4 AND i.reminded_at IS NULL AND NOT i.uncashed`,
+			c.ExpenseID, c.N, c.Method, pgtype.Date{Time: c.DueOn, Valid: true})
+		if err != nil || tag.RowsAffected() == 0 {
+			return err
+		}
+
+		err = tx.QueryRow(ctx, `
+			INSERT INTO notifications (user_id, kind, expense_id, installment_n)
+			SELECT e.owner_id, $3, e.id, $2 FROM expenses e JOIN users u ON u.id = e.owner_id
+			WHERE e.id = $1 AND u.app_cheques
+			RETURNING user_id`, c.ExpenseID, c.N, models.NotifyChequeDue).Scan(&owner)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+
+		added = err == nil
+
+		return err
+	})
+
+	return owner, added, err
 }
 
 // AddDataExport puts a NotifyDataExport about the export in the user's

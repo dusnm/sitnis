@@ -39,6 +39,10 @@ func (s *store) AddExpenseAssigned(context.Context, pgtype.UUID, pgtype.UUID, pg
 func (s *store) AddExpenseSplit(context.Context, pgtype.UUID, pgtype.UUID, pgtype.UUID) (string, bool, error) {
 	return "", true, nil
 }
+
+func (s *store) AddChequeDue(_ context.Context, c models.Obligation) (pgtype.UUID, bool, error) {
+	return c.OwnerID, true, nil
+}
 func (s *store) Unread(context.Context, pgtype.UUID) (int, error)         { return 0, nil }
 func (s *store) MarkRead(context.Context, pgtype.UUID, pgtype.UUID) error { return nil }
 func (s *store) MarkAllRead(context.Context, pgtype.UUID) error           { return nil }

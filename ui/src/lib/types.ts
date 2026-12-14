@@ -211,6 +211,7 @@ export interface Profile {
 export interface AppNotifications {
 	monthly_report: boolean;
 	expense_assigned: boolean;
+	cheque_due: boolean;
 }
 
 /** Notification emails, each on or off (mail the account needs is always sent). */
@@ -377,9 +378,10 @@ export interface Notification {
 	/** expense_assigned: actor added expense for you, or gave it to you.
 	 * expense_split: actor split expense with you (portion is your part).
 	 * data_export: a copy of your data (export) is ready to download.
-	 * app_updated: the server was updated to app_version. An older app may
-	 * get kinds it doesn't know yet. */
-	kind: 'monthly_report' | 'expense_assigned' | 'data_export' | 'expense_split' | 'app_updated';
+	 * app_updated: the server was updated to app_version.
+	 * cheque_due: cheque (of expense's plan) can be cashed tomorrow. An
+	 * older app may get kinds it doesn't know yet. */
+	kind: 'monthly_report' | 'expense_assigned' | 'data_export' | 'expense_split' | 'app_updated' | 'cheque_due';
 	created_at: string;
 	read_at?: string;
 	report?: MonthlyReport;
@@ -390,6 +392,9 @@ export interface Notification {
 	export?: { id: string; expires_at?: string };
 	/** The release an app_updated announces, e.g. "1.1.0". */
 	app_version?: string;
+	/** The cheque a cheque_due is about: n of count, due_on (YYYY-MM-DD) and
+	 * amount with its part of the fee; absent once its plan changed. */
+	cheque?: { n: number; count: number; due_on: string; amount: number };
 }
 
 /** A requested copy of the user's personal data (GET/POST /me/exports);

@@ -177,6 +177,9 @@ type Notification struct {
 	Merchant    string
 	ActorName   string
 	ExportID    pgtype.UUID
+	// Installment is the cheque a 'cheque_due' is about; 0 for other
+	// kinds.
+	Installment int
 }
 
 // Invite roles: a registration invite the user created, or registered
@@ -226,14 +229,14 @@ func profile(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, d *Data) error 
 	var verified, joined pgtype.Timestamptz
 	err := tx.QueryRow(ctx, `
 		SELECT u.email, u.display_name, u.email_verified_at, u.currency, COALESCE(u.secondary_currency, ''),
-			u.report_scope, u.email_reports, u.email_security, u.email_household, u.app_reports, u.app_expenses,
+			u.report_scope, u.email_reports, u.email_security, u.email_household, u.app_reports, u.app_expenses, u.app_cheques,
 			COALESCE(h.name, ''), m.joined_at, COALESCE(a.totp_key IS NOT NULL, false), COALESCE(u.photo_key, '')
 		FROM users u
 		LEFT JOIN household_members m ON m.user_id = u.id
 		LEFT JOIN households h ON h.id = m.household_id
 		LEFT JOIN auth a ON a.user_id = u.id
 		WHERE u.id = $1`, userID).Scan(&p.Email, &p.DisplayName, &verified, &p.Currency, &p.SecondaryCurrency,
-		&p.ReportScope, &p.EmailPrefs.Reports, &p.EmailPrefs.Security, &p.EmailPrefs.Household, &p.AppPrefs.Reports, &p.AppPrefs.Expenses,
+		&p.ReportScope, &p.EmailPrefs.Reports, &p.EmailPrefs.Security, &p.EmailPrefs.Household, &p.AppPrefs.Reports, &p.AppPrefs.Expenses, &p.AppPrefs.Cheques,
 		&p.HouseholdName, &joined, &p.TwoFactor, &p.PhotoKey)
 	p.EmailVerifiedAt, p.JoinedAt = verified.Time, joined.Time
 
@@ -458,7 +461,7 @@ func deviceSettings(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, d *Data)
 func notificationList(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, d *Data) error {
 	rows, err := tx.Query(ctx, `
 		SELECT n.kind, n.created_at, n.read_at, m.month, n.expense_id, COALESCE(e.merchant, ''),
-			COALESCE(a.display_name, ''), n.export_id
+			COALESCE(a.display_name, ''), n.export_id, COALESCE(n.installment_n, 0)
 		FROM notifications n
 		LEFT JOIN monthly_reports m ON m.id = n.report_id
 		LEFT JOIN expenses e ON e.id = n.expense_id
@@ -473,7 +476,7 @@ func notificationList(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, d *Dat
 		var n Notification
 		var read pgtype.Timestamptz
 		var month pgtype.Date
-		err := row.Scan(&n.Kind, &n.CreatedAt, &read, &month, &n.ExpenseID, &n.Merchant, &n.ActorName, &n.ExportID)
+		err := row.Scan(&n.Kind, &n.CreatedAt, &read, &month, &n.ExpenseID, &n.Merchant, &n.ActorName, &n.ExportID, &n.Installment)
 		n.ReadAt, n.ReportMonth = read.Time, month.Time
 
 		return n, err

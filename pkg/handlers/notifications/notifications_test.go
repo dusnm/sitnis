@@ -39,6 +39,10 @@ func (s *store) AddExpenseAssigned(context.Context, pgtype.UUID, pgtype.UUID, pg
 	return "", true, nil
 }
 
+func (s *store) AddChequeDue(context.Context, models.Obligation) (pgtype.UUID, bool, error) {
+	return pgtype.UUID{}, false, nil
+}
+
 func (s *store) AddExpenseSplit(context.Context, pgtype.UUID, pgtype.UUID, pgtype.UUID) (string, bool, error) {
 	return "", true, nil
 }
