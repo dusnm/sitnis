@@ -71,6 +71,11 @@ type Expense struct {
 	Currency      string
 	InvoiceNumber string
 	URL           string
+	// InvoiceType is a fiscal receipt's invoice type (0 normal, 4
+	// advance); invalid when it isn't known.
+	InvoiceType pgtype.Int2
+	// PaymentMethods are how a fiscal receipt was paid; nil when unknown.
+	PaymentMethods []string
 	// GroupID is the group a receipt without items is counted in.
 	GroupID pgtype.UUID
 	Items   []Item
@@ -245,7 +250,7 @@ func expenseList(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, d *Data) er
 				WHEN `+repositories.Involves("e", "$1")+` THEN '`+RoleSplit+`' ELSE '`+RoleAddedFor+`' END,
 			o.display_name, COALESCE(a.display_name, ''), e.merchant, COALESCE(e.tax_id, ''), COALESCE(e.location, ''),
 			e.issued_at, e.total, e.currency, COALESCE(e.invoice_number, ''), COALESCE(e.url, ''), e.category_group_id,
-			`+repositories.Portion("e", "$1")+`, COALESCE(e.split_mode, '')
+			`+repositories.Portion("e", "$1")+`, COALESCE(e.split_mode, ''), e.invoice_type, e.payment_methods
 		FROM expenses e
 		JOIN users o ON o.id = e.owner_id
 		LEFT JOIN users a ON a.id = e.added_by
@@ -258,7 +263,8 @@ func expenseList(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, d *Data) er
 	d.Expenses, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (Expense, error) {
 		var e Expense
 		err := row.Scan(&e.ID, &e.Role, &e.OwnerName, &e.AddedByName, &e.Merchant, &e.TaxID, &e.Location,
-			&e.IssuedAt, &e.Total, &e.Currency, &e.InvoiceNumber, &e.URL, &e.GroupID, &e.YourPart, &e.SplitMode)
+			&e.IssuedAt, &e.Total, &e.Currency, &e.InvoiceNumber, &e.URL, &e.GroupID, &e.YourPart, &e.SplitMode,
+			&e.InvoiceType, &e.PaymentMethods)
 
 		return e, err
 	})

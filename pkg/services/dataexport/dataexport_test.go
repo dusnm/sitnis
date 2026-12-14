@@ -195,7 +195,8 @@ func sample() repo.Data {
 					{N: 2, DueOn: time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC), Amount: 62525, Uncashed: true},
 				}}},
 			{ID: models.NewID(), Role: repo.RoleAddedFor, OwnerName: "Ivan", AddedByName: "Ana", Merchant: "Idea",
-				IssuedAt: time.Now(), Total: 500, Currency: "EUR", GroupID: group},
+				IssuedAt: time.Now(), Total: 500, Currency: "EUR", GroupID: group,
+				InvoiceType: pgtype.Int2{Int16: 4, Valid: true}, PaymentMethods: []string{"card", "cash"}},
 		},
 		Categories:    []repo.Category{{ID: cat, Name: "Mleko", GroupID: group}},
 		Groups:        []repo.Group{{ID: group, Name: "Hrana"}},
@@ -316,6 +317,11 @@ func TestBuildAndAnnounce(t *testing.T) {
 	if p := expenses[0].Plan; p == nil || p.Method != "cheques" || len(p.Installments) != 2 || p.Installments[0].DueOn != "2026-12-01" ||
 		p.Installments[0].ChequeNumber != "77" || !p.Installments[1].Uncashed || expenses[1].Plan != nil {
 		t.Fatalf("payment plan %+v", expenses[0].Plan)
+	}
+
+	if a, b := expenses[0], expenses[1]; a.InvoiceType != nil || a.PaymentMethods != nil ||
+		b.InvoiceType == nil || *b.InvoiceType != 4 || !slices.Equal(b.PaymentMethods, []string{"card", "cash"}) {
+		t.Fatalf("receipt fields %+v %+v", a, b)
 	}
 
 	if x := expenses[1]; x.Role != "added_for" || x.Owner != "Ivan" || x.AddedBy != "Ana" || x.Group != "Hrana" || x.Items == nil {

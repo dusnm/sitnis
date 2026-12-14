@@ -5085,6 +5085,15 @@
                 "invoice_number": {
                     "type": "string"
                 },
+                "invoice_type": {
+                    "description": "InvoiceType is a fiscal receipt's invoice type from its QR code: 0\nnormal, 4 advance. Absent for an expense entered by hand or a\nreceipt imported before it was stored.",
+                    "type": "integer",
+                    "enum": [
+                        0,
+                        4
+                    ],
+                    "example": 0
+                },
                 "issued_at": {
                     "type": "string"
                 },
@@ -5107,6 +5116,22 @@
                 "owner_id": {
                     "description": "OwnerID is the household member whose expense it is.",
                     "type": "string"
+                },
+                "payment_methods": {
+                    "description": "PaymentMethods are how a fiscal receipt was paid, as the portal\nreports it; absent until its details arrive, or when unknown.",
+                    "type": "array",
+                    "items": {
+                        "type": "string",
+                        "enum": [
+                            "card",
+                            "cheque",
+                            "cash",
+                            "instant",
+                            "transfer",
+                            "voucher",
+                            "other"
+                        ]
+                    }
                 },
                 "plan": {
                     "description": "Plan is how the expense is paid over time; absent when it was paid\nat once.",

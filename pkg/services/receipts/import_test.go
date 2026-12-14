@@ -41,6 +41,12 @@ func TestImport(t *testing.T) {
 		t.Fatalf("inserted %+v", store.inserted)
 	}
 
+	// The invoice type is stored from the QR code; how it was paid comes
+	// with the details.
+	if it := store.inserted[0].InvoiceType; it == nil || *it != models.VPInvoiceNormal || store.inserted[0].PaymentMethods != nil {
+		t.Fatalf("invoice type %v, paid by %v", it, store.inserted[0].PaymentMethods)
+	}
+
 	if len(*queue) != 1 || (*queue)[0] != (models.ReceiptRef{HouseholdID: owner.HouseholdID, ExpenseID: e.ID}) {
 		t.Fatalf("queued %+v", *queue)
 	}
@@ -126,6 +132,10 @@ func TestImportTotals(t *testing.T) {
 			e, err := New(nil, &fakeStore{}, &fakePortal{}, nil, nil, nil).Import(t.Context(), models.Scope{UserID: models.NewID(), HouseholdID: models.NewID()}, p.link(), pgtype.UUID{})
 			if err != nil || e.Total != c.want {
 				t.Fatalf("total %d, %v; want %d", e.Total, err, c.want)
+			}
+
+			if e.InvoiceType == nil || *e.InvoiceType != p.invoiceType {
+				t.Fatalf("invoice type %v; want %s", e.InvoiceType, p.invoiceType)
 			}
 		})
 	}

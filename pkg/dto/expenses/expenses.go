@@ -220,6 +220,13 @@ type Expense struct {
 	Location      string `json:"location,omitempty"`
 	URL           string `json:"url,omitempty"`
 	Items         []Item `json:"items"`
+	// InvoiceType is a fiscal receipt's invoice type from its QR code: 0
+	// normal, 4 advance. Absent for an expense entered by hand or a
+	// receipt imported before it was stored.
+	InvoiceType *int `json:"invoice_type,omitempty" enums:"0,4" example:"0"`
+	// PaymentMethods are how a fiscal receipt was paid, as the portal
+	// reports it; absent until its details arrive, or when unknown.
+	PaymentMethods []string `json:"payment_methods,omitempty" enums:"card,cheque,cash,instant,transfer,voucher,other"`
 	// CategoryGroupID is the category group of an expense without items;
 	// absent when it has items or none was chosen.
 	CategoryGroupID string `json:"category_group_id,omitempty" format:"uuid"`
@@ -351,6 +358,12 @@ func FromModel(e models.Expense) Expense {
 		URL:             e.URL,
 		Items:           make([]Item, 0, len(e.Items)),
 		CategoryGroupID: dto.FormatID(e.GroupID),
+		PaymentMethods:  e.PaymentMethods,
+	}
+
+	if e.InvoiceType != nil {
+		t := int(*e.InvoiceType)
+		out.InvoiceType = &t
 	}
 
 	if e.Matched != nil {

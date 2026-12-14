@@ -31,11 +31,14 @@
 	let {
 		open,
 		expense,
+		method: initialMethod = 'card',
 		onclose,
 		onsaved
 	}: {
 		open: boolean;
 		expense: Expense;
+		/** The method a new plan starts with; a stored plan keeps its own. */
+		method?: PlanMethod;
 		onclose: () => void;
 		/** The expense as stored after a save or removal. */
 		onsaved: (e: Expense) => void;
@@ -69,7 +72,7 @@
 	function reset() {
 		const p = expense.plan;
 		error = '';
-		method = p?.method ?? 'card';
+		method = p?.method ?? initialMethod;
 		first = p?.installments[0]?.due_on ?? monthly(belgradeToday(), 2)[1]!;
 		countText = String(p?.installments.length ?? 12);
 		feeText = p?.fee ? fmt(p.fee) : '';

@@ -119,11 +119,12 @@ func (r *Repository) Insert(ctx context.Context, s models.Scope, e models.Expens
 		}
 
 		tag, err := tx.Exec(ctx, `
-			INSERT INTO expenses (id, owner_id, household_id, invoice_number, issued_at, total, currency, tax_id, merchant, location, url, category_group_id, added_by)
-			VALUES ($1, $2, $3, NULLIF($4, ''), $5, $6, $7, NULLIF($8, ''), $9, NULLIF($10, ''), NULLIF($11, ''), $12, $13)
+			INSERT INTO expenses (id, owner_id, household_id, invoice_number, issued_at, total, currency, tax_id, merchant, location, url, category_group_id, added_by,
+				invoice_type, payment_methods)
+			VALUES ($1, $2, $3, NULLIF($4, ''), $5, $6, $7, NULLIF($8, ''), $9, NULLIF($10, ''), NULLIF($11, ''), $12, $13, $14, $15)
 			ON CONFLICT (id) DO NOTHING`,
 			e.ID, owner, s.HouseholdID, e.InvoiceNumber, e.IssuedAt, e.Total, e.Currency, e.TaxID, e.Merchant, e.Location, e.URL,
-			wholeBillGroup(e), s.UserID)
+			wholeBillGroup(e), s.UserID, invoiceType(e.InvoiceType), e.PaymentMethods)
 		if repositories.IsUniqueViolation(err, "expenses_owner_id_invoice_number_key") {
 			return ErrDuplicateInvoice
 		}
@@ -153,18 +154,34 @@ func (r *Repository) Insert(ctx context.Context, s models.Scope, e models.Expens
 // columns selects an expense row; optional text columns read as "".
 const columns = `e.id, e.owner_id, e.added_by, e.household_id, COALESCE(e.invoice_number, ''), e.issued_at, e.total, e.currency,
 	COALESCE(e.tax_id, ''), e.merchant, COALESCE(e.location, ''), COALESCE(e.url, ''), e.category_group_id,
-	COALESCE(e.split_mode, '')`
+	COALESCE(e.split_mode, ''), e.invoice_type, e.payment_methods`
 
-func scanExpense(row pgx.Row) (models.Expense, error) {
+// scanExpense reads columns, then any further columns into extra.
+func scanExpense(row pgx.Row, extra ...any) (models.Expense, error) {
 	var e models.Expense
 	var mode string
-	err := row.Scan(&e.ID, &e.OwnerID, &e.AddedBy, &e.HouseholdID, &e.InvoiceNumber, &e.IssuedAt, &e.Total, &e.Currency,
-		&e.TaxID, &e.Merchant, &e.Location, &e.URL, &e.GroupID, &mode)
+	var invoiceType pgtype.Int2
+	err := row.Scan(append([]any{&e.ID, &e.OwnerID, &e.AddedBy, &e.HouseholdID, &e.InvoiceNumber, &e.IssuedAt, &e.Total, &e.Currency,
+		&e.TaxID, &e.Merchant, &e.Location, &e.URL, &e.GroupID, &mode, &invoiceType, &e.PaymentMethods}, extra...)...)
 	if mode != "" {
 		e.Split = &models.Split{Mode: mode}
 	}
 
+	if invoiceType.Valid {
+		t := models.VPInvoiceType(invoiceType.Int16)
+		e.InvoiceType = &t
+	}
+
 	return e, err
+}
+
+// invoiceType stores a receipt's invoice type, NULL for none.
+func invoiceType(t *models.VPInvoiceType) pgtype.Int2 {
+	if t == nil {
+		return pgtype.Int2{}
+	}
+
+	return pgtype.Int2{Int16: int16(*t), Valid: true}
 }
 
 // wholeBillGroup is the group to store for e: its GroupID when it has no
@@ -314,14 +331,8 @@ func (r *Repository) List(ctx context.Context, householdID pgtype.UUID, f models
 	}
 
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (models.Expense, error) {
-		var e models.Expense
 		var m, p pgtype.Int8
-		var mode string
-		err := row.Scan(&e.ID, &e.OwnerID, &e.AddedBy, &e.HouseholdID, &e.InvoiceNumber, &e.IssuedAt, &e.Total, &e.Currency,
-			&e.TaxID, &e.Merchant, &e.Location, &e.URL, &e.GroupID, &mode, &m, &p)
-		if mode != "" {
-			e.Split = &models.Split{Mode: mode}
-		}
+		e, err := scanExpense(row, &m, &p)
 		if m.Valid {
 			a := models.Amount(m.Int64)
 			e.Matched = &a
@@ -728,17 +739,19 @@ func (r *Repository) ReceiptURL(ctx context.Context, householdID, id pgtype.UUID
 }
 
 // ApplyReceipt stores what the portal says about a receipt expense: the
-// seller and the items (replacing any), in one transaction. Item IDs are
-// generated; barcodes and categories are stored as the items carry them.
+// seller, how it was paid and the items (replacing any), in one
+// transaction. Item IDs are generated; barcodes and categories are stored
+// as the items carry them.
 func (r *Repository) ApplyReceipt(ctx context.Context, householdID, id pgtype.UUID, rc models.Receipt) error {
 	return repositories.InTx(ctx, r.db, func(tx pgx.Tx) error {
 		var owner pgtype.UUID
 		err := tx.QueryRow(ctx, `
 			UPDATE expenses SET tax_id = NULLIF($3, ''), merchant = $4, location = NULLIF($5, ''),
-				category_group_id = CASE WHEN $6 THEN NULL ELSE category_group_id END
+				category_group_id = CASE WHEN $6 THEN NULL ELSE category_group_id END,
+				payment_methods = $7
 			WHERE id = $1 AND household_id = $2
 			RETURNING owner_id`,
-			id, householdID, rc.TaxID, rc.Merchant, rc.Location, len(rc.Items) > 0).Scan(&owner)
+			id, householdID, rc.TaxID, rc.Merchant, rc.Location, len(rc.Items) > 0, rc.PaymentMethods).Scan(&owner)
 		if err != nil {
 			return repositories.NotFound(err)
 		}

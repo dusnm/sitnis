@@ -8,6 +8,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -74,7 +75,11 @@ type portalReceipt struct {
 		BusinessName    string `json:"businessName"`
 		LocationName    string `json:"locationName"`
 		TransactionType int    `json:"transactionType"`
-		Items           []struct {
+		Payments        []struct {
+			PaymentType int         `json:"paymentType"`
+			Amount      json.Number `json:"amount"`
+		} `json:"payments"`
+		Items []struct {
 			Name       string      `json:"name"`
 			Quantity   json.Number `json:"quantity"`
 			TotalPrice json.Number `json:"totalPrice"`
@@ -90,6 +95,19 @@ type portalReceipt struct {
 
 // transactionRefund marks a refund receipt (0 is a sale).
 const transactionRefund = 1
+
+// paymentTypes maps the portal's payment codes to how a receipt was paid.
+// Cash (1), card (2) and transfer (4) are seen on real receipts; the
+// others follow the ESIR specification. An unknown code counts as other.
+var paymentTypes = map[int]string{
+	0: models.PaymentOther,
+	1: models.PaymentCash,
+	2: models.PaymentCard,
+	3: models.PaymentCheque,
+	4: models.PaymentTransfer,
+	5: models.PaymentVoucher,
+	6: models.PaymentInstant,
+}
 
 // Fetch gets a receipt's details. A receipt the portal has but whose
 // items it hasn't received yet comes back with no items. Errors are
@@ -170,6 +188,8 @@ func (r portalReceipt) toModel() (models.Receipt, error) {
 		return models.Receipt{}, fmt.Errorf("%w: missing merchant, invoice number or time", ErrInvalidReceipt)
 	}
 
+	out.PaymentMethods = r.paymentMethods()
+
 	for i, it := range r.InvoiceRequest.Items {
 		qty, err := minorUnits(it.Quantity, 3)
 		if err != nil || qty <= 0 {
@@ -198,6 +218,30 @@ func (r portalReceipt) toModel() (models.Receipt, error) {
 	}
 
 	return out, nil
+}
+
+// paymentMethods lists how the receipt was paid, each method once, in
+// the receipt's order. Payments of zero (a till may print "Gotovina:
+// 0,00" next to the card) and unreadable amounts are left out.
+func (r portalReceipt) paymentMethods() []string {
+	var out []string
+	for _, p := range r.InvoiceRequest.Payments {
+		amount, err := minorUnits(p.Amount, 2)
+		if err != nil || amount == 0 {
+			continue
+		}
+
+		m, ok := paymentTypes[p.PaymentType]
+		if !ok {
+			m = models.PaymentOther
+		}
+
+		if !slices.Contains(out, m) {
+			out = append(out, m)
+		}
+	}
+
+	return out
 }
 
 // looseString reads a JSON string or number as text: barcodes may come

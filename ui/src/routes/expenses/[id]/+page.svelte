@@ -2,6 +2,7 @@
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import CalendarClock from '@lucide/svelte/icons/calendar-clock';
 	import Split from '@lucide/svelte/icons/split';
+	import X from '@lucide/svelte/icons/x';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import PlanDialog from '#lib/components/PlanDialog.svelte';
 	import SplitDialog from '#lib/components/SplitDialog.svelte';
@@ -17,11 +18,12 @@
 	import Money from '#lib/components/Money.svelte';
 	import { dateText, dateTime, money, quantity } from '#lib/format.ts';
 	import { addedByNote, memberName } from '#lib/members.ts';
+	import { dismissPrompt, INVOICE_ADVANCE, paymentText, planPrompt, promptDismissed } from '#lib/payments.ts';
 	import { installmentWord, planSummary } from '#lib/plan.ts';
 	import { splitSummary } from '#lib/split.ts';
 	import { message } from '#lib/messages.ts';
 	import { session } from '#lib/session.svelte.ts';
-	import type { Expense } from '#lib/types.ts';
+	import type { Expense, PlanMethod } from '#lib/types.ts';
 
 	let expense = $state<Expense | null>(null);
 	let error = $state('');
@@ -140,7 +142,28 @@
 
 	// Paying it in installments; refunds have no plan.
 	let planning = $state(false);
+	// The method a new plan starts with: the one the question suggested.
+	let planMethod = $state<PlanMethod>('card');
 	const canPlan = $derived(!!expense && expense.total > 0);
+
+	function openPlan(method: PlanMethod = 'card') {
+		planMethod = method;
+		planning = true;
+	}
+
+	// A large receipt paid by card or cheque: was it paid in installments?
+	// Dismissing the question is remembered on this device.
+	let dismissed = $state(false);
+	$effect(() => {
+		dismissed = promptDismissed(page.params.id ?? '');
+	});
+	const suggested = $derived(expense ? planPrompt(expense, dismissed) : null);
+
+	function dismiss() {
+		if (!expense) return;
+		dismissPrompt(expense.id);
+		dismissed = true;
+	}
 
 	// A cheque marked as not cashed yet stays open after its date.
 	async function setUncashed(n: number, uncashed: boolean) {
@@ -171,6 +194,7 @@
 				<div class="muted small">
 					{dateTime(expense.issued_at)}
 					{#if expense.location}· {expense.location}{/if}
+					{#if expense.invoice_type === INVOICE_ADVANCE}<span class="badge">Avansni račun</span>{/if}
 				</div>
 				{#if shared}
 					<div class="owner muted small">
@@ -207,7 +231,7 @@
 			<div class="plan stack">
 				<div class="spread">
 					<span class="small muted iconic"><CalendarClock size={16} aria-hidden="true" /> {planSummary(p, expense.currency)}</span>
-					<button class="btn small" onclick={() => (planning = true)}>Izmeni plan</button>
+					<button class="btn small" onclick={() => openPlan()}>Izmeni plan</button>
 				</div>
 				{#if p.bank || p.fee}
 					<div class="small muted">
@@ -256,7 +280,7 @@
 					<button class="btn small iconic" onclick={() => (splitting = true)}><Split size={16} aria-hidden="true" /> Podeli račun</button>
 				{/if}
 				{#if !expense.plan && canPlan}
-					<button class="btn small iconic" onclick={() => (planning = true)}
+					<button class="btn small iconic" onclick={() => openPlan()}
 						><CalendarClock size={16} aria-hidden="true" /> Plaćeno na rate</button
 					>
 				{/if}
@@ -267,10 +291,30 @@
 			<div class="small muted">
 				Fiskalni račun {expense.invoice_number}
 				{#if expense.tax_id}· PIB {expense.tax_id}{/if}
+				{#if paymentText(expense.payment_methods)}· {paymentText(expense.payment_methods)}{/if}
 				{#if expense.url}· <a href={expense.url} target="_blank" rel="noopener noreferrer">provera na portalu</a>{/if}
 			</div>
 		{/if}
 	</div>
+
+	{#if suggested && canPlan}
+		<div class="card prompt">
+			<div class="stack">
+				<strong>Plaćeno na rate?</strong>
+				<p class="small muted">
+					Račun je plaćen {suggested === 'cheques' ? 'čekovima' : 'karticom'}. Ako ste ga platili na rate, unesite ih, pa se
+					trošak računa u mesecu u kom dospeva svaka rata.
+				</p>
+				<div class="row">
+					<button class="btn small iconic" onclick={() => openPlan(suggested)}
+						><CalendarClock size={16} aria-hidden="true" /> Unesi rate</button
+					>
+					<button class="btn small ghost" onclick={dismiss}>Nije na rate</button>
+				</div>
+			</div>
+			<button class="close" aria-label="Zatvori" title="Zatvori" onclick={dismiss}><X size={18} /></button>
+		</div>
+	{/if}
 
 	<h2 class="items-title">Stavke</h2>
 	{#if waiting}
@@ -328,6 +372,7 @@
 	<PlanDialog
 		open={planning}
 		{expense}
+		method={planMethod}
 		onclose={() => (planning = false)}
 		onsaved={(e) => {
 			expense = e;
@@ -435,6 +480,44 @@
 
 	.top {
 		align-items: flex-start;
+	}
+
+	.muted .badge {
+		margin-left: 4px;
+	}
+
+	.prompt {
+		display: flex;
+		align-items: flex-start;
+		gap: 8px;
+		margin-top: var(--space);
+	}
+
+	.prompt .stack {
+		flex: 1;
+		gap: 8px;
+	}
+
+	.prompt p {
+		margin: 0;
+	}
+
+	.close {
+		flex: none;
+		display: grid;
+		place-items: center;
+		width: 32px;
+		height: 32px;
+		margin: -4px -6px -4px 0;
+		border: 0;
+		border-radius: 8px;
+		background: none;
+		color: var(--muted);
+		cursor: pointer;
+	}
+
+	.close:hover {
+		background: color-mix(in srgb, currentColor 10%, transparent);
 	}
 
 	.total {

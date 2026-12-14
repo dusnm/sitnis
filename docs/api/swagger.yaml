@@ -321,6 +321,16 @@ definitions:
         type: string
       invoice_number:
         type: string
+      invoice_type:
+        description: |-
+          InvoiceType is a fiscal receipt's invoice type from its QR code: 0
+          normal, 4 advance. Absent for an expense entered by hand or a
+          receipt imported before it was stored.
+        enum:
+        - 0
+        - 4
+        example: 0
+        type: integer
       issued_at:
         type: string
       items:
@@ -341,6 +351,21 @@ definitions:
       owner_id:
         description: OwnerID is the household member whose expense it is.
         type: string
+      payment_methods:
+        description: |-
+          PaymentMethods are how a fiscal receipt was paid, as the portal
+          reports it; absent until its details arrive, or when unknown.
+        items:
+          enum:
+          - card
+          - cheque
+          - cash
+          - instant
+          - transfer
+          - voucher
+          - other
+          type: string
+        type: array
       plan:
         allOf:
         - $ref: '#/definitions/ExpensePlan'

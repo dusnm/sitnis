@@ -155,6 +155,7 @@ func (s *Service) Import(ctx context.Context, sc models.Scope, link string, owne
 		return models.Expense{}, fmt.Errorf("%w: a %s receipt", ErrNotAPurchase, p.InvoiceType)
 	}
 
+	invoiceType := p.InvoiceType
 	e := models.Expense{
 		ID:            models.NewID(),
 		OwnerID:       ownerID,
@@ -165,6 +166,7 @@ func (s *Service) Import(ctx context.Context, sc models.Scope, link string, owne
 		Total:         receiptTotal(p),
 		Currency:      models.DefaultCurrency,
 		URL:           link,
+		InvoiceType:   &invoiceType,
 	}
 
 	if err := s.store.Insert(ctx, sc, e); err != nil {

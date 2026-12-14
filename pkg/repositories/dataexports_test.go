@@ -181,6 +181,11 @@ func TestDataExportData(t *testing.T) {
 			}
 		}
 
+		// The one for Ivan is an advance receipt paid by card.
+		if _, err := tx.Exec(ctx, `UPDATE expenses SET invoice_type = 4, payment_methods = '{card}' WHERE id = $1`, forIvan); err != nil {
+			t.Fatal(err)
+		}
+
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO expense_items (expense_id, owner_id, household_id, category_id, name, quantity, total, gtin)
 			VALUES ($1, $2, $3, $4, 'Mleko 1l', 1.5, 22000, '08600000000001')`, own.ID, ana.ID, ana.ID, catID); err != nil {
@@ -220,8 +225,13 @@ func TestDataExportData(t *testing.T) {
 		}
 
 		for _, e := range d.Expenses {
-			if e.ID == forIvan && (e.OwnerName != ivan.DisplayName || e.AddedByName != ana.DisplayName) {
+			if e.ID == forIvan && (e.OwnerName != ivan.DisplayName || e.AddedByName != ana.DisplayName ||
+				e.InvoiceType.Int16 != 4 || !e.InvoiceType.Valid || !slices.Equal(e.PaymentMethods, []string{"card"})) {
 				t.Fatalf("added_for expense %+v", e)
+			}
+
+			if e.ID == own.ID && (e.InvoiceType.Valid || e.PaymentMethods != nil) {
+				t.Fatalf("manual expense's receipt fields %+v", e)
 			}
 
 			if e.ID == own.ID {

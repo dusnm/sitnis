@@ -1,0 +1,44 @@
+{
+  "invoiceRequest": {
+    "posTime": null,
+    "taxId": "100000001",
+    "businessName": "PRIMER DOO",
+    "locationName": "PRODAVNICA 1",
+    "address": "ULICA 1",
+    "city": "Grad",
+    "administrativeUnit": "Opština",
+    "buyer": null,
+    "buyerCostCenter": null,
+    "cashier": null,
+    "requestedBy": "AAAA1111",
+    "referentDocumentNumber": null,
+    "invoiceType": 0,
+    "transactionType": 0,
+    "payments": [
+      {
+        "paymentType": 4,
+        "amount": 2770.0
+      }
+    ],
+    "items": [
+      {
+        "name": "Artikal 1/KOM",
+        "quantity": 1.0,
+        "unitPrice": 2770.0,
+        "totalPrice": 2770.0,
+        "gtin": ""
+      }
+    ]
+  },
+  "invoiceResult": {
+    "totalAmount": 2770.0,
+    "transactionTypeCounter": 1200,
+    "totalCounter": 1234,
+    "invoiceCounterExtension": "ПП",
+    "invoiceNumber": "AAAA1111-AAAA1111-1234",
+    "signedBy": "AAAA1111",
+    "sdcTime": "2026-01-01T12:00:00.000+01:00"
+  },
+  "journal": "============ ФИСКАЛНИ РАЧУН ============\r\n               100000001                \r\n               PRIMER DOO               \r\n              PRODAVNICA 1              \r\n                ULICA 1                 \r\n                  Grad                  \r\nЕСИР број:                     000/1.0.0\r\n-------------ПРОМЕТ ПРОДАЈА-------------\r\nАртикли\r\n========================================\r\nНазив   Цена         Кол.         Укупно\r\nArtikal 1/KOM (Ђ)\r\n     2.770,00        1.0        2.770,00\r\n----------------------------------------\r\nУкупан износ:                   2.770,00\r\nПренос на рачун:                2.770,00\r\n========================================\r\nОзнака       Име      Стопа        Порез\r\nЂ           О-ПДВ   20,00%        461,67\r\n----------------------------------------\r\nУкупан износ пореза:              461,67\r\n========================================\r\nПФР време:          01.01.2026. 12:00:00\r\nПФР број рачуна:  AAAA1111-AAAA1111-1234\r\nБројач рачуна:               1200/1234ПП\r\n========================================\r\n======== КРАЈ ФИСКАЛНОГ РАЧУНА =========\r\n",
+  "isValid": true
+}

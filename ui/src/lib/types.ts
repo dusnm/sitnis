@@ -37,6 +37,10 @@ export interface Expense {
 	location?: string;
 	url?: string;
 	items: Item[];
+	/** A fiscal receipt's invoice type from its QR code: 0 normal, 4 advance. Absent when unknown. */
+	invoice_type?: number;
+	/** How a fiscal receipt was paid, as the portal reports it; absent when unknown. */
+	payment_methods?: PaymentMethod[];
 	// A receipt without items may count whole toward a category group.
 	category_group_id?: string;
 	// In a list filtered by item name or category: the sum of the items
@@ -49,6 +53,8 @@ export interface Expense {
 	/** How it is paid over time; absent when it was paid at once. */
 	plan?: Plan;
 }
+
+export type PaymentMethod = 'card' | 'cheque' | 'cash' | 'instant' | 'transfer' | 'voucher' | 'other';
 
 export type PlanMethod = 'card' | 'cheques' | 'deferred' | 'other';
 

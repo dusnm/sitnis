@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
+	"slices"
 	"testing"
 
 	"sitnis/pkg/models"
@@ -90,6 +92,57 @@ func TestFetchParsesReceipt(t *testing.T) {
 
 	if len(client.urls) != 1 || client.urls[0] != link {
 		t.Fatalf("requested %v", client.urls)
+	}
+}
+
+// Real receipts' portal answers, anonymised: cash (1), card (2) and
+// transfer (4), and a till that prints cash 0,00 next to the card.
+func TestFetchReadsPayments(t *testing.T) {
+	for file, want := range map[string]struct {
+		methods []string
+		total   models.Amount
+	}{
+		"portal-sale-card.json":                     {[]string{models.PaymentCard}, 80886},
+		"portal-sale-cash.json":                     {[]string{models.PaymentCash}, 140000},
+		"portal-sale-cash-zero-plus-card.json":      {[]string{models.PaymentCard}, 539730},
+		"portal-sale-wire-transfer-no-cashier.json": {[]string{models.PaymentTransfer}, 277000},
+	} {
+		body, err := os.ReadFile("testdata/" + file)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		rc, err := NewPortal(&fakeClient{body: string(body)}).Fetch(t.Context(), link)
+		if err != nil {
+			t.Fatalf("%s: %v", file, err)
+		}
+
+		if !slices.Equal(rc.PaymentMethods, want.methods) || rc.Total != want.total || len(rc.Items) == 0 {
+			t.Errorf("%s: paid by %v, total %d, %d items", file, rc.PaymentMethods, rc.Total, len(rc.Items))
+		}
+	}
+}
+
+// The other codes follow the ESIR specification; each method is listed
+// once, in the receipt's order, and an unknown code is other.
+func TestFetchMapsPaymentCodes(t *testing.T) {
+	body := `{"isValid": true, "invoiceRequest": {"businessName": "P", "transactionType": 0,
+		"payments": [{"paymentType": 3, "amount": 10}, {"paymentType": 6, "amount": 5.5}, {"paymentType": 5, "amount": 1},
+			{"paymentType": 3, "amount": 2}, {"paymentType": 0, "amount": 1}, {"paymentType": 9, "amount": 1},
+			{"paymentType": 2, "amount": 0.0}],
+		"items": [{"name": "Hleb", "quantity": 1, "totalPrice": 20.5}]},
+		"invoiceResult": {"totalAmount": 20.5, "invoiceNumber": "R-1", "sdcTime": "2026-11-25T18:30:52Z"}}`
+
+	rc, err := NewPortal(&fakeClient{body: body}).Fetch(t.Context(), link)
+	want := []string{models.PaymentCheque, models.PaymentInstant, models.PaymentVoucher, models.PaymentOther}
+	if err != nil || !slices.Equal(rc.PaymentMethods, want) {
+		t.Fatalf("paid by %v, %v; want %v", rc.PaymentMethods, err, want)
+	}
+
+	// A receipt without payments: none known.
+	rc, err = NewPortal(&fakeClient{body: portalJSON}).Fetch(t.Context(), link)
+	if err != nil || rc.PaymentMethods != nil {
+		t.Fatalf("paid by %v, %v", rc.PaymentMethods, err)
 	}
 }
 

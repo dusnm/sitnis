@@ -1,0 +1,79 @@
+{
+  "invoiceRequest": {
+    "posTime": null,
+    "taxId": "100000001",
+    "businessName": "PRIMER DOO",
+    "locationName": "PRODAVNICA 1",
+    "address": "ULICA 1",
+    "city": "Grad",
+    "administrativeUnit": "Opština",
+    "buyer": null,
+    "buyerCostCenter": null,
+    "cashier": "Kasir",
+    "requestedBy": "AAAA1111",
+    "referentDocumentNumber": null,
+    "invoiceType": 0,
+    "transactionType": 0,
+    "payments": [
+      {
+        "paymentType": 2,
+        "amount": 808.86
+      }
+    ],
+    "items": [
+      {
+        "name": "Artikal 1/KOM",
+        "quantity": 1.558,
+        "unitPrice": 219.99,
+        "totalPrice": 342.74,
+        "gtin": "00000000"
+      },
+      {
+        "name": "Artikal 2/KOM",
+        "quantity": 1.322,
+        "unitPrice": 149.99,
+        "totalPrice": 198.29,
+        "gtin": "00000000"
+      },
+      {
+        "name": "Artikal 3/KOM",
+        "quantity": 0.726,
+        "unitPrice": 109.99,
+        "totalPrice": 79.85,
+        "gtin": "00000000"
+      },
+      {
+        "name": "Artikal 4/KOM",
+        "quantity": 1.0,
+        "unitPrice": 164.99,
+        "totalPrice": 164.99,
+        "gtin": "00000000"
+      },
+      {
+        "name": "Artikal 5/KOM",
+        "quantity": 1.0,
+        "unitPrice": 19.99,
+        "totalPrice": 19.99,
+        "gtin": "00000000"
+      },
+      {
+        "name": "Artikal 6/KOM",
+        "quantity": 3.0,
+        "unitPrice": 1.0,
+        "totalPrice": 3.0,
+        "gtin": "00000000"
+      }
+    ]
+  },
+  "invoiceResult": {
+    "totalAmount": 808.86,
+    "transactionTypeCounter": 1200,
+    "totalCounter": 1234,
+    "invoiceCounterExtension": "ПП",
+    "invoiceNumber": "AAAA1111-AAAA1111-1234",
+    "signedBy": "AAAA1111",
+    "sdcTime": "2026-01-01T12:00:00.000+01:00"
+  },
+  "journal": "============ ФИСКАЛНИ РАЧУН ============\r\n               100000001                \r\n               PRIMER DOO               \r\n              PRODAVNICA 1              \r\n                ULICA 1                 \r\n                  Grad                  \r\nКасир:                             Kasir\r\nЕСИР број:                     000/1.0.0\r\n-------------ПРОМЕТ ПРОДАЈА-------------\r\nАртикли\r\n========================================\r\nНазив   Цена         Кол.         Укупно\r\nArtikal 1/KOM (Ђ)\r\n       219,99      1.558          342,74\r\nArtikal 2/KOM (Ђ)\r\n       149,99      1.322          198,29\r\nArtikal 3/KOM (Ђ)\r\n       109,99      0.726           79,85\r\nArtikal 4/KOM (Ђ)\r\n       164,99        1.0          164,99\r\nArtikal 5/KOM (Ђ)\r\n        19,99        1.0           19,99\r\nArtikal 6/KOM (Ђ)\r\n         1,00        3.0            3,00\r\n----------------------------------------\r\nУкупан износ:                     808,86\r\nПлатна картица:                   808,86\r\n========================================\r\nОзнака       Име      Стопа        Порез\r\nЂ           О-ПДВ   20,00%        134,81\r\n----------------------------------------\r\nУкупан износ пореза:              134,81\r\n========================================\r\nПФР време:          01.01.2026. 12:00:00\r\nПФР број рачуна:  AAAA1111-AAAA1111-1234\r\nБројач рачуна:               1200/1234ПП\r\n========================================\r\n======== КРАЈ ФИСКАЛНОГ РАЧУНА =========\r\n",
+  "isValid": true
+}

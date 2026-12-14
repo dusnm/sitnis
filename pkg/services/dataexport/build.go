@@ -280,8 +280,14 @@ type Expense struct {
 	Currency      string `json:"currency"`
 	InvoiceNumber string `json:"invoice_number,omitempty"`
 	ReceiptURL    string `json:"receipt_url,omitempty"`
-	Group         string `json:"group,omitempty"`
-	Items         []Item `json:"items"`
+	// InvoiceType is a fiscal receipt's invoice type: 0 normal, 4
+	// advance; absent when it isn't known.
+	InvoiceType *int16 `json:"invoice_type,omitempty"`
+	// PaymentMethods are how a fiscal receipt was paid (card, cheque,
+	// cash, instant, transfer, voucher, other); absent when unknown.
+	PaymentMethods []string `json:"payment_methods,omitempty"`
+	Group          string   `json:"group,omitempty"`
+	Items          []Item   `json:"items"`
 	// YourPart is the user's part of the bill: Total unless it is split.
 	YourPart int64 `json:"your_part"`
 	// Split is how the bill is split among members; absent when it isn't.
@@ -355,7 +361,10 @@ func newExpenses(d repo.Data, loc *time.Location) *expenses {
 			ID: id(e.ID), Role: e.Role, Owner: e.OwnerName, AddedBy: e.AddedByName, Merchant: e.Merchant,
 			TaxID: e.TaxID, Location: e.Location, IssuedAt: stamp(e.IssuedAt), AddedAt: created(e.ID),
 			Total: e.Total, Currency: e.Currency, InvoiceNumber: e.InvoiceNumber, ReceiptURL: e.URL,
-			Group: ex.group[e.GroupID], Items: []Item{}, YourPart: e.YourPart,
+			PaymentMethods: e.PaymentMethods, Group: ex.group[e.GroupID], Items: []Item{}, YourPart: e.YourPart,
+		}
+		if e.InvoiceType.Valid {
+			out.InvoiceType = &e.InvoiceType.Int16
 		}
 		if e.SplitMode != "" {
 			out.Split = &Split{Mode: e.SplitMode, Parts: []SplitShare{}}

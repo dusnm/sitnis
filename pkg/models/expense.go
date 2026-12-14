@@ -38,6 +38,14 @@ type Expense struct {
 	// URL is the receipt's verification link; items are fetched from it.
 	URL   string
 	Items []Item
+	// InvoiceType is a fiscal receipt's type from its QR code (normal or
+	// advance); nil for an expense entered by hand or imported before it
+	// was stored.
+	InvoiceType *VPInvoiceType
+	// PaymentMethods are how a fiscal receipt was paid (PaymentCard, …),
+	// as the portal reports it; nil until its details are fetched, for an
+	// expense entered by hand, or when the portal names none.
+	PaymentMethods []string
 	// GroupID is the category group of an expense without items (a lost
 	// receipt, entered by its total): what statistics count it in.
 	// Invalid when it has items or nobody chose a group.

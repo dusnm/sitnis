@@ -461,6 +461,65 @@ func TestReceiptJobs(t *testing.T) {
 	})
 }
 
+// A receipt's invoice type is stored on import and how it was paid with
+// its details; a manual expense has neither.
+func TestReceiptInvoiceTypeAndPayments(t *testing.T) {
+	withTx(t, func(ctx context.Context, tx pgx.Tx) {
+		repo := expenses.New(tx)
+		u := newUser(t, ctx, tx, "paid")
+		advance := models.VPInvoiceAdvance
+		receipt := models.Expense{ID: models.NewID(), InvoiceNumber: "AB12CD34-EF56GH78-43", IssuedAt: time.Now(),
+			Total: 1500000, Currency: "RSD", URL: "https://suf.purs.gov.rs/v/?vl=PAID", InvoiceType: &advance}
+		manual := models.Expense{ID: models.NewID(), IssuedAt: time.Now(), Total: 100, Currency: "RSD", Merchant: "Pijaca"}
+		for _, e := range []models.Expense{receipt, manual} {
+			if err := repo.Insert(ctx, sc(u), e); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		got, err := repo.Get(ctx, u.ID, receipt.ID)
+		if err != nil || got.InvoiceType == nil || *got.InvoiceType != models.VPInvoiceAdvance || got.PaymentMethods != nil {
+			t.Fatalf("imported: type %v, paid by %v, %v", got.InvoiceType, got.PaymentMethods, err)
+		}
+
+		rc := models.Receipt{Merchant: "Tehnika", PaymentMethods: []string{models.PaymentCard, models.PaymentCash},
+			Items: []models.Item{{Name: "Frižider", Quantity: 1000, Total: 1500000}}}
+		if err := repo.ApplyReceipt(ctx, u.ID, receipt.ID, rc); err != nil {
+			t.Fatal(err)
+		}
+
+		got, err = repo.Get(ctx, u.ID, receipt.ID)
+		if err != nil || got.InvoiceType == nil || *got.InvoiceType != models.VPInvoiceAdvance ||
+			!slices.Equal(got.PaymentMethods, rc.PaymentMethods) {
+			t.Fatalf("fetched: type %v, paid by %v, %v", got.InvoiceType, got.PaymentMethods, err)
+		}
+
+		list, _, err := repo.List(ctx, u.ID, models.ExpenseFilter{Limit: 10})
+		if err != nil || len(list) != 2 {
+			t.Fatalf("list %d, %v", len(list), err)
+		}
+
+		for _, e := range list {
+			switch e.ID {
+			case receipt.ID:
+				if e.InvoiceType == nil || !slices.Equal(e.PaymentMethods, rc.PaymentMethods) {
+					t.Fatalf("listed receipt: type %v, paid by %v", e.InvoiceType, e.PaymentMethods)
+				}
+			case manual.ID:
+				if e.InvoiceType != nil || e.PaymentMethods != nil {
+					t.Fatalf("listed manual: type %v, paid by %v", e.InvoiceType, e.PaymentMethods)
+				}
+			}
+		}
+
+		// The schema refuses a method it doesn't know.
+		rc.PaymentMethods = []string{"barter"}
+		if err := repo.ApplyReceipt(ctx, u.ID, receipt.ID, rc); err == nil {
+			t.Fatal("stored an unknown payment method")
+		}
+	})
+}
+
 func TestExpenseInsert(t *testing.T) {
 	withTx(t, func(ctx context.Context, tx pgx.Tx) {
 		repo := expenses.New(tx)
