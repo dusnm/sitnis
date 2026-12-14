@@ -15,6 +15,17 @@ export interface Release {
 
 export const releases: Release[] = [
 	{
+		version: '1.2.0',
+		date: '2026-12-14',
+		highlights: [
+			'Troškove možete plaćati na rate: otvorite trošak i izaberite „Plaćeno na rate“. Podržani su kartica na rate, čekovi, odloženo plaćanje i drugi dogovori, uz naknadu ako je banka naplaćuje.',
+			'Potrošnja se sada računa kada je plaćena: kupovina na 12 rata raspoređuje se na 12 meseci, po jedna rata u svakom. U Statistici možete prebaciti na „Kada je kupljeno“.',
+			'Nova stranica Obaveze pokazuje šta još treba da platite i kada, a Početna koliko vam dospeva ovog meseca.',
+			'Dan pre nego što se ček može unovčiti stiže vam podsetnik, ako ga uključite u Podešavanjima.',
+			'Uz nove račune piše kako su plaćeni, a za veće račune plaćene karticom ili čekovima Sitniš pita da li ste ih platili na rate.'
+		]
+	},
+	{
 		version: '1.1.2',
 		date: '2026-12-13',
 		highlights: [
