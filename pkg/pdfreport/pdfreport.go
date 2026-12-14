@@ -58,6 +58,9 @@ type Data struct {
 	// RatesNote names the exchange rate list conversions used; empty when
 	// nothing was converted.
 	RatesNote string
+	// Installments are the payment plans' installments due this month,
+	// by date; they're in the totals, which count spending when paid.
+	Installments []Installment
 
 	// Expenses are the month's expenses, oldest first.
 	Expenses []Expense
@@ -90,6 +93,19 @@ type TopItem struct {
 	Total          int64
 }
 
+// Installment is one installment of a payment plan (card installments,
+// a cheque, a deferred payment), in its own Currency: Amount of the
+// expense's total and Fee of the plan's fee, the report's member's part
+// in a personal report.
+type Installment struct {
+	DueOn    time.Time
+	Merchant string
+	// N is the installment's number, of Count.
+	N, Count    int
+	Amount, Fee int64
+	Currency    string
+}
+
 // CurrencyAmount is an amount in a currency of its own.
 type CurrencyAmount struct {
 	Currency string
@@ -110,6 +126,11 @@ type Expense struct {
 	// in Currency; set in a personal report when it differs from Total.
 	Part    int64
 	HasPart bool
+	// Planned is set for an expense paid in installments; ThisMonth is
+	// what of it (the member's part, and fees included) falls due this
+	// month, in Currency.
+	Planned   bool
+	ThisMonth int64
 	// Converted is Total in the report's currency; Converted is only
 	// meaningful when HasConverted is set and Currency differs.
 	Converted    int64
@@ -413,6 +434,7 @@ func (o *doc) summary() {
 	o.members()
 	o.topItems()
 	o.shares("Po kategorijama", "Kategorija", d.Categories)
+	o.installments()
 }
 
 // shares lists spending by group or category: a bar of each one's share
@@ -569,6 +591,59 @@ func (o *doc) topItems() {
 	}
 }
 
+// installments lists the month's installments: the date, the shop, which
+// one of how many, the fee and the amount, each in its own currency.
+func (o *doc) installments() {
+	d := o.d
+	if len(d.Installments) == 0 {
+		return
+	}
+
+	o.heading("Rate i čekovi ovog meseca")
+
+	const (
+		dateX = marginX
+		shopX = marginX + 62
+		nthR  = marginX + 330
+		feeR  = pageW - marginX - 110
+	)
+
+	head := func() {
+		o.font(false, 8)
+		o.color(muted)
+		o.text(shopX, o.y, "Prodavnica")
+		o.right(nthR, o.y, "Rata")
+		o.right(feeR, o.y, "Naknada")
+		o.right(pageW-marginX, o.y, "Iznos")
+		o.y += 13
+		o.hline(o.y, rule)
+		o.y += 5
+	}
+
+	o.header = head
+	head()
+
+	for _, in := range d.Installments {
+		o.need(17)
+		o.font(false, 9)
+		o.color(muted)
+		o.text(dateX, o.y+2, Date(in.DueOn))
+		o.color(ink)
+		o.text(shopX, o.y+2, o.fit(in.Merchant, nthR-shopX-40))
+		o.color(muted)
+		o.right(nthR, o.y+2, fmt.Sprintf("%d/%d", in.N, in.Count))
+		if in.Fee != 0 {
+			o.right(feeR, o.y+2, "+ "+Money(in.Fee, in.Currency))
+		}
+		o.font(true, 9.5)
+		o.color(ink)
+		o.right(pageW-marginX, o.y+2, Money(in.Amount, in.Currency))
+		o.y += 17
+	}
+
+	o.header = nil
+}
+
 // The expenses, receipt by receipt.
 
 // Item table columns: name, category, quantity, unit price, total.
@@ -635,6 +710,9 @@ func (o *doc) expense(e Expense) {
 	}
 	if e.HasPart {
 		sub = append(sub, "Podeljen račun · vaš deo "+Money(e.Part, e.Currency))
+	}
+	if e.Planned {
+		sub = append(sub, "Na rate, ovog meseca "+Money(e.ThisMonth, e.Currency))
 	}
 
 	title := func(cont bool) {

@@ -22,12 +22,28 @@ export const PRESETS: Preset[] = [
 	{ id: 'custom', label: 'Prilagođeno', period: 'custom' }
 ];
 
+/**
+ * When spending counts: when paid (a payment plan's installments on their
+ * dates, with their fees), the default, or when bought (all of it on the
+ * day of purchase).
+ */
+export type Basis = 'paid' | 'bought';
+
+export const BASES: { id: Basis; label: string }[] = [
+	{ id: 'paid', label: 'Kada je plaćeno' },
+	{ id: 'bought', label: 'Kada je kupljeno' }
+];
+
+/** Names the line of payment plans' fees (fees in by_category and by_group). */
+export const FEES_LABEL = 'Naknade za rate';
+
 export interface Choice {
 	preset: string;
 	offset: number;
 	from: string;
 	to: string;
 	owner: string;
+	basis: Basis;
 }
 
 const DEFAULT = 'month';
@@ -36,8 +52,9 @@ const DEFAULT = 'month';
 export function readChoice(sp: { get(name: string): string | null }): Choice {
 	const preset = PRESETS.some((p) => p.id === sp.get('p')) ? sp.get('p')! : DEFAULT;
 	const offset = Math.min(0, Math.trunc(Number(sp.get('offset')) || 0));
+	const basis: Basis = sp.get('basis') === 'bought' ? 'bought' : 'paid';
 
-	return { preset, offset, from: sp.get('from') ?? '', to: sp.get('to') ?? '', owner: sp.get('owner') ?? '' };
+	return { preset, offset, from: sp.get('from') ?? '', to: sp.get('to') ?? '', owner: sp.get('owner') ?? '', basis };
 }
 
 /** The page's URL query for a choice (defaults left out). */
@@ -50,6 +67,7 @@ export function choiceSearch(c: Choice): string {
 		if (c.to) sp.set('to', c.to);
 	}
 	if (c.owner) sp.set('owner', c.owner);
+	if (c.basis === 'bought') sp.set('basis', c.basis);
 	const s = sp.toString();
 
 	return s ? `?${s}` : '';
@@ -66,7 +84,8 @@ export function apiQuery(c: Choice): Record<string, string | number | undefined>
 		offset: c.offset || undefined,
 		from: p.period === 'custom' ? c.from : undefined,
 		to: p.period === 'custom' ? c.to : undefined,
-		owner_id: c.owner || undefined
+		owner_id: c.owner || undefined,
+		basis: c.basis === 'bought' ? c.basis : undefined
 	};
 }
 

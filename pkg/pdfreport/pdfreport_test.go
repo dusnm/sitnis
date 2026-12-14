@@ -83,6 +83,10 @@ func fixture() Data {
 		},
 		Unconverted: []CurrencyAmount{{"USD", 1250}},
 		RatesNote:   "Iznosi u stranim valutama preračunati su po srednjem kursu NBS br. 230 od 30.11.2026.",
+		Installments: []Installment{
+			{DueOn: month.AddDate(0, 0, 14), Merchant: "Gigatron", N: 3, Count: 12, Amount: 500000, Fee: 5000, Currency: "RSD"},
+			{DueOn: month.AddDate(0, 0, 19), Merchant: "Tehnomanija", N: 1, Count: 4, Amount: 2500000, Currency: "RSD"},
+		},
 	}
 
 	for i := range 30 {
@@ -119,6 +123,8 @@ func fixture() Data {
 		Converted: 1406120, HasConverted: true,
 	}, Expense{
 		IssuedAt: month.AddDate(0, 0, 29), Merchant: "Pijaca Zeleni venac", Total: 235000, Currency: "RSD", Group: "Namirnice",
+	}, Expense{
+		IssuedAt: month.AddDate(0, 0, 19), Merchant: "Tehnomanija", Total: 10000000, Currency: "RSD", Planned: true, ThisMonth: 2500000,
 	})
 
 	return d
@@ -168,7 +174,9 @@ func TestRender(t *testing.T) {
 
 	// Receipts without items: one line, in the group or uncategorized.
 	words := strings.Join(strings.Fields(s), " ")
-	for _, want := range []string{"Stavke nedostaju Namirnice 2.350,00", "Stavke nedostaju Nekategorizovano 120,00"} {
+	for _, want := range []string{"Stavke nedostaju Namirnice 2.350,00", "Stavke nedostaju Nekategorizovano 120,00",
+		"Rate i čekovi ovog meseca", "Gigatron 3/12 + 50,00 RSD 5.000,00 RSD", "Tehnomanija 1/4 25.000,00 RSD",
+		"Na rate, ovog meseca 25.000,00 RSD"} {
 		if !strings.Contains(words, want) {
 			t.Errorf("the PDF's text has no %q", want)
 		}

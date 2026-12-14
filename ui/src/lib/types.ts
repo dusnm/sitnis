@@ -341,6 +341,8 @@ export interface Stats {
 	period: StatsRange;
 	previous: StatsRange;
 	bucket: 'day' | 'week' | 'month';
+	/** When spending counted: installments when paid, or all of it when bought (absent from an older server). */
+	basis?: 'paid' | 'bought';
 	currency: string;
 	/** The currency asked for, when the report is in RSD because it had no rate. */
 	requested_currency?: string;
@@ -348,10 +350,18 @@ export interface Stats {
 	total: number;
 	previous_total: number;
 	count: number;
-	/** whole_bill lines are a group's (group_id) receipts without items. */
-	by_category: { category_id?: string; group_id?: string; whole_bill?: boolean; name?: string; total: number; previous_total: number }[];
-	/** by_category summed by the categories' groups (absent from an older server). */
-	by_group?: { group_id?: string; name?: string; total: number; previous_total: number }[];
+	/** whole_bill lines are a group's (group_id) receipts without items; the fees line is payment plans' fees. */
+	by_category: {
+		category_id?: string;
+		group_id?: string;
+		whole_bill?: boolean;
+		fees?: boolean;
+		name?: string;
+		total: number;
+		previous_total: number;
+	}[];
+	/** by_category summed by the categories' groups (absent from an older server); fees as in by_category. */
+	by_group?: { group_id?: string; fees?: boolean; name?: string; total: number; previous_total: number }[];
 	over_time: { start: string; total: number }[];
 	top_merchants: { name: string; tax_id?: string; total: number; count: number }[];
 	top_items?: StatsItem[];

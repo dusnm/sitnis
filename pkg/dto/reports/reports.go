@@ -37,25 +37,30 @@ type RatesInfo struct {
 
 // Category is spending in one category; CategoryID is empty for
 // uncategorized spending (items without a category, and amounts not
-// itemized yet).
+// itemized yet) and for the fees line.
 type Category struct {
 	CategoryID string `json:"category_id,omitempty"`
 	Name       string `json:"name,omitempty"`
 	// GroupID, with WholeBill, is the group whose receipts without items
 	// this line is; Name is then the group's.
-	GroupID       string `json:"group_id,omitempty"`
-	WholeBill     bool   `json:"whole_bill,omitempty"`
-	Total         int64  `json:"total"`
-	PreviousTotal int64  `json:"previous_total"`
+	GroupID   string `json:"group_id,omitempty"`
+	WholeBill bool   `json:"whole_bill,omitempty"`
+	// Fees marks the line of payment plans' fees ("Naknade za rate"),
+	// without a category, group or name.
+	Fees          bool  `json:"fees,omitempty"`
+	Total         int64 `json:"total"`
+	PreviousTotal int64 `json:"previous_total"`
 } //	@name	StatsCategory
 
 // Group is spending in one category group; GroupID is empty for
-// uncategorized spending.
+// uncategorized spending and for the fees line.
 type Group struct {
-	GroupID       string `json:"group_id,omitempty"`
-	Name          string `json:"name,omitempty"`
-	Total         int64  `json:"total"`
-	PreviousTotal int64  `json:"previous_total"`
+	GroupID string `json:"group_id,omitempty"`
+	Name    string `json:"name,omitempty"`
+	// Fees marks the line of payment plans' fees ("Naknade za rate").
+	Fees          bool  `json:"fees,omitempty"`
+	Total         int64 `json:"total"`
+	PreviousTotal int64 `json:"previous_total"`
 } //	@name	StatsGroup
 
 // Point is spending in a bucket starting on Start.
@@ -106,6 +111,10 @@ type Stats struct {
 	Period   Range  `json:"period"`
 	Previous Range  `json:"previous"`
 	Bucket   string `json:"bucket" enums:"day,week,month"`
+	// Basis is when spending counted: paid (a payment plan's
+	// installments on their dates, with their fees) or bought (all of it
+	// on the day of purchase).
+	Basis    string `json:"basis" enums:"paid,bought"`
 	Currency string `json:"currency" example:"RSD"`
 	// RequestedCurrency is the currency asked for (yours, or the currency
 	// parameter) when the report is in RSD instead because there was no
@@ -136,7 +145,7 @@ func rng(p svc.Period) Range {
 // FromReport converts a report.
 func FromReport(r svc.Report) Stats {
 	out := Stats{
-		Period: rng(r.Period), Previous: rng(r.Previous), Bucket: string(r.Bucket), Currency: r.Currency,
+		Period: rng(r.Period), Previous: rng(r.Previous), Bucket: string(r.Bucket), Basis: string(r.Basis), Currency: r.Currency,
 		RequestedCurrency: r.Requested,
 		Total:             r.Total, PreviousTotal: r.PreviousTotal, Count: r.Count,
 		ByCategory: []Category{}, ByGroup: []Group{}, OverTime: []Point{}, TopMerchants: []Merchant{}, TopItems: []Item{}, ByCurrency: []CurrencyLine{},
@@ -153,7 +162,7 @@ func FromReport(r svc.Report) Stats {
 	}
 
 	for _, c := range r.Categories {
-		line := Category{Name: c.Name, Total: c.Total, PreviousTotal: c.Previous}
+		line := Category{Name: c.Name, Fees: c.Fees, Total: c.Total, PreviousTotal: c.Previous}
 		switch {
 		case c.WholeBill:
 			line.GroupID, line.WholeBill = dto.FormatID(c.ID), true
@@ -164,7 +173,7 @@ func FromReport(r svc.Report) Stats {
 	}
 
 	for _, g := range r.Groups {
-		line := Group{Name: g.Name, Total: g.Total, PreviousTotal: g.Previous}
+		line := Group{Name: g.Name, Fees: g.Fees, Total: g.Total, PreviousTotal: g.Previous}
 		if g.ID.Valid {
 			line.GroupID = dto.FormatID(g.ID)
 		}

@@ -238,3 +238,69 @@ func TestReportFallsBackToDinars(t *testing.T) {
 		}
 	}
 }
+
+// basisStore records the filters it was asked for, and has plans' fees
+// among its categories.
+type basisStore struct {
+	fakeStore
+	filters *[]stats.Filter
+}
+
+func (s basisStore) Totals(ctx context.Context, fl stats.Filter) ([]stats.CurrencyTotal, error) {
+	*s.filters = append(*s.filters, fl)
+	return s.fakeStore.Totals(ctx, fl)
+}
+
+func (s basisStore) Categories(_ context.Context, fl stats.Filter) ([]stats.CategoryTotal, error) {
+	*s.filters = append(*s.filters, fl)
+	if s.isPrev(fl) {
+		return []stats.CategoryTotal{{Currency: "RSD", Total: 300, Fees: true}}, nil
+	}
+
+	return []stats.CategoryTotal{{Currency: "RSD", Total: 500, Fees: true}, {Currency: "RSD", Total: 20000}}, nil
+}
+
+// Spending counts when paid unless asked otherwise, the previous period
+// the same way; plans' fees are a line of their own by category and by
+// group.
+func TestReportBasis(t *testing.T) {
+	loc, _ := time.LoadLocation("Europe/Belgrade")
+	for _, c := range []struct{ asked, want stats.Basis }{{"", stats.Paid}, {stats.Paid, stats.Paid}, {stats.Bought, stats.Bought}} {
+		var filters []stats.Filter
+		store := basisStore{fakeStore{cur: time.Date(2026, 12, 1, 0, 0, 0, 0, loc), prev: time.Date(2026, 11, 1, 0, 0, 0, 0, loc), members: 1}, &filters}
+		s := New(store, fakeRates{}, fakeUsers{}, loc)
+		s.now = func() time.Time { return time.Date(2026, 12, 2, 12, 0, 0, 0, loc) }
+
+		r, err := s.Report(context.Background(), models.Scope{}, Query{Spec: Spec{Kind: CalendarMonth}, Basis: c.asked})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if r.Basis != c.want || len(filters) != 4 {
+			t.Fatalf("%q: basis %q, %d queries", c.asked, r.Basis, len(filters))
+		}
+
+		for _, f := range filters {
+			if f.Basis != c.want {
+				t.Errorf("%q: asked for %+v", c.asked, f)
+			}
+		}
+
+		var fees, groupFees *CategoryLine
+		for i := range r.Categories {
+			if r.Categories[i].Fees {
+				fees = &r.Categories[i]
+			}
+		}
+		for i := range r.Groups {
+			if r.Groups[i].Fees {
+				groupFees = &r.Groups[i]
+			}
+		}
+
+		if fees == nil || fees.Total != 500 || fees.Previous != 300 || fees.ID.Valid || len(r.Categories) != 2 ||
+			groupFees == nil || groupFees.Total != 500 || len(r.Groups) != 2 {
+			t.Fatalf("%q: categories %+v, groups %+v", c.asked, r.Categories, r.Groups)
+		}
+	}
+}

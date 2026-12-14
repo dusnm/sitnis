@@ -56,13 +56,17 @@ type Query struct {
 	Owner pgtype.UUID
 	// Currency to report in; empty for the user's own.
 	Currency string
+	// Basis is when spending counts: when paid (the default) or bought.
+	Basis stats.Basis
 }
 
 // Report is spending in a period, all in Currency.
 type Report struct {
 	Period, Previous Period
 	Bucket           Bucket
-	Currency         string
+	// Basis is when spending counted, stats.Paid or stats.Bought.
+	Basis    stats.Basis
+	Currency string
 	// Requested is the currency asked for when the report is in RSD
 	// instead, because there was no rate for it; empty otherwise.
 	Requested string
@@ -96,6 +100,9 @@ type CategoryLine struct {
 	// WholeBill marks receipts without items in a group: ID and Name are
 	// then the group's.
 	WholeBill bool
+	// Fees marks the payment plans' fees, by category and by group: ID
+	// is invalid and Name empty.
+	Fees bool
 }
 
 // Point is spending in the bucket starting on Start (a date).
@@ -212,11 +219,17 @@ func (s *Service) Report(ctx context.Context, sc models.Scope, q Query) (Report,
 		conv.to = to
 	}
 
-	f := stats.Filter{HouseholdID: sc.HouseholdID, Owner: q.Owner, From: cur.From, To: cur.To}
+	basis := q.Basis
+	if basis != stats.Bought {
+		basis = stats.Paid
+	}
+
+	// The previous period counts the same way.
+	f := stats.Filter{HouseholdID: sc.HouseholdID, Owner: q.Owner, From: cur.From, To: cur.To, Basis: basis}
 	pf := f
 	pf.From, pf.To = prev.From, prev.To
 
-	r := Report{Period: cur, Previous: prev, Bucket: cur.Bucket(), Currency: to, Requested: requested}
+	r := Report{Period: cur, Previous: prev, Bucket: cur.Bucket(), Basis: basis, Currency: to, Requested: requested}
 
 	// Totals, and what couldn't be converted.
 	totals, err := s.store.Totals(ctx, f)
@@ -251,16 +264,16 @@ func (s *Service) Report(ctx context.Context, sc models.Scope, q Query) (Report,
 
 	// Categories, now and before.
 	type catKey struct {
-		id    pgtype.UUID
-		name  string
-		whole bool
+		id          pgtype.UUID
+		name        string
+		whole, fees bool
 	}
 
 	cats, groups := map[catKey]*CategoryLine{}, map[catKey]*CategoryLine{}
 	add := func(m map[catKey]*CategoryLine, k catKey, v int64, previous bool) {
 		line := m[k]
 		if line == nil {
-			line = &CategoryLine{ID: k.id, Name: k.name, WholeBill: k.whole}
+			line = &CategoryLine{ID: k.id, Name: k.name, WholeBill: k.whole, Fees: k.fees}
 			m[k] = line
 		}
 
@@ -280,12 +293,19 @@ func (s *Service) Report(ctx context.Context, sc models.Scope, q Query) (Report,
 
 			// By category, a group's receipts without items are a line of
 			// their own; by group, they're the group's like its categories.
-			if c.WholeBill {
-				add(cats, catKey{c.Group, c.GroupName, true}, v, previous)
-			} else {
-				add(cats, catKey{c.Category, c.Name, false}, v, previous)
+			// Plans' fees are a line of their own in both.
+			if c.Fees {
+				add(cats, catKey{fees: true}, v, previous)
+				add(groups, catKey{fees: true}, v, previous)
+				continue
 			}
-			add(groups, catKey{c.Group, c.GroupName, false}, v, previous)
+
+			if c.WholeBill {
+				add(cats, catKey{id: c.Group, name: c.GroupName, whole: true}, v, previous)
+			} else {
+				add(cats, catKey{id: c.Category, name: c.Name}, v, previous)
+			}
+			add(groups, catKey{id: c.Group, name: c.GroupName}, v, previous)
 		}
 	}
 

@@ -4,19 +4,21 @@ import { apiQuery, change, choiceSearch, readChoice, segments } from './stats';
 describe('stats choice', () => {
 	it('round-trips through the URL', () => {
 		const c = readChoice(new URLSearchParams('p=6m&offset=-2&owner=abc'));
-		expect(c).toEqual({ preset: '6m', offset: -2, from: '', to: '', owner: 'abc' });
+		expect(c).toEqual({ preset: '6m', offset: -2, from: '', to: '', owner: 'abc', basis: 'paid' });
 		expect(choiceSearch(c)).toBe('?p=6m&offset=-2&owner=abc');
 		expect(choiceSearch(readChoice(new URLSearchParams()))).toBe('');
+		expect(choiceSearch(readChoice(new URLSearchParams('basis=bought')))).toBe('?basis=bought');
 	});
 
 	it('ignores bad values', () => {
-		expect(readChoice(new URLSearchParams('p=forever&offset=5'))).toMatchObject({ preset: 'month', offset: 0 });
+		expect(readChoice(new URLSearchParams('p=forever&offset=5&basis=later'))).toMatchObject({ preset: 'month', offset: 0, basis: 'paid' });
 	});
 
 	it('builds the API query', () => {
 		expect(apiQuery(readChoice(new URLSearchParams('p=3m&offset=-1')))).toEqual({
-			period: 'months', n: 3, offset: -1, from: undefined, to: undefined, owner_id: undefined
+			period: 'months', n: 3, offset: -1, from: undefined, to: undefined, owner_id: undefined, basis: undefined
 		});
+		expect(apiQuery(readChoice(new URLSearchParams('basis=bought')))).toMatchObject({ period: 'calendar_month', basis: 'bought' });
 		expect(apiQuery(readChoice(new URLSearchParams('p=custom&from=2026-11-01')))).toBeNull();
 		expect(apiQuery(readChoice(new URLSearchParams('p=custom&from=2026-11-01&to=2026-11-15')))).toMatchObject({
 			period: 'custom', from: '2026-11-01', to: '2026-11-15'

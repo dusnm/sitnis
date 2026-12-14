@@ -126,7 +126,8 @@
 	</div>
 {:else}
 	{#if active}
-		<ListTotal label={count(total, 'račun', 'računa', 'računa')} sums={meta?.sums ?? []} member={applied.owner} {loading} />
+		<!-- By the day of purchase: Statistika counts installments when paid. -->
+		<ListTotal label={`${count(total, 'račun', 'računa', 'računa')} · po datumu kupovine`} sums={meta?.sums ?? []} member={applied.owner} {loading} />
 	{/if}
 	<div class="stack" class:dim={loading}>
 		{#each months as m (m.key)}
@@ -141,6 +142,7 @@
 								? '* Iznosi u stranim valutama preračunati su po srednjem kursu NBS.'
 								: undefined}
 						>
+							<span class="small">kupljeno</span>
 							{#if t.main}<BigMoney amount={t.main.amount} currency={t.main.currency} suffix={t.main.converted ? ' *' : ''} />{/if}{#if t.rest.length}{t.main ? ' · ' : ''}{t.rest.join(' · ')}{/if}
 						</span>
 					{/if}

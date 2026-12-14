@@ -15,6 +15,7 @@ import (
 	"sitnis/pkg/handlers/handlererrors"
 	"sitnis/pkg/identity"
 	"sitnis/pkg/models"
+	"sitnis/pkg/repositories/stats"
 	"sitnis/pkg/services/reports"
 )
 
@@ -42,6 +43,7 @@ type Rates interface {
 //	@Param			to			query		string	false	"Last day (included), for period=custom"	format(date)
 //	@Param			owner_id	query		string	false	"Only expenses this member added"	format(uuid)
 //	@Param			currency	query		string	false	"Report currency (default: yours)"	Enums(RSD, EUR, USD, CHF, GBP)
+//	@Param			basis		query		string	false	"paid: an expense with a payment plan counts installment by installment on their dates (midnight, Belgrade time), each with its part of the fee; bought: all of it, and the whole fee, when it was bought. The fees are a line of their own in by_category and by_group (fees)."	Enums(paid, bought)	default(paid)
 //	@Success		200			{object}	apidoc.Envelope{data=dtorep.Stats}
 //	@Failure		401			{object}	apidoc.Problem	"Not signed in"
 //	@Failure		422			{object}	apidoc.Problem	"Invalid parameters (code validation_error)"
@@ -106,6 +108,13 @@ func parse(r *http.Request) (reports.Query, error) {
 			bad.AddParam("currency", "must be one of: "+strings.Join(models.ReportCurrencies, ", "))
 		}
 		q.Currency = c
+	}
+
+	switch b := stats.Basis(v.Get("basis")); b {
+	case "", stats.Paid, stats.Bought:
+		q.Basis = b
+	default:
+		bad.AddParam("basis", "must be one of: paid, bought")
 	}
 
 	return q, bad.Err()

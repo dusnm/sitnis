@@ -17,7 +17,7 @@
 	import { message } from '#lib/messages.ts';
 	import { profile } from '#lib/profile.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
-	import { change, segments } from '#lib/stats.ts';
+	import { change, FEES_LABEL, segments } from '#lib/stats.ts';
 	import { vocative } from '#lib/vocative.ts';
 	import { greeting } from '#lib/greeting.ts';
 	import TimeOfDay from '#lib/components/TimeOfDay.svelte';
@@ -128,8 +128,11 @@
 		stats ? dayRange.formatRange(new Date(`${stats.previous.from}T00:00:00Z`), new Date(`${stats.previous.to}T00:00:00Z`)) : ''
 	);
 
-	// The month by group, uncategorized spending last; the legend shows the
-	// biggest few.
+	// The month by group, uncategorized spending and plans' fees last; the
+	// legend shows the biggest few.
+	type GroupLine = NonNullable<Stats['by_group']>[number];
+	const groupKey = (g: GroupLine) => (g.fees ? 'fees' : (g.group_id ?? ''));
+	const groupName = (g: GroupLine) => (g.fees ? FEES_LABEL : g.name || 'Bez kategorije');
 	const groups = $derived(segments(stats?.by_group ?? [], (g) => !g.group_id));
 	const named = $derived(groups.filter((s) => s.line.group_id));
 	const legend = $derived([...named.slice(0, LEGEND), ...groups.filter((s) => !s.line.group_id)]);
@@ -149,7 +152,7 @@
 	const expensesLink = $derived(`/expenses${owner ? `?owner=${owner}` : ''}`);
 	const itemsLink = (category: string) =>
 		`/items?${withOwner(new URLSearchParams({ category, from: stats!.period.from, to: stats!.period.to }))}`;
-	const groupLink = (id: string | undefined) => itemsLink(id ? `group:${id}` : 'none');
+	const groupLink = (g: GroupLine) => (g.fees ? obligationsLink : itemsLink(g.group_id ? `group:${g.group_id}` : 'none'));
 </script>
 
 <svelte:head><title>Početna · Sitniš</title></svelte:head>
@@ -257,22 +260,22 @@
 				</div>
 				<!-- The legend below says the same for screen readers and keyboards. -->
 				<div class="bar groups" aria-hidden="true">
-					{#each groups as s (s.line.group_id ?? '')}
+					{#each groups as s (groupKey(s.line))}
 						<a
 							tabindex="-1"
-							href={groupLink(s.line.group_id)}
+							href={groupLink(s.line)}
 							style:flex-grow={s.share}
 							style:background={s.line.group_id ? groupColorOf(s.line.group_id) : 'var(--cat-none)'}
-							title={`${s.line.name || 'Bez kategorije'}: ${money(s.line.total, cur)} (${s.percent} %)`}
+							title={`${groupName(s.line)}: ${money(s.line.total, cur)} (${s.percent} %)`}
 						></a>
 					{/each}
 				</div>
 				<ul class="legend">
-					{#each legend as s (s.line.group_id ?? '')}
+					{#each legend as s (groupKey(s.line))}
 						<li>
-							<a href={groupLink(s.line.group_id)}>
+							<a href={groupLink(s.line)}>
 								<span class="dot" aria-hidden="true" style:background={s.line.group_id ? groupColorOf(s.line.group_id) : 'var(--cat-none)'}></span>
-								<span class="name" class:muted={!s.line.group_id}>{s.line.name || 'Bez kategorije'}</span>
+								<span class="name" class:muted={!s.line.group_id}>{groupName(s.line)}</span>
 								<span class="num">{money(s.line.total, cur)}</span>
 								<span class="small muted pct">{s.percent} %</span>
 							</a>

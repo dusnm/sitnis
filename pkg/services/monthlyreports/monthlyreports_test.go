@@ -16,6 +16,7 @@ import (
 	"sitnis/pkg/models"
 	"sitnis/pkg/pdfreport"
 	repo "sitnis/pkg/repositories/monthlyreports"
+	"sitnis/pkg/repositories/stats"
 	"sitnis/pkg/services/notifications"
 	"sitnis/pkg/services/reports"
 	"sitnis/pkg/storage"
@@ -466,5 +467,89 @@ func TestBuildMissingItems(t *testing.T) {
 	if len(d.Expenses) != 3 || d.Expenses[0].Group != "" || d.Expenses[1].Group != "Namirnice" || len(d.Expenses[1].Items) != 0 ||
 		d.Expenses[2].Group != "" {
 		t.Fatalf("expenses %+v", d.Expenses)
+	}
+}
+
+// plans has installments due in the household, and records the filters
+// it was asked for.
+type plans struct {
+	household pgtype.UUID
+	list      []stats.Installment
+	filters   *[]stats.Filter
+}
+
+func (p plans) Installments(_ context.Context, f stats.Filter) ([]stats.Installment, error) {
+	*p.filters = append(*p.filters, f)
+	if f.HouseholdID != p.household {
+		return nil, nil
+	}
+
+	return p.list, nil
+}
+
+// The report counts spending when paid: the month's installments are
+// listed, a planned purchase says what it pays this month, the fees have
+// a line of their own, and installments alone make a report.
+func TestBuildInstallments(t *testing.T) {
+	month := time.Date(2026, 11, 1, 0, 0, 0, 0, belgrade)
+	tv, older := models.NewID(), models.NewID()
+
+	f := newFixture()
+	var filters []stats.Filter
+	due := []stats.Installment{
+		{ExpenseID: older, Merchant: "Gigatron", N: 3, Count: 12, DueOn: time.Date(2026, 11, 15, 0, 0, 0, 0, time.UTC), Amount: 500000, Fee: 5000, Currency: "RSD"},
+		{ExpenseID: tv, Merchant: "Tehnomanija", N: 1, Count: 4, DueOn: time.Date(2026, 11, 20, 0, 0, 0, 0, time.UTC), Amount: 2500000, Currency: "RSD"},
+	}
+	f.svc.d.Plans = plans{household: f.ana.HouseholdID, filters: &filters, list: due}
+	f.extra = []models.Expense{{ID: tv, IssuedAt: month.Add(48 * time.Hour), Merchant: "Tehnomanija", Total: 10000000, Currency: "RSD",
+		Plan: &models.Plan{Method: "card"}}}
+	f.reporter.base = reports.Report{
+		Categories: []reports.CategoryLine{{Total: 5000, Fees: true}},
+		Groups:     []reports.CategoryLine{{Total: 5000, Fees: true}},
+	}
+
+	d, ok, err := f.svc.build(context.Background(), f.ana, month, -1)
+	if err != nil || !ok {
+		t.Fatalf("%v, %v", ok, err)
+	}
+
+	if q := f.reporter.queries[0]; q.Basis != stats.Paid {
+		t.Errorf("basis %q, want paid", q.Basis)
+	}
+
+	if len(filters) != 1 || filters[0].Owner.Valid || !filters[0].From.Equal(month) || !filters[0].To.Equal(month.AddDate(0, 1, 0)) {
+		t.Errorf("installments asked for %+v", filters)
+	}
+
+	want := []pdfreport.Installment{
+		{DueOn: time.Date(2026, 11, 15, 0, 0, 0, 0, time.UTC), Merchant: "Gigatron", N: 3, Count: 12, Amount: 500000, Fee: 5000, Currency: "RSD"},
+		{DueOn: time.Date(2026, 11, 20, 0, 0, 0, 0, time.UTC), Merchant: "Tehnomanija", N: 1, Count: 4, Amount: 2500000, Currency: "RSD"},
+	}
+	if !slices.Equal(d.Installments, want) {
+		t.Errorf("installments %+v", d.Installments)
+	}
+
+	if len(d.Expenses) != 2 || d.Expenses[0].Planned || !d.Expenses[1].Planned || d.Expenses[1].ThisMonth != 2500000 {
+		t.Errorf("expenses %+v", d.Expenses)
+	}
+
+	if len(d.Categories) != 1 || d.Categories[0].Name != fees || len(d.Groups) != 1 || d.Groups[0].Name != fees {
+		t.Errorf("categories %+v, groups %+v", d.Categories, d.Groups)
+	}
+
+	// Tea bought nothing but has an installment due: she gets a report,
+	// and Ivan's own asks for his parts.
+	f = newFixture()
+	filters = nil
+	f.svc.d.Plans = plans{household: f.tea.HouseholdID, filters: &filters, list: due[:1]}
+	if d, ok, err = f.svc.build(context.Background(), f.tea, month, -1); err != nil || !ok || len(d.Expenses) != 0 || len(d.Installments) != 1 {
+		t.Fatalf("Tea: %v, %v, %+v", ok, err, d)
+	}
+
+	if _, ok, err = f.svc.build(context.Background(), f.ivan, month, -1); err != nil || ok {
+		t.Fatalf("Ivan: %v, %v", ok, err)
+	}
+	if filters[1].Owner != f.ivan.UserID {
+		t.Errorf("Ivan's installments asked for %+v", filters[1])
 	}
 }

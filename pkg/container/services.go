@@ -86,6 +86,7 @@ func (c *Container) MonthlyReportsService() *monthlyreports.Service {
 			Store:      c.MonthlyReportsRepository(),
 			Reports:    c.ReportsService(),
 			Expenses:   c.ExpensesRepository(),
+			Plans:      c.StatsRepository(),
 			Households: c.HouseholdsRepository(),
 			Groups:     c.CategoriesRepository(),
 			Files:      c.Files(),

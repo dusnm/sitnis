@@ -15,6 +15,7 @@ import (
 	"sitnis/pkg/handlers/stats"
 	"sitnis/pkg/identity"
 	"sitnis/pkg/models"
+	repostats "sitnis/pkg/repositories/stats"
 	ratesvc "sitnis/pkg/services/rates"
 	"sitnis/pkg/services/reports"
 )
@@ -79,11 +80,16 @@ func TestStats(t *testing.T) {
 		t.Fatalf("currency=EUR: %d, query %+v", rec.Code, rep.got)
 	}
 
-	if serve(rep, rates{}, me, "/api/v1/stats"); rep.got.Spec.Kind != reports.CalendarMonth {
-		t.Fatalf("default period %q", rep.got.Spec.Kind)
+	if serve(rep, rates{}, me, "/api/v1/stats"); rep.got.Spec.Kind != reports.CalendarMonth || rep.got.Basis != "" {
+		t.Fatalf("default period %q, basis %q", rep.got.Spec.Kind, rep.got.Basis)
+	}
+
+	if rec := serve(rep, rates{}, me, "/api/v1/stats?basis=bought"); rec.Code != http.StatusOK || rep.got.Basis != repostats.Bought {
+		t.Fatalf("basis=bought: %d, query %+v", rec.Code, rep.got)
 	}
 
 	for _, path := range []string{
+		"/api/v1/stats?basis=later",
 		"/api/v1/stats?period=fortnight",
 		"/api/v1/stats?period=months&n=x",
 		"/api/v1/stats?owner_id=nope",

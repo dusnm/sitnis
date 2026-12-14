@@ -4555,6 +4555,17 @@
                         "description": "Report currency (default: yours)",
                         "name": "currency",
                         "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "paid",
+                            "bought"
+                        ],
+                        "type": "string",
+                        "default": "paid",
+                        "description": "paid: an expense with a payment plan counts installment by installment on their dates (midnight, Belgrade time), each with its part of the fee; bought: all of it, and the whole fee, when it was bought. The fees are a line of their own in by_category and by_group (fees).",
+                        "name": "basis",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -6573,6 +6584,14 @@
         "Stats": {
             "type": "object",
             "properties": {
+                "basis": {
+                    "description": "Basis is when spending counted: paid (a payment plan's\ninstallments on their dates, with their fees) or bought (all of it\non the day of purchase).",
+                    "type": "string",
+                    "enum": [
+                        "paid",
+                        "bought"
+                    ]
+                },
                 "bucket": {
                     "type": "string",
                     "enum": [
@@ -6671,6 +6690,10 @@
                 "category_id": {
                     "type": "string"
                 },
+                "fees": {
+                    "description": "Fees marks the line of payment plans' fees (\"Naknade za rate\"),\nwithout a category, group or name.",
+                    "type": "boolean"
+                },
                 "group_id": {
                     "description": "GroupID, with WholeBill, is the group whose receipts without items\nthis line is; Name is then the group's.",
                     "type": "string"
@@ -6709,6 +6732,10 @@
         "StatsGroup": {
             "type": "object",
             "properties": {
+                "fees": {
+                    "description": "Fees marks the line of payment plans' fees (\"Naknade za rate\").",
+                    "type": "boolean"
+                },
                 "group_id": {
                     "type": "string"
                 },

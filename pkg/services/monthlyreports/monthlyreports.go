@@ -3,7 +3,9 @@
 // announced in their inbox, pushed to their browsers and emailed (the PDF
 // attached) to those who want it. A report covers
 // the user's household or only their own expenses, as they chose
-// (users.report_scope). Users with no expenses in it get none.
+// (users.report_scope). Its totals count spending when paid: a payment
+// plan's installments in the month they fall due, listed apart. Users
+// with no expenses and no installments in it get none.
 package monthlyreports
 
 import (
@@ -26,6 +28,7 @@ import (
 	"sitnis/pkg/rates"
 	"sitnis/pkg/repositories"
 	repo "sitnis/pkg/repositories/monthlyreports"
+	"sitnis/pkg/repositories/stats"
 	"sitnis/pkg/services/email"
 	"sitnis/pkg/services/notifications"
 	"sitnis/pkg/services/reports"
@@ -60,6 +63,12 @@ type Reporter interface {
 // *repositories/expenses.Repository implements it.
 type Expenses interface {
 	List(ctx context.Context, householdID pgtype.UUID, f models.ExpenseFilter) ([]models.Expense, models.Totals, error)
+}
+
+// Plans lists the installments due in a period;
+// *repositories/stats.Repository implements it.
+type Plans interface {
+	Installments(ctx context.Context, f stats.Filter) ([]stats.Installment, error)
 }
 
 // Households gives a household's name and members;
@@ -100,6 +109,7 @@ type Deps struct {
 	Store      Store
 	Reports    Reporter
 	Expenses   Expenses
+	Plans      Plans // nil lists no installments
 	Households Households
 	Groups     Groups
 	Files      storage.Storage
@@ -311,6 +321,9 @@ const uncategorized = "Nekategorizovano"
 // items.
 const wholeBill = "računi bez stavki"
 
+// fees names the line of payment plans' fees.
+const fees = "Naknade za rate"
+
 // build gathers a user's report; false when it would be empty.
 func (s *Service) build(ctx context.Context, c repo.Candidate, month time.Time, offset int) (pdfreport.Data, bool, error) {
 	h, err := s.d.Households.Get(ctx, c.HouseholdID)
@@ -319,12 +332,13 @@ func (s *Service) build(ctx context.Context, c repo.Candidate, month time.Time, 
 	}
 
 	own := c.Scope == models.ReportOwn
-	q := reports.Query{Spec: reports.Spec{Kind: reports.CalendarMonth, Offset: offset}}
+	q := reports.Query{Spec: reports.Spec{Kind: reports.CalendarMonth, Offset: offset}, Basis: stats.Paid}
 	if own {
 		q.Owner = c.UserID
 	}
 
-	// The expenses first: most months, some users have none.
+	// The expenses and installments first: most months, some users have
+	// none.
 	period, _, err := reports.Resolve(q.Spec, s.now(), s.d.Location)
 	if err != nil {
 		return pdfreport.Data{}, false, err
@@ -335,7 +349,15 @@ func (s *Service) build(ctx context.Context, c repo.Candidate, month time.Time, 
 		return pdfreport.Data{}, false, fmt.Errorf("expenses: %w", err)
 	}
 
-	if len(list) == 0 {
+	var due []stats.Installment
+	if s.d.Plans != nil {
+		due, err = s.d.Plans.Installments(ctx, stats.Filter{HouseholdID: c.HouseholdID, Owner: q.Owner, From: period.From, To: period.To})
+		if err != nil {
+			return pdfreport.Data{}, false, fmt.Errorf("installments: %w", err)
+		}
+	}
+
+	if len(list) == 0 && len(due) == 0 {
 		return pdfreport.Data{}, false, nil
 	}
 
@@ -372,6 +394,8 @@ func (s *Service) build(ctx context.Context, c repo.Candidate, month time.Time, 
 
 		name := cat.Name
 		switch {
+		case cat.Fees:
+			name = fees
 		case cat.WholeBill:
 			name += " · " + wholeBill
 		case !cat.ID.Valid || name == "":
@@ -387,7 +411,10 @@ func (s *Service) build(ctx context.Context, c repo.Candidate, month time.Time, 
 		}
 
 		name := g.Name
-		if !g.ID.Valid || name == "" {
+		switch {
+		case g.Fees:
+			name = fees
+		case !g.ID.Valid || name == "":
 			name = uncategorized
 		}
 
@@ -427,6 +454,15 @@ func (s *Service) build(ctx context.Context, c repo.Candidate, month time.Time, 
 
 	d.RatesNote = strings.Join(notes, " ")
 
+	// The month's installments, and what each expense pays this month.
+	thisMonth := map[pgtype.UUID]int64{}
+	for _, in := range due {
+		d.Installments = append(d.Installments, pdfreport.Installment{
+			DueOn: in.DueOn, Merchant: in.Merchant, N: in.N, Count: in.Count, Amount: in.Amount, Fee: in.Fee, Currency: in.Currency,
+		})
+		thisMonth[in.ExpenseID] += in.Amount + in.Fee
+	}
+
 	slices.SortStableFunc(list, func(a, b models.Expense) int { return a.IssuedAt.Compare(b.IssuedAt) })
 
 	// Receipts without items are listed in their group.
@@ -454,6 +490,10 @@ func (s *Service) build(ctx context.Context, c repo.Candidate, month time.Time, 
 
 		if e.Portion != nil && *e.Portion != e.Total {
 			x.Part, x.HasPart = int64(*e.Portion), true
+		}
+
+		if e.Plan != nil {
+			x.Planned, x.ThisMonth = true, thisMonth[e.ID]
 		}
 
 		if shared {
