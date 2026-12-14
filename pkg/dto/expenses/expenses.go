@@ -235,6 +235,9 @@ type Expense struct {
 	// the bill in minor units of Currency: Total unless it is split.
 	// Absent otherwise.
 	Portion *int64 `json:"portion,omitempty"`
+	// Plan is how the expense is paid over time; absent when it was paid
+	// at once.
+	Plan *Plan `json:"plan,omitempty"`
 } //	@name	Expense
 
 // Split is a bill divided among household members; each one's part
@@ -367,6 +370,10 @@ func FromModel(e models.Expense) Expense {
 				UserID: dto.FormatID(p.UserID), Value: p.Weight, Amount: int64(p.Amount),
 			})
 		}
+	}
+
+	if e.Plan != nil {
+		out.Plan = fromPlan(*e.Plan)
 	}
 
 	for _, it := range e.Items {

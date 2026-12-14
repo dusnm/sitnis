@@ -46,6 +46,75 @@ export interface Expense {
 	split?: Split;
 	/** In a list filtered by member: their part of the bill (total unless split). */
 	portion?: number;
+	/** How it is paid over time; absent when it was paid at once. */
+	plan?: Plan;
+}
+
+export type PlanMethod = 'card' | 'cheques' | 'deferred' | 'other';
+
+/** An expense paid in installments; spending counts when each falls due, the fee included. */
+export interface Plan {
+	method: PlanMethod;
+	/** On top of the total, spread over the installments equally. */
+	fee: number;
+	bank?: string;
+	/** In date order, numbered from 1. */
+	installments: Installment[];
+	/** Installments whose date has passed (Belgrade) and that aren't marked uncashed. */
+	paid_count: number;
+	/** What's left to pay, fees included. */
+	remaining: number;
+	/** A cheque plan in dinars with a cheque above 5.000 RSD: only a warning. */
+	over_cheque_limit: boolean;
+}
+
+export interface Installment {
+	n: number;
+	/** "2027-01-15". */
+	due_on: string;
+	/** 1 for equal parts, minor units for an amount typed for it. */
+	value: number;
+	amount: number;
+	fee: number;
+	cheque_number?: string;
+	/** A cheque not cashed yet: it stays open after its date. */
+	uncashed: boolean;
+	paid: boolean;
+}
+
+/** An open installment (GET /obligations): due today or later, or a cheque not cashed yet. */
+export interface Obligation {
+	expense_id: string;
+	owner_id: string;
+	merchant: string;
+	currency: string;
+	method: PlanMethod;
+	bank?: string;
+	/** n of count. */
+	n: number;
+	count: number;
+	due_on: string;
+	cheque_number?: string;
+	uncashed: boolean;
+	/** The installment's, or with owner_id that member's part. */
+	amount: number;
+	fee: number;
+	/** When the plan's last installment falls due. */
+	last_due_on: string;
+}
+
+export interface ObligationSum {
+	currency: string;
+	remaining: number;
+	/** Due this month in Belgrade, uncashed cheques included. */
+	this_month: number;
+}
+
+export interface Obligations {
+	/** Soonest first. */
+	installments: Obligation[];
+	/** By currency, the largest first. */
+	sums: ObligationSum[];
 }
 
 export type SplitMode = 'equal' | 'percent' | 'amounts';

@@ -246,6 +246,7 @@ export function toError(status: number, problem: unknown): ApiError {
 export const get = <T>(path: string, opts?: Options) => call<T>('GET', path, opts);
 export const post = <T>(path: string, body?: unknown, opts?: Options) => call<T>('POST', path, { ...opts, body });
 export const put = <T>(path: string, body?: unknown, opts?: Options) => call<T>('PUT', path, { ...opts, body });
+export const patch = <T>(path: string, body?: unknown, opts?: Options) => call<T>('PATCH', path, { ...opts, body });
 export const del = <T>(path: string, opts?: Options) => call<T>('DELETE', path, opts);
 
 // Email: confirming the address, recovering the password, changing the address.

@@ -46,6 +46,8 @@ const byCode: Record<string, string> = {
 	email_disabled: 'Slanje pošte nije podešeno na serveru.',
 	same_email: 'To je već vaša adresa.',
 	owner_not_member: 'Ta osoba nije član vašeg domaćinstva.',
+	plan_invalid: 'Unesite od 1 do 36 rata, sa iznosima koji zajedno daju ukupan iznos računa.',
+	plan_not_allowed: 'Povraćaj novca ne može da se plati na rate.',
 	confirmation_required: 'Da biste obrisali nalog, upišite tačno „obriši moj nalog“.',
 	export_pending: 'Vaši podaci se još pripremaju. Nalog možete obrisati kada budu spremni.',
 	export_too_soon: 'Kopiju podataka možete zatražiti jednom dnevno. Pokušajte ponovo sutra.',

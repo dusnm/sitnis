@@ -189,7 +189,11 @@ func sample() repo.Data {
 		Expenses: []repo.Expense{
 			{ID: models.NewID(), Role: repo.RoleOwner, OwnerName: "Ana", AddedByName: "Ana", Merchant: "Maxi",
 				IssuedAt: time.Date(2026, 11, 3, 10, 0, 0, 0, time.UTC), Total: 125050, Currency: "RSD",
-				Items: []repo.Item{{Name: "Mleko, 1l", Quantity: "1.500", Total: 22000, CategoryID: cat, GTIN: "08600000000001"}}},
+				Items: []repo.Item{{Name: "Mleko, 1l", Quantity: "1.500", Total: 22000, CategoryID: cat, GTIN: "08600000000001"}},
+				Plan: &repo.Plan{Method: "cheques", Installments: []repo.Installment{
+					{N: 1, DueOn: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), Amount: 62525, ChequeNumber: "77"},
+					{N: 2, DueOn: time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC), Amount: 62525, Uncashed: true},
+				}}},
 			{ID: models.NewID(), Role: repo.RoleAddedFor, OwnerName: "Ivan", AddedByName: "Ana", Merchant: "Idea",
 				IssuedAt: time.Now(), Total: 500, Currency: "EUR", GroupID: group},
 		},
@@ -309,12 +313,18 @@ func TestBuildAndAnnounce(t *testing.T) {
 		t.Fatalf("own expense %+v", x)
 	}
 
+	if p := expenses[0].Plan; p == nil || p.Method != "cheques" || len(p.Installments) != 2 || p.Installments[0].DueOn != "2026-12-01" ||
+		p.Installments[0].ChequeNumber != "77" || !p.Installments[1].Uncashed || expenses[1].Plan != nil {
+		t.Fatalf("payment plan %+v", expenses[0].Plan)
+	}
+
 	if x := expenses[1]; x.Role != "added_for" || x.Owner != "Ivan" || x.AddedBy != "Ana" || x.Group != "Hrana" || x.Items == nil {
 		t.Fatalf("added_for expense %+v", x)
 	}
 
 	rows, err := csv.NewReader(bytes.NewReader(z[FileItems])).ReadAll()
-	if err != nil || len(rows) != 2 || rows[1][4] != "Mleko, 1l" || rows[1][6] != "22000" || rows[1][7] != "220.00" || rows[1][2] != "2026-11-03" {
+	if err != nil || len(rows) != 2 || rows[1][4] != "Mleko, 1l" || rows[1][6] != "22000" || rows[1][7] != "220.00" || rows[1][2] != "2026-11-03" ||
+		rows[0][13] != "payment_plan" || rows[1][13] != "cheques" || rows[1][14] != "2" {
 		t.Fatalf("stavke.csv %q, %v", rows, err)
 	}
 

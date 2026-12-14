@@ -197,6 +197,10 @@ func (r *Repository) Get(ctx context.Context, householdID, id pgtype.UUID) (mode
 		return models.Expense{}, err
 	}
 
+	if err := r.plans(ctx, householdID, list); err != nil {
+		return models.Expense{}, err
+	}
+
 	return list[0], nil
 }
 
@@ -351,6 +355,10 @@ func (r *Repository) List(ctx context.Context, householdID pgtype.UUID, f models
 		return nil, models.Totals{}, err
 	}
 
+	if err := r.plans(ctx, householdID, list); err != nil {
+		return nil, models.Totals{}, err
+	}
+
 	return list, totals, nil
 }
 
@@ -423,7 +431,8 @@ func (r *Repository) items(ctx context.Context, householdID pgtype.UUID, expense
 
 // Update replaces a manual expense's fields (time, total, currency,
 // merchant, without items its group, and with a valid e.OwnerID its owner)
-// and items; any member may. A receipt expense returns
+// and items; any member may. Its split and payment plan are spread over
+// the new total (and end when it isn't positive). A receipt expense returns
 // ErrReceiptReadOnly: its details come from the receipt. Unknown expenses
 // give repositories.ErrNotFound, an owner outside the household
 // ErrNotMember.
@@ -459,6 +468,10 @@ func (r *Repository) Update(ctx context.Context, householdID pgtype.UUID, e mode
 		}
 
 		if err := recomputeSplit(ctx, tx, e.ID, owner, e.Total); err != nil {
+			return err
+		}
+
+		if err := recomputePlan(ctx, tx, e.ID, e.Total); err != nil {
 			return err
 		}
 

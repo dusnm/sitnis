@@ -18,6 +18,7 @@ import (
 // *services/expenses.Service implements it.
 type Service interface {
 	Creator
+	Planner
 	Get(ctx context.Context, s models.Scope, id pgtype.UUID) (models.Expense, error)
 	List(ctx context.Context, s models.Scope, f models.ExpenseFilter) ([]models.Expense, models.Totals, error)
 	Update(ctx context.Context, s models.Scope, e models.Expense) (models.Expense, error)

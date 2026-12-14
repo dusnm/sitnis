@@ -1,20 +1,23 @@
 <script lang="ts">
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+	import CalendarClock from '@lucide/svelte/icons/calendar-clock';
 	import Split from '@lucide/svelte/icons/split';
 	import Avatar from '#lib/components/Avatar.svelte';
+	import PlanDialog from '#lib/components/PlanDialog.svelte';
 	import SplitDialog from '#lib/components/SplitDialog.svelte';
 	import { ask } from '#lib/dialog.svelte.ts';
 	import Skeleton from '#lib/components/Skeleton.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { onDestroy } from 'svelte';
-	import { del, get, put } from '#lib/api.ts';
+	import { del, get, patch, put } from '#lib/api.ts';
 	import CategorySelect from '#lib/components/CategorySelect.svelte';
 	import GroupSelect from '#lib/components/GroupSelect.svelte';
 	import MemberSelect from '#lib/components/MemberSelect.svelte';
 	import Money from '#lib/components/Money.svelte';
-	import { dateTime, money, quantity } from '#lib/format.ts';
+	import { dateText, dateTime, money, quantity } from '#lib/format.ts';
 	import { addedByNote, memberName } from '#lib/members.ts';
+	import { installmentWord, planSummary } from '#lib/plan.ts';
 	import { splitSummary } from '#lib/split.ts';
 	import { message } from '#lib/messages.ts';
 	import { session } from '#lib/session.svelte.ts';
@@ -134,6 +137,24 @@
 	let splitting = $state(false);
 	const canSplit = $derived(shared && !!expense && expense.total > 0);
 	const photoOf = (id: string) => session.household?.members.find((m) => m.user_id === id)?.photo_version;
+
+	// Paying it in installments; refunds have no plan.
+	let planning = $state(false);
+	const canPlan = $derived(!!expense && expense.total > 0);
+
+	// A cheque marked as not cashed yet stays open after its date.
+	async function setUncashed(n: number, uncashed: boolean) {
+		if (!expense) return;
+		saving = `plan-${n}`;
+		try {
+			const { data } = await patch<Expense>(`/expenses/${expense.id}/plan/installments/${n}`, { uncashed });
+			expense = data;
+		} catch (err) {
+			error = message(err);
+		} finally {
+			saving = null;
+		}
+	}
 </script>
 
 <svelte:head><title>{expense?.merchant || 'Trošak'} · Sitniš</title></svelte:head>
@@ -179,8 +200,67 @@
 					{/each}
 				</ul>
 			</div>
-		{:else if canSplit}
-			<div><button class="btn small iconic" onclick={() => (splitting = true)}><Split size={16} aria-hidden="true" /> Podeli račun</button></div>
+		{/if}
+
+		{#if expense.plan}
+			{@const p = expense.plan}
+			<div class="plan stack">
+				<div class="spread">
+					<span class="small muted iconic"><CalendarClock size={16} aria-hidden="true" /> {planSummary(p, expense.currency)}</span>
+					<button class="btn small" onclick={() => (planning = true)}>Izmeni plan</button>
+				</div>
+				{#if p.bank || p.fee}
+					<div class="small muted">
+						{#if p.bank}{p.bank}{/if}
+						{#if p.bank && p.fee}·{/if}
+						{#if p.fee}naknada {money(p.fee, expense.currency)}{/if}
+					</div>
+				{/if}
+				<ol class="installments">
+					{#each p.installments as i (i.n)}
+						<li class:paid={i.paid}>
+							<span class="n small muted">{i.n}.</span>
+							<span class="when">
+								{dateText(i.due_on)}
+								{#if i.cheque_number}<span class="small muted">· {installmentWord(p.method)} br. {i.cheque_number}</span>{/if}
+								{#if i.paid}<span class="small muted">· plaćeno</span>{/if}
+							</span>
+							{#if p.method === 'cheques'}
+								<label class="uncashed small">
+									<input
+										type="checkbox"
+										checked={i.uncashed}
+										disabled={saving === `plan-${i.n}`}
+										onchange={(e) => setUncashed(i.n, e.currentTarget.checked)}
+									/>
+									Nije unovčen
+								</label>
+							{/if}
+							<span class="num"
+								><Money amount={i.amount + i.fee} currency={expense.currency} />{#if i.fee}<span class="small muted fee"
+										>sa naknadom {money(i.fee, expense.currency)}</span
+									>{/if}</span
+							>
+						</li>
+					{/each}
+				</ol>
+				{#if p.over_cheque_limit}
+					<p class="small muted">Neki ček je veći od 5.000 RSD, koliko se obično piše na jednom čeku.</p>
+				{/if}
+			</div>
+		{/if}
+
+		{#if (!expense.split && canSplit) || (!expense.plan && canPlan)}
+			<div class="row">
+				{#if !expense.split && canSplit}
+					<button class="btn small iconic" onclick={() => (splitting = true)}><Split size={16} aria-hidden="true" /> Podeli račun</button>
+				{/if}
+				{#if !expense.plan && canPlan}
+					<button class="btn small iconic" onclick={() => (planning = true)}
+						><CalendarClock size={16} aria-hidden="true" /> Plaćeno na rate</button
+					>
+				{/if}
+			</div>
 		{/if}
 
 		{#if expense.invoice_number}
@@ -245,6 +325,15 @@
 			splitting = false;
 		}}
 	/>
+	<PlanDialog
+		open={planning}
+		{expense}
+		onclose={() => (planning = false)}
+		onsaved={(e) => {
+			expense = e;
+			planning = false;
+		}}
+	/>
 {:else if !error}
 	<Skeleton variant="card" />
 {/if}
@@ -292,6 +381,56 @@
 
 	.parts .num {
 		font-weight: 600;
+	}
+
+	.plan {
+		border-top: 1px solid var(--border);
+		padding-top: 12px;
+		gap: 8px;
+	}
+
+	.installments {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		gap: 2px;
+	}
+
+	.installments li {
+		display: grid;
+		grid-template-columns: 2.2em 1fr auto auto;
+		align-items: center;
+		gap: 10px;
+		min-height: 32px;
+	}
+
+	/* Paid installments fade, so what's left stands out. */
+	.installments li.paid {
+		opacity: 0.55;
+	}
+
+	.installments .n {
+		text-align: right;
+	}
+
+	.installments .num {
+		grid-column: 4;
+		display: grid;
+		justify-items: end;
+		font-weight: 600;
+	}
+
+	.installments .fee {
+		font-weight: 400;
+	}
+
+	.uncashed {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		cursor: pointer;
+		white-space: nowrap;
 	}
 
 	.top {
@@ -344,6 +483,20 @@
 	}
 
 	@media (max-width: 720px) {
+		/* A cheque's "Nije unovčen" goes under its date. */
+		.installments li {
+			grid-template-columns: 2.2em 1fr auto;
+		}
+
+		.installments .num {
+			grid-column: 3;
+			grid-row: 1;
+		}
+
+		.uncashed {
+			grid-column: 2 / -1;
+		}
+
 		.item {
 			grid-template-columns: 1fr auto;
 		}

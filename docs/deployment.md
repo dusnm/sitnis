@@ -238,7 +238,9 @@ are marked confirmed), to 0.0.20 or later `docs/upgrade/0.0.20.sql`
 `docs/upgrade/1.0.0.sql` (personal data exports, account deletion, and
 choosing which notifications reach the inbox), and to 1.1.0 or later
 `docs/upgrade/1.1.0.sql` (splitting a bill among household members, and
-announcing each release).
+announcing each release), and to 1.2.0 or later `docs/upgrade/1.2.0.sql`
+(paying an expense in installments, with cheques or later, and cheque
+reminders).
 Run the files in order, skipping those for versions you already have.
 
 ## Backups

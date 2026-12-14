@@ -21,7 +21,7 @@
 	import { vocative } from '#lib/vocative.ts';
 	import { greeting } from '#lib/greeting.ts';
 	import TimeOfDay from '#lib/components/TimeOfDay.svelte';
-	import type { Expense, ItemDetails, Stats } from '#lib/types.ts';
+	import type { Expense, ItemDetails, Obligations, Stats } from '#lib/types.ts';
 
 	const LATEST = 5;
 	const LEGEND = 4;
@@ -92,6 +92,20 @@
 
 		return () => (cancelled = true);
 	});
+
+	// What's left to pay in installments (whoever's the switch says): the
+	// largest currency's sums, or none.
+	let owed = $state<Obligations['sums'][number] | null>(null);
+	$effect(() => {
+		const query = { owner_id: owner || undefined };
+		let cancelled = false;
+		get<Obligations>('/obligations', { query })
+			.then(({ data }) => !cancelled && (owed = data.sums[0] ?? null))
+			.catch(() => !cancelled && (owed = null));
+
+		return () => (cancelled = true);
+	});
+	const obligationsLink = $derived(`/obligations${shared && household ? '?scope=household' : ''}`);
 
 	function setScope(h: boolean) {
 		goto(h ? '?scope=household' : page.url.pathname, { replace: true, reset: false });
@@ -220,6 +234,16 @@
 					<span class="small muted">Svaki vaš izbor pomaže Sitnišu da sledeće račune razvrsta sam.</span>
 				</div>
 				<a class="btn small primary" href={itemsLink('none')}>Razvrstaj <ArrowRight size={16} aria-hidden="true" /></a>
+			</section>
+		{/if}
+
+		{#if owed && owed.remaining > 0}
+			<section class="card sort">
+				<div class="sort-text">
+					<strong>Ovog meseca na rate: {money(owed.this_month, owed.currency)}</strong>
+					<span class="small muted">Ukupno preostalo {money(owed.remaining, owed.currency)}</span>
+				</div>
+				<a class="btn small" href={obligationsLink}>Obaveze <ArrowRight size={16} aria-hidden="true" /></a>
 			</section>
 		{/if}
 

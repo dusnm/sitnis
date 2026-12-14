@@ -226,6 +226,7 @@
 				</button>
 				{#if menuOpen}
 					<div class="menu card" role="menu">
+						<a class="btn ghost small" role="menuitem" href="/obligations" onclick={() => (menuOpen = false)}>Obaveze</a>
 						<a class="btn ghost small" role="menuitem" href="/household" onclick={() => (menuOpen = false)}>Domaćinstvo</a>
 						<a class="btn ghost small" role="menuitem" href="/files" onclick={() => (menuOpen = false)}>Datoteke</a>
 						<a class="btn ghost small" role="menuitem" href="/settings" onclick={() => (menuOpen = false)}>Podešavanja</a>

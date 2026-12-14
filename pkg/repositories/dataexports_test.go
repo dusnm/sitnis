@@ -187,6 +187,11 @@ func TestDataExportData(t *testing.T) {
 			t.Fatal(err)
 		}
 
+		if err := repo.SetPlan(ctx, ana.ID, own.ID, models.Plan{Method: "deferred", Fee: 100,
+			Installments: []models.Installment{{DueOn: time.Date(2027, 2, 1, 0, 0, 0, 0, time.UTC)}}}); err != nil {
+			t.Fatal(err)
+		}
+
 		if _, err := tx.Exec(ctx, `INSERT INTO auth (user_id, password_hash, password_salt, argon2_time, argon2_memory, argon2_threads, totp_key, totp_algorithm)
 			VALUES ($1, '\x00112233445566778899aabbccddeeff', '\x00112233445566778899aabbccddeeff', 1, 8, 1, '\x0102', 'SHA1')`, ana.ID); err != nil {
 			t.Fatal(err)
@@ -223,6 +228,13 @@ func TestDataExportData(t *testing.T) {
 				if len(e.Items) != 1 || e.Items[0].Quantity != "1.500" || e.Items[0].CategoryID != catID || e.Items[0].GTIN != "08600000000001" {
 					t.Fatalf("items %+v", e.Items)
 				}
+
+				if p := e.Plan; p == nil || p.Method != "deferred" || p.Fee != 100 || len(p.Installments) != 1 ||
+					p.Installments[0].Amount != 125050 || p.Installments[0].DueOn.Format(time.DateOnly) != "2027-02-01" {
+					t.Fatalf("plan %+v", e.Plan)
+				}
+			} else if e.Plan != nil {
+				t.Fatalf("plan of %+v", e)
 			}
 		}
 

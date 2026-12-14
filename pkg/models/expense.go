@@ -54,6 +54,105 @@ type Expense struct {
 	// by member (ExpenseFilter.OwnerID); nil otherwise. It equals Total
 	// for an expense that isn't split.
 	Portion *Amount
+	// Plan is how the expense is paid over time; nil when it was paid
+	// at once, when it was issued.
+	Plan *Plan
+}
+
+// Plan is an expense paid over time, in installments that add up to its
+// total; see package plan. Its spending counts when each installment
+// falls due, the fee included.
+type Plan struct {
+	// Method is plan.MethodCard, MethodCheques, MethodDeferred or
+	// MethodOther.
+	Method string
+	// Fee is what the plan costs on top of the total, in minor units of
+	// the expense's currency; spread over the installments equally.
+	Fee Amount
+	// Bank is a free-text label, e.g. "Intesa"; "" for none.
+	Bank string
+	// Installments are in date order, numbered from 1.
+	Installments []Installment
+	// OverChequeLimit reports that a cheque is above plan.ChequeLimit;
+	// set when read.
+	OverChequeLimit bool
+}
+
+// Installment is one part of a plan.
+type Installment struct {
+	// N numbers the installments from 1, in date order.
+	N int
+	// DueOn is the day it falls due, as midnight UTC (a date in Belgrade).
+	DueOn time.Time
+	// Weight is what was chosen: 1 for equal parts, minor units for an
+	// amount the user typed. 0 when setting a plan means none was typed.
+	Weight int64
+	// Amount and Fee are its parts of the total and of the plan's fee.
+	Amount Amount
+	Fee    Amount
+	// ChequeNumber is the cheque's number, when the user gave it.
+	ChequeNumber string
+	// Uncashed marks a cheque the user says is not cashed yet: it stays
+	// open after its date.
+	Uncashed bool
+	// Paid reports that its date has passed (in Belgrade) and it isn't
+	// Uncashed; set when read.
+	Paid bool
+}
+
+// PaidCount is how many of the plan's installments are paid.
+func (p Plan) PaidCount() int {
+	n := 0
+	for _, i := range p.Installments {
+		if i.Paid {
+			n++
+		}
+	}
+
+	return n
+}
+
+// Remaining is what is left to pay of the plan: its open installments,
+// fees included.
+func (p Plan) Remaining() Amount {
+	var sum Amount
+	for _, i := range p.Installments {
+		if !i.Paid {
+			sum += i.Amount + i.Fee
+		}
+	}
+
+	return sum
+}
+
+// Obligation is an open installment of one of a household's plans: due
+// today or later, or a cheque not cashed yet.
+type Obligation struct {
+	ExpenseID pgtype.UUID
+	OwnerID   pgtype.UUID
+	Merchant  string
+	Currency  string
+	Method    string
+	Bank      string
+	// N of Count is which installment it is.
+	N, Count     int
+	DueOn        time.Time
+	ChequeNumber string
+	Uncashed     bool
+	// Amount and Fee are the installment's, or in a list for one member
+	// their part of them (see plan.Scale).
+	Amount, Fee Amount
+	// LastDueOn is when the plan's last installment falls due.
+	LastDueOn time.Time
+}
+
+// ObligationSum is what is left to pay in one currency: in all, and of
+// it, what falls due this month (Belgrade time), overdue cheques
+// included.
+type ObligationSum struct {
+	Currency  string
+	Remaining Amount
+	ThisMonth Amount
 }
 
 // Split is a bill divided among household members. Each member's part

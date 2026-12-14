@@ -341,6 +341,12 @@ definitions:
       owner_id:
         description: OwnerID is the household member whose expense it is.
         type: string
+      plan:
+        allOf:
+        - $ref: '#/definitions/ExpensePlan'
+        description: |-
+          Plan is how the expense is paid over time; absent when it was paid
+          at once.
       portion:
         description: |-
           Portion, in a list filtered by owner_id, is that member's part of
@@ -359,6 +365,38 @@ definitions:
         type: integer
       url:
         type: string
+    type: object
+  ExpenseInstallment:
+    properties:
+      amount:
+        example: 500000
+        type: integer
+      cheque_number:
+        description: ChequeNumber is the cheque's number, when given.
+        type: string
+      due_on:
+        example: "2027-01-15"
+        format: date
+        type: string
+      fee:
+        example: 5000
+        type: integer
+      "n":
+        description: N numbers the installments from 1, in date order.
+        example: 1
+        type: integer
+      paid:
+        type: boolean
+      uncashed:
+        description: 'Uncashed marks a cheque not cashed yet: it stays open after
+          its date.'
+        type: boolean
+      value:
+        description: |-
+          Value is what was chosen: 1 for equal parts, minor units for an
+          amount typed for it.
+        example: 1
+        type: integer
     type: object
   ExpenseItem:
     properties:
@@ -397,6 +435,47 @@ definitions:
       quantity_milli:
         type: integer
       total:
+        type: integer
+    type: object
+  ExpensePlan:
+    properties:
+      bank:
+        description: Bank is a free-text label; absent when none was given.
+        example: Intesa
+        type: string
+      fee:
+        description: |-
+          Fee is what the plan costs on top of the total, in minor units of
+          the expense's currency; spread over the installments equally.
+        example: 60000
+        type: integer
+      installments:
+        items:
+          $ref: '#/definitions/ExpenseInstallment'
+        type: array
+      method:
+        enum:
+        - card
+        - cheques
+        - deferred
+        - other
+        example: card
+        type: string
+      over_cheque_limit:
+        description: |-
+          OverChequeLimit, on a cheque plan in dinars, says a cheque (with its
+          fee) is above 5.000 RSD, more than one is usually written for. It is
+          only a warning.
+        type: boolean
+      paid_count:
+        description: |-
+          PaidCount is how many installments are paid: their date has passed
+          (in Belgrade) and they aren't marked uncashed.
+        example: 3
+        type: integer
+      remaining:
+        description: Remaining is what is left to pay, fees included, in minor units.
+        example: 4545000
         type: integer
     type: object
   ExpenseSplit:
@@ -745,6 +824,86 @@ definitions:
       id:
         format: uuid
         type: string
+    type: object
+  Obligation:
+    properties:
+      amount:
+        description: |-
+          Amount and Fee are the installment's in minor units of Currency, or
+          with owner_id that member's part of them.
+        example: 500000
+        type: integer
+      bank:
+        type: string
+      cheque_number:
+        type: string
+      count:
+        example: 12
+        type: integer
+      currency:
+        example: RSD
+        type: string
+      due_on:
+        example: "2027-04-15"
+        format: date
+        type: string
+      expense_id:
+        format: uuid
+        type: string
+      fee:
+        example: 5000
+        type: integer
+      last_due_on:
+        description: LastDueOn is when the plan's last installment falls due.
+        example: "2027-12-15"
+        format: date
+        type: string
+      merchant:
+        type: string
+      method:
+        enum:
+        - card
+        - cheques
+        - deferred
+        - other
+        type: string
+      "n":
+        description: N of Count is which installment it is.
+        example: 4
+        type: integer
+      owner_id:
+        format: uuid
+        type: string
+      uncashed:
+        type: boolean
+    type: object
+  ObligationSum:
+    properties:
+      currency:
+        example: RSD
+        type: string
+      remaining:
+        description: |-
+          Remaining is all of it, ThisMonth what falls due this month in
+          Belgrade (cheques not cashed yet included), in minor units.
+        example: 4545000
+        type: integer
+      this_month:
+        example: 505000
+        type: integer
+    type: object
+  Obligations:
+    properties:
+      installments:
+        description: Installments are the open installments, soonest first.
+        items:
+          $ref: '#/definitions/Obligation'
+        type: array
+      sums:
+        description: Sums are by currency, the largest first.
+        items:
+          $ref: '#/definitions/ObligationSum'
+        type: array
     type: object
   PageMeta:
     properties:
@@ -1096,6 +1255,32 @@ definitions:
         format: uuid
         type: string
     type: object
+  SetExpenseInstallment:
+    properties:
+      amount:
+        description: |-
+          Amount is the installment's part of the total in minor units;
+          optional (see SetPlanRequest.Installments).
+        example: 500000
+        type: integer
+      cheque_number:
+        description: ChequeNumber is a cheque's number, up to 40 characters; optional.
+        type: string
+      due_on:
+        example: "2027-01-15"
+        format: date
+        type: string
+    required:
+    - due_on
+    type: object
+  SetExpenseInstallmentRequest:
+    properties:
+      uncashed:
+        description: Uncashed marks a cheque as not cashed yet (true), or cashed.
+        type: boolean
+    required:
+    - uncashed
+    type: object
   SetExpenseOwnerRequest:
     properties:
       owner_id:
@@ -1104,6 +1289,48 @@ definitions:
         type: string
     required:
     - owner_id
+    type: object
+  SetExpensePlanRequest:
+    properties:
+      bank:
+        description: Bank is a free-text label, up to 100 characters; optional.
+        example: Intesa
+        type: string
+      count:
+        description: |-
+          Count and FirstDueOn, instead of Installments: Count (1 to 36)
+          installments a month apart from FirstDueOn, on the same day of the
+          month (or the month's last day).
+        example: 12
+        type: integer
+      fee:
+        description: |-
+          Fee is what the plan costs on top of the total, in minor units;
+          optional.
+        example: 60000
+        type: integer
+      first_due_on:
+        example: "2027-01-15"
+        format: date
+        type: string
+      installments:
+        description: |-
+          Installments are 1 to 36 parts, put in date order. Give an amount
+          for each (adding up to the expense's total) or for none (the total
+          is spread equally).
+        items:
+          $ref: '#/definitions/SetExpenseInstallment'
+        type: array
+      method:
+        enum:
+        - card
+        - cheques
+        - deferred
+        - other
+        example: card
+        type: string
+    required:
+    - method
     type: object
   SetExpenseSplitPart:
     properties:
@@ -2989,6 +3216,145 @@ paths:
       summary: Give an expense to another member
       tags:
       - expenses
+  /api/v1/expenses/{id}/plan:
+    delete:
+      description: 'Removes an expense''s payment plan: it counts as paid at once,
+        when it was issued, again. Succeeds when it had none.'
+      parameters:
+      - description: Expense ID
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "404":
+          description: No such expense
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: Stop paying an expense in installments
+      tags:
+      - expenses
+    put:
+      consumes:
+      - application/json
+      description: 'Makes one of the household''s expenses, receipt or manual, paid
+        over time: card installments, post-dated cheques, a deferred payment or another
+        arrangement, in 1 to 36 installments. Give the installments (each with its
+        date, and an amount for each adding up to the total or for none, to spread
+        it equally), or count and first_due_on for that many monthly installments
+        of equal amounts on the same day of the month (or the month''s last day).
+        The fee is spread over them equally and counts as spending. It replaces an
+        earlier plan; installments keep their "not cashed yet" mark by number. An
+        installment is paid once its date has passed (in Belgrade). Refunds can''t
+        have a plan. A cheque above 5.000 RSD is allowed; the plan''s over_cheque_limit
+        says so.'
+      parameters:
+      - description: Expense ID
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Plan
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/SetExpensePlanRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/Expense'
+              type: object
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "404":
+          description: No such expense
+          schema:
+            $ref: '#/definitions/Problem'
+        "422":
+          description: Invalid body (code validation_error), amounts that don't add
+            up to the total (code plan_invalid), or a refund (code plan_not_allowed)
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: Pay an expense in installments
+      tags:
+      - expenses
+  /api/v1/expenses/{id}/plan/installments/{n}:
+    patch:
+      consumes:
+      - application/json
+      description: 'Marks installment n of an expense''s plan as not cashed yet (uncashed
+        true), or clears the mark. A cheque not cashed stays open after its date:
+        it isn''t paid, and GET /api/v1/obligations lists it.'
+      parameters:
+      - description: Expense ID
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Installment number
+        in: path
+        minimum: 1
+        name: "n"
+        required: true
+        type: integer
+      - description: Mark
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/SetExpenseInstallmentRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/Expense'
+              type: object
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "404":
+          description: No such expense or installment
+          schema:
+            $ref: '#/definitions/Problem'
+        "422":
+          description: Invalid body (code validation_error)
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: Mark a cheque as not cashed yet
+      tags:
+      - expenses
   /api/v1/expenses/{id}/split:
     delete:
       description: 'Ends a bill''s split: all of it counts as its owner''s again.
@@ -4035,6 +4401,45 @@ paths:
       summary: Count your unread notifications
       tags:
       - notifications
+  /api/v1/obligations:
+    get:
+      description: 'The household''s open installments of payment plans, soonest first:
+        due today or later, and cheques marked as not cashed yet. Each names its expense,
+        which installment of how many it is, its date, amount and fee, and when its
+        plan ends. sums are what''s left to pay by currency, in all and this month
+        (Belgrade), fees included. With owner_id, only plans of expenses that member
+        has a part of, with their part of each installment.'
+      parameters:
+      - description: Only this member's part
+        format: uuid
+        in: query
+        name: owner_id
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/Obligations'
+              type: object
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "422":
+          description: Invalid owner_id (code validation_error)
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: List what's left to pay
+      tags:
+      - expenses
   /api/v1/privacy:
     get:
       description: Who runs this instance (the controller of its users' personal data;

@@ -22,7 +22,8 @@ Iznosi su u najmanjim jedinicama valute (para, cent): 125050 RSD je
   troskovi.json      troškovi koji su vaši (role "owner"), troškovi koje ste
                      dodali drugim članovima ("added_for") i računi drugih
                      članova podeljeni sa vama ("split"), sa stavkama i
-                     vašim delom (your_part)
+                     vašim delom (your_part) i planom plaćanja na rate,
+                     čekovima ili odloženo (payment_plan)
   stavke.csv         iste stavke, jedna po redu (za tabele)
   kategorije.json    kategorije i grupe u kojima su ti troškovi i stavke
   sesije.json        trenutne prijave: uređaj (User-Agent), IP adresa, trajanje
@@ -52,7 +53,8 @@ is 1,250.50 RSD. Times are UTC (RFC 3339).
   troskovi.json      expenses that are yours (role "owner"), those you added
                      for other members ("added_for") and other members'
                      bills split with you ("split"), with their items and
-                     your part (your_part)
+                     your part (your_part) and how they are paid in
+                     installments, by cheques or later (payment_plan)
   stavke.csv         the same items, one per row (for spreadsheets)
   kategorije.json    the categories and groups of those expenses and items
   sesije.json        current sign-ins: device (User-Agent), IP address, expiry

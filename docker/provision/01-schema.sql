@@ -53,7 +53,11 @@ CREATE TABLE users (
     -- The secret in every email's one-click unsubscribe link, which turns
     -- the three above off without signing in. Made the first time mail is
     -- sent to the user; kept in plain form, since each mail repeats it.
-    email_unsubscribe_token text UNIQUE CHECK (email_unsubscribe_token <> '')
+    email_unsubscribe_token text UNIQUE CHECK (email_unsubscribe_token <> ''),
+    -- Whether the inbox (and the user's devices) gets a reminder the day
+    -- before one of their cheques can be cashed ('cheque_due'). Off until
+    -- the user turns it on, like app_expenses.
+    app_cheques     boolean NOT NULL DEFAULT false
 );
 CREATE UNIQUE INDEX users_email_key ON users (lower(email));
 
@@ -268,6 +272,14 @@ CREATE TABLE expenses (
     -- 'percent' or 'amounts'; NULL when it isn't. Only for reopening the
     -- split the way it was made.
     split_mode      text CHECK (split_mode IN ('equal', 'percent', 'amounts')),
+    -- The receipt's invoice type from its QR code (models.VPInvoiceType: 0
+    -- normal, 4 advance; the others aren't purchases and aren't imported).
+    -- NULL for manual entries and receipts imported before it was kept.
+    invoice_type    smallint CHECK (invoice_type BETWEEN 0 AND 4),
+    -- How the receipt was paid, as the tax portal reports it; NULL when it
+    -- doesn't say, and for manual entries.
+    payment_methods text[] CHECK (payment_methods <@
+        ARRAY['card', 'cheque', 'cash', 'instant', 'transfer', 'voucher', 'other']),
     -- Unique per owner, so joining a household never conflicts; imports
     -- also refuse an invoice the household already has.
     UNIQUE (owner_id, invoice_number),
@@ -349,6 +361,54 @@ CREATE TABLE expense_splits (
         DEFERRABLE INITIALLY DEFERRED
 );
 CREATE INDEX expense_splits_user_idx ON expense_splits (user_id);
+
+-- An expense paid over time: card installments ('card'), post-dated
+-- cheques ('cheques'), a payment put off to later dates ('deferred') or
+-- another arrangement ('other'). Its installments (expense_installments)
+-- say when each part falls due; spending counts when it does. fee is
+-- what the plan costs on top of the total (a bank's fee or interest), in
+-- minor units of the expense's currency; it counts as spending too. bank
+-- is a free-text label ("Intesa"). Refunds have no plan. The plan and
+-- its installments follow their expense to another household (ON UPDATE
+-- CASCADE); they name no members, so nothing else needs pruning.
+CREATE TABLE expense_plans (
+    expense_id    uuid PRIMARY KEY,
+    household_id  uuid NOT NULL,
+    method        text NOT NULL CHECK (method IN ('card', 'cheques', 'deferred', 'other')),
+    fee           bigint NOT NULL DEFAULT 0 CHECK (fee >= 0),
+    bank          text CHECK (bank <> ''),
+    created_at    timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (expense_id, household_id),
+    FOREIGN KEY (expense_id, household_id) REFERENCES expenses (id, household_id)
+        ON UPDATE CASCADE ON DELETE CASCADE
+);
+
+-- One installment of a plan, 1 to 36 of them numbered n in date order.
+-- weight is what was chosen (1 each for equal parts, minor units for a
+-- cheque's typed amount); amount is the installment's part of the
+-- expense's total, spread by largest remainder so the parts add up to it,
+-- and recomputed when the total changes. fee is its part of the plan's
+-- fee, spread equally. An installment is paid once due_on has passed
+-- (Belgrade time), unless uncashed: a cheque the user marked as not yet
+-- cashed stays open. reminded_at is when its cheque reminder was sent, so
+-- each is sent once.
+CREATE TABLE expense_installments (
+    expense_id    uuid NOT NULL,
+    household_id  uuid NOT NULL,
+    n             smallint NOT NULL CHECK (n BETWEEN 1 AND 36),
+    due_on        date NOT NULL,
+    weight        bigint NOT NULL CHECK (weight > 0),
+    amount        bigint NOT NULL CHECK (amount >= 0),
+    fee           bigint NOT NULL DEFAULT 0 CHECK (fee >= 0),
+    cheque_number text CHECK (cheque_number <> ''),
+    uncashed      boolean NOT NULL DEFAULT false,
+    reminded_at   timestamptz,
+    PRIMARY KEY (expense_id, n),
+    FOREIGN KEY (expense_id, household_id) REFERENCES expense_plans (expense_id, household_id)
+        ON UPDATE CASCADE ON DELETE CASCADE
+);
+-- A household's installments by date (GET /api/v1/obligations, reminders).
+CREATE INDEX expense_installments_household_due_idx ON expense_installments (household_id, due_on);
 
 -- Products from the retail chains' published price lists (open data,
 -- `sitnis import-prices`), for categorizing items: a barcode or a
@@ -487,11 +547,13 @@ CREATE UNIQUE INDEX data_exports_pending_key ON data_exports (user_id) WHERE sta
 -- added expense_id for the user, or gave it to them. 'app_updated': the
 -- server was updated to app_version. 'expense_split':
 -- actor_id split expense_id with the user. 'data_export':
--- export_id is ready to download. Server-only.
+-- export_id is ready to download. 'cheque_due': cheque installment_n of
+-- expense_id can be cashed tomorrow. Server-only.
 CREATE TABLE notifications (
     id          uuid PRIMARY KEY DEFAULT uuidv7(),
     user_id     uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    kind        text NOT NULL CHECK (kind IN ('monthly_report', 'expense_assigned', 'data_export', 'expense_split', 'app_updated')),
+    kind        text NOT NULL CHECK (kind IN ('monthly_report', 'expense_assigned', 'data_export', 'expense_split', 'app_updated',
+                    'cheque_due')),
     report_id   uuid REFERENCES monthly_reports (id) ON DELETE CASCADE,
     expense_id  uuid REFERENCES expenses (id) ON DELETE CASCADE,
     actor_id    uuid REFERENCES users (id) ON DELETE SET NULL,
@@ -499,11 +561,14 @@ CREATE TABLE notifications (
     app_version text,
     created_at  timestamptz NOT NULL DEFAULT now(),
     read_at     timestamptz,
+    -- The installment (expense_installments.n) a 'cheque_due' is about.
+    installment_n smallint,
     CHECK (kind <> 'monthly_report' OR report_id IS NOT NULL),
     CHECK (kind <> 'expense_assigned' OR expense_id IS NOT NULL),
     CHECK (kind <> 'data_export' OR export_id IS NOT NULL),
     CHECK (kind <> 'expense_split' OR expense_id IS NOT NULL),
-    CHECK (kind <> 'app_updated' OR app_version IS NOT NULL)
+    CHECK (kind <> 'app_updated' OR app_version IS NOT NULL),
+    CHECK (kind <> 'cheque_due' OR (expense_id IS NOT NULL AND installment_n IS NOT NULL))
 );
 CREATE INDEX notifications_user_idx ON notifications (user_id, created_at DESC);
 

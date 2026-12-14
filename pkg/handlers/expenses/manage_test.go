@@ -33,6 +33,8 @@ type fakeService struct {
 
 	gotItemFilter       models.ItemFilter
 	gotLimit, gotOffset int
+	gotPlan             models.Plan
+	gotOwnerFilter      pgtype.UUID
 }
 
 func (f *fakeService) SetGroup(_ context.Context, _ models.Scope, _, groupID pgtype.UUID) error {
@@ -150,6 +152,10 @@ func manageRouter(s expenses.Service, p auth.Principal) *sienna.Router {
 		api.Put("/expenses/{id}/owner", expenses.SetOwner(s))
 		api.Put("/expenses/{id}/split", expenses.SetSplit(s))
 		api.Delete("/expenses/{id}/split", expenses.DeleteSplit(s))
+		api.Put("/expenses/{id}/plan", expenses.SetPlan(s))
+		api.Delete("/expenses/{id}/plan", expenses.DeletePlan(s))
+		api.Patch("/expenses/{id}/plan/installments/{n}", expenses.SetInstallment(s))
+		api.Get("/obligations", expenses.Obligations(s))
 	})
 
 	return r

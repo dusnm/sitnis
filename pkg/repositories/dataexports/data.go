@@ -81,6 +81,28 @@ type Expense struct {
 	// owner first; "" and nil when it isn't.
 	SplitMode string
 	Split     []SplitShare
+	// Plan is how the bill is paid over time; nil when it was paid at
+	// once.
+	Plan *Plan
+}
+
+// Plan is a bill's payment plan, the whole bill's (not only the user's
+// part).
+type Plan struct {
+	Method       string
+	Fee          int64
+	Bank         string
+	Installments []Installment
+}
+
+// Installment is one part of a Plan.
+type Installment struct {
+	N            int
+	DueOn        time.Time
+	Amount       int64
+	Fee          int64
+	ChequeNumber string
+	Uncashed     bool
 }
 
 // SplitShare is a member's part of a split bill.
@@ -244,7 +266,56 @@ func expenseList(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, d *Data) er
 		return err
 	}
 
-	return splitShares(ctx, tx, userID, d)
+	if err := splitShares(ctx, tx, userID, d); err != nil {
+		return err
+	}
+
+	return plans(ctx, tx, userID, d)
+}
+
+// plans fills in the payment plans of the exported expenses, their
+// installments in order.
+func plans(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, d *Data) error {
+	index := make(map[pgtype.UUID]int, len(d.Expenses))
+	for i, e := range d.Expenses {
+		index[e.ID] = i
+	}
+
+	rows, err := tx.Query(ctx, `
+		SELECT p.expense_id, p.method, p.fee, COALESCE(p.bank, ''),
+			i.n, i.due_on, i.amount, i.fee, COALESCE(i.cheque_number, ''), i.uncashed
+		FROM expense_plans p
+		JOIN expense_installments i ON i.expense_id = p.expense_id
+		JOIN expenses e ON e.id = p.expense_id
+		WHERE `+exported+`
+		ORDER BY p.expense_id, i.n`, userID)
+	if err != nil {
+		return err
+	}
+
+	var expenseID pgtype.UUID
+	var p Plan
+	var in Installment
+	var due pgtype.Date
+	_, err = pgx.ForEachRow(rows, []any{&expenseID, &p.Method, &p.Fee, &p.Bank,
+		&in.N, &due, &in.Amount, &in.Fee, &in.ChequeNumber, &in.Uncashed}, func() error {
+		i, ok := index[expenseID]
+		if !ok {
+			return nil
+		}
+
+		e := &d.Expenses[i]
+		if e.Plan == nil {
+			e.Plan = &Plan{Method: p.Method, Fee: p.Fee, Bank: p.Bank}
+		}
+
+		in.DueOn = due.Time
+		e.Plan.Installments = append(e.Plan.Installments, in)
+
+		return nil
+	})
+
+	return err
 }
 
 // splitShares fills in the members' parts of the split bills, the owner

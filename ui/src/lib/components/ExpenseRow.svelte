@@ -3,14 +3,16 @@
 	// colour of the receipt's main category (its group's without items),
 	// with who added it on its corner in a shared household; the shop,
 	// date and item count; the amount, and in a filtered list the part of
-	// it that matches, or the member's part of a split bill. Goes in a <li>
-	// of a .list.
+	// it that matches, or the member's part of a split bill; a badge for a
+	// bill paid in installments. Goes in a <li> of a .list.
+	import CalendarClock from '@lucide/svelte/icons/calendar-clock';
 	import Split from '@lucide/svelte/icons/split';
 	import { colorOf, groupColorOf } from '#lib/categories.svelte.ts';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import Money from '#lib/components/Money.svelte';
 	import { count, date } from '#lib/format.ts';
 	import { addedByNote, memberName } from '#lib/members.ts';
+	import { planBadge } from '#lib/plan.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import type { Expense } from '#lib/types.ts';
 
@@ -72,6 +74,7 @@
 			{#if e.items.length}<span class="nowrap">· {count(e.items.length, 'stavka', 'stavke', 'stavki')}</span>{:else if !e.invoice_number}<span class="nowrap">· stavke nedostaju</span>{/if}
 			{#if !e.invoice_number}<span class="nowrap">· ručno</span>{/if}
 			{#if e.split}<span class="nowrap split" title="Podeljen račun">· <Split size={13} aria-hidden="true" /> podeljen</span>{/if}
+			{#if e.plan}<span class="nowrap split" title="Plaćeno na rate: plaćene od ukupno">· <CalendarClock size={13} aria-hidden="true" /> {planBadge(e.plan)}</span>{/if}
 		</span>
 	</span>
 	<span class="amounts">

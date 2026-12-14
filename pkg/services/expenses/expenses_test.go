@@ -102,6 +102,53 @@ func (f *fakeStore) DeleteSplit(_ context.Context, _, id pgtype.UUID) error {
 	return nil
 }
 
+// SetPlan stores the plan as given (enough for the service's tests).
+func (f *fakeStore) SetPlan(_ context.Context, _, id pgtype.UUID, p models.Plan) error {
+	e, ok := f.stored[id]
+	switch {
+	case f.err != nil:
+		return f.err
+	case !ok:
+		return repositories.ErrNotFound
+	case e.Total <= 0:
+		return expensesrepo.ErrPlanNotAllowed
+	case len(p.Installments) == 0:
+		return expensesrepo.ErrPlanInvalid
+	}
+
+	e.Plan = &p
+	f.stored[id] = e
+
+	return nil
+}
+
+func (f *fakeStore) DeletePlan(_ context.Context, _, id pgtype.UUID) error {
+	e, ok := f.stored[id]
+	if !ok {
+		return repositories.ErrNotFound
+	}
+
+	e.Plan = nil
+	f.stored[id] = e
+
+	return nil
+}
+
+func (f *fakeStore) SetUncashed(_ context.Context, _, id pgtype.UUID, n int, uncashed bool) error {
+	e, ok := f.stored[id]
+	if !ok || e.Plan == nil || n < 1 || n > len(e.Plan.Installments) {
+		return repositories.ErrNotFound
+	}
+
+	e.Plan.Installments[n-1].Uncashed = uncashed
+
+	return nil
+}
+
+func (f *fakeStore) Obligations(context.Context, pgtype.UUID, pgtype.UUID) ([]models.Obligation, []models.ObligationSum, error) {
+	return nil, nil, f.err
+}
+
 func (f *fakeStore) SetGroup(_ context.Context, _, id, groupID pgtype.UUID) error {
 	e, ok := f.stored[id]
 	switch {
@@ -593,5 +640,45 @@ func TestSetSplit(t *testing.T) {
 
 	if _, err := svc.SetSplit(t.Context(), owner, models.NewID(), "equal", parts); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unknown expense: %v", err)
+	}
+}
+
+func TestSetPlan(t *testing.T) {
+	store := newStore()
+	svc := New(store, &fakeCategories{})
+
+	e := own(models.Expense{ID: models.NewID(), HouseholdID: owner.HouseholdID, Total: 300}, owner.UserID)
+	store.stored[e.ID] = e
+
+	p := models.Plan{Method: "card", Installments: []models.Installment{{N: 1}, {N: 2}}}
+	got, err := svc.SetPlan(t.Context(), owner, e.ID, p)
+	if err != nil || got.Plan == nil || len(got.Plan.Installments) != 2 {
+		t.Fatalf("plan %+v: %v", got.Plan, err)
+	}
+
+	if got, err := svc.SetUncashed(t.Context(), owner, e.ID, 2, true); err != nil || !got.Plan.Installments[1].Uncashed {
+		t.Fatalf("uncashed %+v: %v", got.Plan, err)
+	}
+
+	if _, err := svc.SetUncashed(t.Context(), owner, e.ID, 3, true); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("no third installment: %v", err)
+	}
+
+	if _, err := svc.SetPlan(t.Context(), owner, e.ID, models.Plan{Method: "card"}); !errors.Is(err, ErrPlanInvalid) {
+		t.Fatalf("no installments: %v", err)
+	}
+
+	refund := own(models.Expense{ID: models.NewID(), HouseholdID: owner.HouseholdID, Total: -100}, owner.UserID)
+	store.stored[refund.ID] = refund
+	if _, err := svc.SetPlan(t.Context(), owner, refund.ID, p); !errors.Is(err, ErrPlanNotAllowed) {
+		t.Fatalf("refund: %v", err)
+	}
+
+	if _, err := svc.SetPlan(t.Context(), owner, models.NewID(), p); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unknown expense: %v", err)
+	}
+
+	if err := svc.DeletePlan(t.Context(), owner, e.ID); err != nil || store.stored[e.ID].Plan != nil {
+		t.Fatalf("DeletePlan: %v", err)
 	}
 }

@@ -58,6 +58,15 @@ var (
 
 	// ErrSplitNotAllowed means the bill can't be split: a refund.
 	ErrSplitNotAllowed = errors.New("expense can't be split")
+
+	// ErrPlanInvalid means a payment plan doesn't fit the rules of
+	// plan.Check: an unknown method, fewer than one or more than 36
+	// installments, or typed amounts that don't add up to the total.
+	ErrPlanInvalid = errors.New("invalid payment plan")
+
+	// ErrPlanNotAllowed means the expense can't be paid in installments:
+	// a refund.
+	ErrPlanNotAllowed = errors.New("expense can't have a payment plan")
 )
 
 // Store persists expenses; *repositories/expenses.Repository implements it.
@@ -73,6 +82,10 @@ type Store interface {
 	SetOwner(ctx context.Context, householdID, id, ownerID pgtype.UUID) (previous pgtype.UUID, err error)
 	SetSplit(ctx context.Context, householdID, id pgtype.UUID, mode string, parts []models.SplitPart) (before []pgtype.UUID, err error)
 	DeleteSplit(ctx context.Context, householdID, id pgtype.UUID) error
+	SetPlan(ctx context.Context, householdID, id pgtype.UUID, p models.Plan) error
+	DeletePlan(ctx context.Context, householdID, id pgtype.UUID) error
+	SetUncashed(ctx context.Context, householdID, id pgtype.UUID, n int, uncashed bool) error
+	Obligations(ctx context.Context, householdID, owner pgtype.UUID) ([]models.Obligation, []models.ObligationSum, error)
 	Delete(ctx context.Context, householdID, id pgtype.UUID) error
 	ListItems(ctx context.Context, householdID pgtype.UUID, f models.ItemFilter, limit, offset int) ([]models.ListedItem, models.Totals, error)
 	GetItem(ctx context.Context, householdID, id pgtype.UUID) (models.ListedItem, error)
@@ -263,6 +276,49 @@ func (s *Service) SetSplit(ctx context.Context, sc models.Scope, id pgtype.UUID,
 // DeleteSplit ends a bill's split: all of it is its owner's again.
 func (s *Service) DeleteSplit(ctx context.Context, sc models.Scope, id pgtype.UUID) error {
 	return translate(s.store.DeleteSplit(ctx, sc.HouseholdID, id))
+}
+
+// SetPlan makes one of the household's expenses, receipt or manual, paid
+// by a plan, replacing any earlier one, and returns the expense. Each
+// installment's Weight is the amount the user typed for it, or 0 to
+// spread the total equally. A plan that doesn't fit is ErrPlanInvalid, a
+// refund ErrPlanNotAllowed.
+func (s *Service) SetPlan(ctx context.Context, sc models.Scope, id pgtype.UUID, p models.Plan) (models.Expense, error) {
+	err := s.store.SetPlan(ctx, sc.HouseholdID, id, p)
+	switch {
+	case errors.Is(err, expensesrepo.ErrPlanInvalid):
+		return models.Expense{}, ErrPlanInvalid
+	case errors.Is(err, expensesrepo.ErrPlanNotAllowed):
+		return models.Expense{}, ErrPlanNotAllowed
+	case err != nil:
+		return models.Expense{}, translate(err)
+	}
+
+	return s.Get(ctx, sc, id)
+}
+
+// DeletePlan ends an expense's plan: it counts as paid when it was
+// issued again.
+func (s *Service) DeletePlan(ctx context.Context, sc models.Scope, id pgtype.UUID) error {
+	return translate(s.store.DeletePlan(ctx, sc.HouseholdID, id))
+}
+
+// SetUncashed marks installment n of an expense's plan as a cheque not
+// yet cashed, or clears the mark, and returns the expense. An expense
+// without such an installment is ErrNotFound.
+func (s *Service) SetUncashed(ctx context.Context, sc models.Scope, id pgtype.UUID, n int, uncashed bool) (models.Expense, error) {
+	if err := s.store.SetUncashed(ctx, sc.HouseholdID, id, n, uncashed); err != nil {
+		return models.Expense{}, translate(err)
+	}
+
+	return s.Get(ctx, sc, id)
+}
+
+// Obligations lists the household's open installments, soonest first,
+// and what is left to pay by currency; with a valid owner, only that
+// member's parts.
+func (s *Service) Obligations(ctx context.Context, sc models.Scope, owner pgtype.UUID) ([]models.Obligation, []models.ObligationSum, error) {
+	return s.store.Obligations(ctx, sc.HouseholdID, owner)
 }
 
 // notify tells e's owner the member added it for them or gave it to them,

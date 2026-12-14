@@ -101,6 +101,8 @@ var rules = []rule{
 	{expenses.ErrSplitNotMember, http.StatusUnprocessableEntity, "A bill can only be split among members of your household.", "split_not_member"},
 	{expenses.ErrSplitInvalid, http.StatusUnprocessableEntity, "Name each member once, with values that add up.", "split_invalid"},
 	{expenses.ErrSplitNotAllowed, http.StatusUnprocessableEntity, "A refund can't be split.", "split_not_allowed"},
+	{expenses.ErrPlanInvalid, http.StatusUnprocessableEntity, "Give 1 to 36 installments, with amounts that add up to the total or none.", "plan_invalid"},
+	{expenses.ErrPlanNotAllowed, http.StatusUnprocessableEntity, "A refund can't be paid in installments.", "plan_not_allowed"},
 	{auth.ErrConfirmationRequired, http.StatusUnprocessableEntity, "To delete the account, type the confirmation phrase exactly.", "confirmation_required"},
 	{auth.ErrExportPending, http.StatusConflict, "Your data is still being prepared; you can delete the account once it's ready.", "export_pending"},
 	{auth.ErrGiveToNotMember, http.StatusUnprocessableEntity, "Expenses can only be given to another member of your household.", "owner_not_member"},

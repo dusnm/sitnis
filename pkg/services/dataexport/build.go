@@ -286,6 +286,28 @@ type Expense struct {
 	YourPart int64 `json:"your_part"`
 	// Split is how the bill is split among members; absent when it isn't.
 	Split *Split `json:"split,omitempty"`
+	// Plan is how the bill is paid over time; absent when it was paid at
+	// once.
+	Plan *Plan `json:"payment_plan,omitempty"`
+}
+
+// Plan is a bill paid in installments: card installments, cheques, a
+// deferred payment or another arrangement, the whole bill's.
+type Plan struct {
+	Method       string        `json:"method"`
+	Fee          int64         `json:"fee"`
+	Bank         string        `json:"bank,omitempty"`
+	Installments []Installment `json:"installments"`
+}
+
+// Installment is one part of a Plan.
+type Installment struct {
+	N            int    `json:"n"`
+	DueOn        string `json:"due_on"`
+	Amount       int64  `json:"amount"`
+	Fee          int64  `json:"fee"`
+	ChequeNumber string `json:"cheque_number,omitempty"`
+	Uncashed     bool   `json:"uncashed,omitempty"`
 }
 
 // Split is how a bill is divided among household members.
@@ -341,6 +363,15 @@ func newExpenses(d repo.Data, loc *time.Location) *expenses {
 				out.Split.Parts = append(out.Split.Parts, SplitShare{Member: sh.Name, Amount: sh.Amount})
 			}
 		}
+		if e.Plan != nil {
+			out.Plan = &Plan{Method: e.Plan.Method, Fee: e.Plan.Fee, Bank: e.Plan.Bank, Installments: []Installment{}}
+			for _, in := range e.Plan.Installments {
+				out.Plan.Installments = append(out.Plan.Installments, Installment{
+					N: in.N, DueOn: in.DueOn.Format(time.DateOnly), Amount: in.Amount, Fee: in.Fee,
+					ChequeNumber: in.ChequeNumber, Uncashed: in.Uncashed,
+				})
+			}
+		}
 		for _, it := range e.Items {
 			c := ex.cats[it.CategoryID]
 			out.Items = append(out.Items, Item{
@@ -376,7 +407,7 @@ func linePart(total, part, bill int64) int64 {
 // csvHeader are stavke.csv's columns.
 var csvHeader = []string{
 	"expense_id", "role", "date", "merchant", "item", "quantity", "total_minor", "total", "currency",
-	"category", "category_group", "gtin", "your_part_minor",
+	"category", "category_group", "gtin", "your_part_minor", "payment_plan", "installments",
 }
 
 // csv writes stavke.csv: one row per item.
@@ -392,11 +423,18 @@ func (ex *expenses) csv(w io.Writer) error {
 			date = t.In(ex.loc).Format(time.DateOnly)
 		}
 
+		// The plan's method and number of installments, on each of its
+		// expense's rows; empty when it was paid at once.
+		method, count := "", ""
+		if e.Plan != nil {
+			method, count = e.Plan.Method, strconv.Itoa(len(e.Plan.Installments))
+		}
+
 		for _, it := range e.Items {
 			if err := cw.Write([]string{
 				e.ID, e.Role, date, e.Merchant, it.Name, string(it.Quantity), strconv.FormatInt(it.Total, 10),
 				decimal(it.Total, e.Currency), e.Currency, it.Category, it.Group, it.GTIN,
-				strconv.FormatInt(linePart(it.Total, e.YourPart, e.Total), 10),
+				strconv.FormatInt(linePart(it.Total, e.YourPart, e.Total), 10), method, count,
 			}); err != nil {
 				return err
 			}

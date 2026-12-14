@@ -2039,6 +2039,207 @@
                 }
             }
         },
+        "/api/v1/expenses/{id}/plan": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Makes one of the household's expenses, receipt or manual, paid over time: card installments, post-dated cheques, a deferred payment or another arrangement, in 1 to 36 installments. Give the installments (each with its date, and an amount for each adding up to the total or for none, to spread it equally), or count and first_due_on for that many monthly installments of equal amounts on the same day of the month (or the month's last day). The fee is spread over them equally and counts as spending. It replaces an earlier plan; installments keep their \"not cashed yet\" mark by number. An installment is paid once its date has passed (in Belgrade). Refunds can't have a plan. A cheque above 5.000 RSD is allowed; the plan's over_cheque_limit says so.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "expenses"
+                ],
+                "summary": "Pay an expense in installments",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Expense ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Plan",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/SetExpensePlanRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/Expense"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "404": {
+                        "description": "No such expense",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid body (code validation_error), amounts that don't add up to the total (code plan_invalid), or a refund (code plan_not_allowed)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Removes an expense's payment plan: it counts as paid at once, when it was issued, again. Succeeds when it had none.",
+                "tags": [
+                    "expenses"
+                ],
+                "summary": "Stop paying an expense in installments",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Expense ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "404": {
+                        "description": "No such expense",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/expenses/{id}/plan/installments/{n}": {
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Marks installment n of an expense's plan as not cashed yet (uncashed true), or clears the mark. A cheque not cashed stays open after its date: it isn't paid, and GET /api/v1/obligations lists it.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "expenses"
+                ],
+                "summary": "Mark a cheque as not cashed yet",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Expense ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Installment number",
+                        "name": "n",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Mark",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/SetExpenseInstallmentRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/Expense"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "404": {
+                        "description": "No such expense or installment",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid body (code validation_error)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/expenses/{id}/split": {
             "put": {
                 "security": [
@@ -3636,6 +3837,64 @@
                 }
             }
         },
+        "/api/v1/obligations": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The household's open installments of payment plans, soonest first: due today or later, and cheques marked as not cashed yet. Each names its expense, which installment of how many it is, its date, amount and fee, and when its plan ends. sums are what's left to pay by currency, in all and this month (Belgrade), fees included. With owner_id, only plans of expenses that member has a part of, with their part of each installment.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "expenses"
+                ],
+                "summary": "List what's left to pay",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Only this member's part",
+                        "name": "owner_id",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/Obligations"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid owner_id (code validation_error)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/privacy": {
             "get": {
                 "description": "Who runs this instance (the controller of its users' personal data; omitted when the operator hasn't named themselves) and how long the server keeps sessions, sent mail, data exports and access logs. Everything else is kept until the user deletes it or their account. No sign-in needed.",
@@ -4849,6 +5108,14 @@
                     "description": "OwnerID is the household member whose expense it is.",
                     "type": "string"
                 },
+                "plan": {
+                    "description": "Plan is how the expense is paid over time; absent when it was paid\nat once.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/ExpensePlan"
+                        }
+                    ]
+                },
                 "portion": {
                     "description": "Portion, in a list filtered by owner_id, is that member's part of\nthe bill in minor units of Currency: Total unless it is split.\nAbsent otherwise.",
                     "type": "integer"
@@ -4869,6 +5136,45 @@
                 },
                 "url": {
                     "type": "string"
+                }
+            }
+        },
+        "ExpenseInstallment": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "type": "integer",
+                    "example": 500000
+                },
+                "cheque_number": {
+                    "description": "ChequeNumber is the cheque's number, when given.",
+                    "type": "string"
+                },
+                "due_on": {
+                    "type": "string",
+                    "format": "date",
+                    "example": "2027-01-15"
+                },
+                "fee": {
+                    "type": "integer",
+                    "example": 5000
+                },
+                "n": {
+                    "description": "N numbers the installments from 1, in date order.",
+                    "type": "integer",
+                    "example": 1
+                },
+                "paid": {
+                    "type": "boolean"
+                },
+                "uncashed": {
+                    "description": "Uncashed marks a cheque not cashed yet: it stays open after its date.",
+                    "type": "boolean"
+                },
+                "value": {
+                    "description": "Value is what was chosen: 1 for equal parts, minor units for an\namount typed for it.",
+                    "type": "integer",
+                    "example": 1
                 }
             }
         },
@@ -4909,6 +5215,51 @@
                 },
                 "total": {
                     "type": "integer"
+                }
+            }
+        },
+        "ExpensePlan": {
+            "type": "object",
+            "properties": {
+                "bank": {
+                    "description": "Bank is a free-text label; absent when none was given.",
+                    "type": "string",
+                    "example": "Intesa"
+                },
+                "fee": {
+                    "description": "Fee is what the plan costs on top of the total, in minor units of\nthe expense's currency; spread over the installments equally.",
+                    "type": "integer",
+                    "example": 60000
+                },
+                "installments": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ExpenseInstallment"
+                    }
+                },
+                "method": {
+                    "type": "string",
+                    "enum": [
+                        "card",
+                        "cheques",
+                        "deferred",
+                        "other"
+                    ],
+                    "example": "card"
+                },
+                "over_cheque_limit": {
+                    "description": "OverChequeLimit, on a cheque plan in dinars, says a cheque (with its\nfee) is above 5.000 RSD, more than one is usually written for. It is\nonly a warning.",
+                    "type": "boolean"
+                },
+                "paid_count": {
+                    "description": "PaidCount is how many installments are paid: their date has passed\n(in Belgrade) and they aren't marked uncashed.",
+                    "type": "integer",
+                    "example": 3
+                },
+                "remaining": {
+                    "description": "Remaining is what is left to pay, fees included, in minor units.",
+                    "type": "integer",
+                    "example": 4545000
                 }
             }
         },
@@ -5374,6 +5725,110 @@
                 }
             }
         },
+        "Obligation": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "description": "Amount and Fee are the installment's in minor units of Currency, or\nwith owner_id that member's part of them.",
+                    "type": "integer",
+                    "example": 500000
+                },
+                "bank": {
+                    "type": "string"
+                },
+                "cheque_number": {
+                    "type": "string"
+                },
+                "count": {
+                    "type": "integer",
+                    "example": 12
+                },
+                "currency": {
+                    "type": "string",
+                    "example": "RSD"
+                },
+                "due_on": {
+                    "type": "string",
+                    "format": "date",
+                    "example": "2027-04-15"
+                },
+                "expense_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "fee": {
+                    "type": "integer",
+                    "example": 5000
+                },
+                "last_due_on": {
+                    "description": "LastDueOn is when the plan's last installment falls due.",
+                    "type": "string",
+                    "format": "date",
+                    "example": "2027-12-15"
+                },
+                "merchant": {
+                    "type": "string"
+                },
+                "method": {
+                    "type": "string",
+                    "enum": [
+                        "card",
+                        "cheques",
+                        "deferred",
+                        "other"
+                    ]
+                },
+                "n": {
+                    "description": "N of Count is which installment it is.",
+                    "type": "integer",
+                    "example": 4
+                },
+                "owner_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "uncashed": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "ObligationSum": {
+            "type": "object",
+            "properties": {
+                "currency": {
+                    "type": "string",
+                    "example": "RSD"
+                },
+                "remaining": {
+                    "description": "Remaining is all of it, ThisMonth what falls due this month in\nBelgrade (cheques not cashed yet included), in minor units.",
+                    "type": "integer",
+                    "example": 4545000
+                },
+                "this_month": {
+                    "type": "integer",
+                    "example": 505000
+                }
+            }
+        },
+        "Obligations": {
+            "type": "object",
+            "properties": {
+                "installments": {
+                    "description": "Installments are the open installments, soonest first.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/Obligation"
+                    }
+                },
+                "sums": {
+                    "description": "Sums are by currency, the largest first.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ObligationSum"
+                    }
+                }
+            }
+        },
         "PageMeta": {
             "type": "object",
             "properties": {
@@ -5830,6 +6285,40 @@
                 }
             }
         },
+        "SetExpenseInstallment": {
+            "type": "object",
+            "required": [
+                "due_on"
+            ],
+            "properties": {
+                "amount": {
+                    "description": "Amount is the installment's part of the total in minor units;\noptional (see SetPlanRequest.Installments).",
+                    "type": "integer",
+                    "example": 500000
+                },
+                "cheque_number": {
+                    "description": "ChequeNumber is a cheque's number, up to 40 characters; optional.",
+                    "type": "string"
+                },
+                "due_on": {
+                    "type": "string",
+                    "format": "date",
+                    "example": "2027-01-15"
+                }
+            }
+        },
+        "SetExpenseInstallmentRequest": {
+            "type": "object",
+            "required": [
+                "uncashed"
+            ],
+            "properties": {
+                "uncashed": {
+                    "description": "Uncashed marks a cheque as not cashed yet (true), or cashed.",
+                    "type": "boolean"
+                }
+            }
+        },
         "SetExpenseOwnerRequest": {
             "type": "object",
             "required": [
@@ -5840,6 +6329,51 @@
                     "description": "OwnerID is the household member to give the expense to.",
                     "type": "string",
                     "format": "uuid"
+                }
+            }
+        },
+        "SetExpensePlanRequest": {
+            "type": "object",
+            "required": [
+                "method"
+            ],
+            "properties": {
+                "bank": {
+                    "description": "Bank is a free-text label, up to 100 characters; optional.",
+                    "type": "string",
+                    "example": "Intesa"
+                },
+                "count": {
+                    "description": "Count and FirstDueOn, instead of Installments: Count (1 to 36)\ninstallments a month apart from FirstDueOn, on the same day of the\nmonth (or the month's last day).",
+                    "type": "integer",
+                    "example": 12
+                },
+                "fee": {
+                    "description": "Fee is what the plan costs on top of the total, in minor units;\noptional.",
+                    "type": "integer",
+                    "example": 60000
+                },
+                "first_due_on": {
+                    "type": "string",
+                    "format": "date",
+                    "example": "2027-01-15"
+                },
+                "installments": {
+                    "description": "Installments are 1 to 36 parts, put in date order. Give an amount\nfor each (adding up to the expense's total) or for none (the total\nis spread equally).",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/SetExpenseInstallment"
+                    }
+                },
+                "method": {
+                    "type": "string",
+                    "enum": [
+                        "card",
+                        "cheques",
+                        "deferred",
+                        "other"
+                    ],
+                    "example": "card"
                 }
             }
         },
