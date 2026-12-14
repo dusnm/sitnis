@@ -16,10 +16,17 @@
 		describedby?: string;
 		/** The widest it gets on larger screens, in px. */
 		width?: number;
+		/**
+		 * Keeps it within the screen: only the content's element with the
+		 * class sheet-scroll (a long list) shrinks and scrolls, so what's
+		 * above and below it, the buttons included, stays in view. On a
+		 * phone the whole sheet scrolls as usual.
+		 */
+		fit?: boolean;
 		children: Snippet;
 	}
 
-	let { open, onclose, onopen, labelledby, describedby, width = 440, children }: Props = $props();
+	let { open, onclose, onopen, labelledby, describedby, width = 440, fit = false, children }: Props = $props();
 
 	let el = $state<HTMLDialogElement>();
 
@@ -50,7 +57,7 @@
 	}}
 >
 	{#if open}
-		<div class="body">
+		<div class="body" class:fit>
 			{@render children()}
 		</div>
 	{/if}
@@ -90,6 +97,23 @@
 		padding: 22px 22px 18px;
 	}
 
+	.body.fit {
+		display: flex;
+		flex-direction: column;
+		max-height: calc(100dvh - 34px);
+	}
+
+	.body.fit > :global(*) {
+		flex: none;
+	}
+
+	.body.fit > :global(.sheet-scroll) {
+		flex: 0 1 auto;
+		min-height: 120px;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+	}
+
 	@media (max-width: 560px) {
 		.modal {
 			width: 100vw;
@@ -105,6 +129,18 @@
 
 		.body {
 			padding: 22px 20px calc(16px + env(safe-area-inset-bottom));
+		}
+
+		/* A phone stacks the fields, which leaves too little room for the
+		   list: the whole sheet scrolls instead, the list at full height. */
+		.body.fit {
+			display: grid;
+			max-height: none;
+		}
+
+		.body.fit > :global(.sheet-scroll) {
+			min-height: 0;
+			overflow-y: visible;
 		}
 	}
 

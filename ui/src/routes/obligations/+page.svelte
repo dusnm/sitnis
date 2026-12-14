@@ -154,16 +154,22 @@
 		transition: opacity 0.15s;
 	}
 
+	/* Side by side while both amounts fit, else one under the other. */
 	.sums {
 		display: grid;
-		grid-template-columns: 1fr 1fr;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
 		gap: 12px;
+	}
+
+	.sums > * {
+		min-width: 0;
 	}
 
 	.big {
 		font-size: 1.4rem;
 		font-weight: 700;
 		margin-top: 2px;
+		overflow-wrap: anywhere;
 	}
 
 	.section-head {

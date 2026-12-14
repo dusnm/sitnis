@@ -567,8 +567,13 @@
 
 	@media (max-width: 720px) {
 		/* A cheque's "Nije unovčen" goes under its date. */
+		.installments {
+			gap: 10px;
+		}
+
 		.installments li {
 			grid-template-columns: 2.2em 1fr auto;
+			row-gap: 6px;
 		}
 
 		.installments .num {
@@ -576,8 +581,10 @@
 			grid-row: 1;
 		}
 
+		/* Under the date, at the start of the line. */
 		.uncashed {
 			grid-column: 2 / -1;
+			justify-self: start;
 		}
 
 		.item {

@@ -343,6 +343,18 @@ textarea {
 	resize: vertical;
 }
 
+/* Checkboxes and radio buttons stay their own size, not a text field's. */
+input[type='checkbox'],
+input[type='radio'] {
+	width: 18px;
+	height: 18px;
+	min-height: 0;
+	margin: 0;
+	padding: 0;
+	flex: none;
+	accent-color: var(--accent);
+}
+
 /*
  * Dropdowns, drawn by us rather than the system: the control everywhere,
  * with a chevron made of two gradients (so it takes the theme's colour),

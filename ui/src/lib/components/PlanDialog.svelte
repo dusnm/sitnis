@@ -245,7 +245,7 @@
 	const even = $derived(preview.amounts.every((a, i) => a + (preview.fees[i] ?? 0) === each));
 </script>
 
-<Sheet {open} {onclose} labelledby="plan-title" describedby="plan-help" width={520}>
+<Sheet {open} {onclose} labelledby="plan-title" describedby="plan-help" width={720} fit>
 	<h2 id="plan-title">Plaćeno na rate</h2>
 	<p id="plan-help" class="small muted">
 		Svaka rata se računa kao trošak onog dana kada dospeva, a naknada se deli na rate. Račun je <Money
@@ -287,7 +287,7 @@
 	{#if !countOK}<p class="small bad">Broj rata je od {MIN_INSTALLMENTS} do {MAX_INSTALLMENTS}.</p>{/if}
 
 	{#if byRows}
-		<ol class="rows">
+		<ol class="rows sheet-scroll">
 			{#each rows as r, i (i)}
 				<li class="row" class:cheque={method === 'cheques'}>
 					<span class="n small muted">{i + 1}.</span>
@@ -408,7 +408,8 @@
 
 	.mode {
 		min-height: 36px;
-		padding: 0 4px;
+		padding: 0 8px;
+		white-space: nowrap;
 		border: 0;
 		border-radius: calc(var(--radius) - 3px);
 		background: none;
@@ -435,11 +436,14 @@
 		min-width: 0;
 	}
 
+	/* A long plan (up to 36 rows) scrolls here (sheet-scroll), so the
+	   settings above and the buttons below stay in view. */
 	.rows {
 		list-style: none;
 		margin: 0;
-		padding: 0;
+		padding: 0 4px 0 0;
 		display: grid;
+		align-content: start;
 	}
 
 	.row {
@@ -447,12 +451,12 @@
 		grid-template-columns: 2.2em minmax(0, 1fr) auto;
 		align-items: center;
 		gap: 8px;
-		min-height: 48px;
+		min-height: 44px;
 		border-bottom: 1px solid var(--border);
 	}
 
 	.row.cheque {
-		grid-template-columns: 2.2em minmax(0, 1fr) auto 7.5em;
+		grid-template-columns: 2.2em minmax(0, 1fr) auto 11em;
 	}
 
 	.row:last-child {
