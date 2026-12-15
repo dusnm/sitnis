@@ -138,3 +138,41 @@ export function byMonth(list: Obligation[]): { month: string; items: Obligation[
 
 	return out;
 }
+
+/** Obaveze's tabs: installments by kind, and subscriptions. */
+export type ObligationTab = 'kartica' | 'cekovi' | 'pretplate' | 'drugo';
+
+export const obligationTabs: { tab: ObligationTab; label: string }[] = [
+	{ tab: 'kartica', label: 'Rate na karticu' },
+	{ tab: 'cekovi', label: 'Čekovi' },
+	{ tab: 'pretplate', label: 'Pretplate' },
+	{ tab: 'drugo', label: 'Drugo' }
+];
+
+/** The tab an installment's method is listed under; deferred and other payments go to Drugo. */
+export function tabOf(method: PlanMethod): ObligationTab {
+	return method === 'card' ? 'kartica' : method === 'cheques' ? 'cekovi' : 'drugo';
+}
+
+/**
+ * By currency, the largest left first: what's due this month (by the end
+ * of the month of today, so an uncashed cheque from before counts) and
+ * all that's left, of the installments given: the server's sums, for one
+ * tab.
+ */
+export function sumsByKind(list: Obligation[], today: string): { currency: string; thisMonth: number; remaining: number }[] {
+	const end = `${today.slice(0, 7)}-31`;
+	const sums = new Map<string, { currency: string; thisMonth: number; remaining: number }>();
+	for (const o of list) {
+		let s = sums.get(o.currency);
+		if (!s) {
+			s = { currency: o.currency, thisMonth: 0, remaining: 0 };
+			sums.set(o.currency, s);
+		}
+
+		s.remaining += o.amount + o.fee;
+		if (o.due_on <= end) s.thisMonth += o.amount + o.fee;
+	}
+
+	return [...sums.values()].sort((a, b) => b.remaining - a.remaining);
+}

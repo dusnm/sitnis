@@ -51,7 +51,12 @@ const byCode: Record<string, string> = {
 	confirmation_required: 'Da biste obrisali nalog, upišite tačno „obriši moj nalog“.',
 	export_pending: 'Vaši podaci se još pripremaju. Nalog možete obrisati kada budu spremni.',
 	export_too_soon: 'Kopiju podataka možete zatražiti jednom dnevno. Pokušajte ponovo sutra.',
-	export_not_ready: 'Kopija podataka još nije spremna ili je istekla.'
+	export_not_ready: 'Kopija podataka još nije spremna ili je istekla.',
+	subscription_not_found: 'Ta pretplata više ne postoji.',
+	past_date: 'Sledeća naplata može biti danas ili kasnije.',
+	subscription_cancelled: 'Pretplata je otkazana. Obnovite je da biste je menjali.',
+	subscription_active: 'Pretplata nije otkazana.',
+	no_icon: 'Pretplata nema ikonicu.'
 };
 
 /** A Serbian message for an error; `context` picks messages that depend on the screen. */
@@ -99,6 +104,9 @@ export function fieldMessage(detail: string | undefined): string | undefined {
 	if (/ISO 4217/.test(detail)) return 'Neispravna valuta.';
 	if (/after from/.test(detail)) return 'Krajnji datum mora biti posle početnog.';
 	if (/verification link|vl parameter/.test(detail)) return 'Ovo nije ispravan link fiskalnog računa.';
+	if (/web address/.test(detail)) return 'Unesite adresu sajta, npr. netflix.com.';
+	if (/months \d+ to \d+/.test(detail)) return 'Broj meseci mora biti od 2 do 24.';
+	if (/YYYY-MM-DD/.test(detail)) return 'Neispravan datum.';
 	if (/between 12 and 22/.test(detail)) return 'Veličina slova mora biti od 12 do 22.';
 
 	// The API writes field messages in English; never show those.

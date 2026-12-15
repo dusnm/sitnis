@@ -27,11 +27,12 @@ describe('categoryColor', () => {
 	});
 
 	it('falls back to the default group of a built-in category', () => {
-		for (let code = 1; code <= 38; code++) expect(categoryFamily({ id: `c${code}`, code })).not.toBe('none');
+		for (let code = 1; code <= 39; code++) expect(categoryFamily({ id: `c${code}`, code })).not.toBe('none');
 		expect(categoryFamily({ code: 1, id: 'a' })).toBe('food');
 		expect(categoryFamily({ code: 24, id: 'b' })).toBe('drinks');
 		expect(categoryFamily({ code: 22, id: 'b' })).toBe('kids');
 		expect(categoryFamily({ code: 38, id: 'c' })).toBe('bills');
+		expect(categoryFamily({ code: 39, id: 'd' })).toBe('school');
 		expect(categoryFamily({ id: 'own' })).toBe('other');
 	});
 

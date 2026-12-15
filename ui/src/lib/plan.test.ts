@@ -9,6 +9,8 @@ import {
 	planBadge,
 	planSummary,
 	schedule,
+	sumsByKind,
+	tabOf,
 	validAmounts
 } from './plan';
 import type { Obligation, Plan } from './types';
@@ -126,5 +128,43 @@ describe('byMonth', () => {
 		expect(groups[0].totals.get('RSD')).toBe(1050);
 		expect(groups[0].totals.get('EUR')).toBe(550);
 		expect(groups[1].items).toHaveLength(1);
+	});
+});
+
+describe('sumsByKind', () => {
+	const o = (x: Partial<Obligation>): Obligation => ({
+		expense_id: 'e1',
+		owner_id: 'u1',
+		merchant: 'Tehnomanija',
+		currency: 'RSD',
+		method: 'card',
+		n: 1,
+		count: 3,
+		due_on: '2026-12-20',
+		uncashed: false,
+		amount: 10000,
+		fee: 100,
+		last_due_on: '2027-02-20',
+		...x
+	});
+
+	it('sums this month, an old uncashed cheque included, and all that is left', () => {
+		const list = [
+			o({}),
+			o({ n: 2, due_on: '2027-01-20' }),
+			o({ method: 'cheques', due_on: '2026-11-30', uncashed: true, fee: 0 }),
+			o({ currency: 'EUR', amount: 500, fee: 0, due_on: '2027-01-02' })
+		];
+		expect(sumsByKind(list, '2026-12-16')).toEqual([
+			{ currency: 'RSD', thisMonth: 10100 + 10000, remaining: 30200 },
+			{ currency: 'EUR', thisMonth: 0, remaining: 500 }
+		]);
+	});
+
+	it('puts deferred and other plans under Drugo', () => {
+		expect(tabOf('card')).toBe('kartica');
+		expect(tabOf('cheques')).toBe('cekovi');
+		expect(tabOf('deferred')).toBe('drugo');
+		expect(tabOf('other')).toBe('drugo');
 	});
 });

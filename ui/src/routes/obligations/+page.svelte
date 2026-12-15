@@ -1,19 +1,24 @@
 <script lang="ts">
-	// Obaveze: what's left to pay of the expenses paid in installments,
-	// cheques not cashed yet included, by the month each falls due. Personal
-	// by default in a shared household, like Početna; the household's with
-	// ?scope=household.
+	// Obaveze: what's left to pay, one tab per kind. Installments of
+	// expenses paid by card, cheques (those not cashed yet included) and
+	// other plans, by the month each falls due; and subscriptions, charged
+	// as expenses until cancelled. Personal by default in a shared
+	// household, like Početna; the household's with ?scope=household. The
+	// tab is ?tab=.
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+	import Plus from '@lucide/svelte/icons/plus';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import Money from '#lib/components/Money.svelte';
 	import Skeleton from '#lib/components/Skeleton.svelte';
+	import SubscriptionIcon from '#lib/components/SubscriptionIcon.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { get } from '#lib/api.ts';
 	import { dateText, money } from '#lib/format.ts';
 	import { message } from '#lib/messages.ts';
-	import { byMonth, installmentLabel } from '#lib/plan.ts';
+	import { belgradeToday, byMonth, installmentLabel, obligationTabs, sumsByKind, tabOf, type ObligationTab } from '#lib/plan.ts';
 	import { session } from '#lib/session.svelte.ts';
+	import { iconsPending, subscriptionLine, subscriptionSums } from '#lib/subscriptions.ts';
 	import type { Obligations } from '#lib/types.ts';
 
 	const members = $derived(session.household?.members ?? []);
@@ -39,17 +44,96 @@
 		return () => (cancelled = true);
 	});
 
-	function setScope(h: boolean) {
-		goto(h ? '?scope=household' : page.url.pathname, { replace: true, reset: false });
+	// While an icon is fetched, ask again every 2 s for up to 30 s, so the
+	// icon takes the globe's place without a reload.
+	let polled = 0;
+	$effect(() => {
+		if (!data || !iconsPending(data.subscriptions) || polled >= 15) return;
+		const query = { owner_id: owner || undefined };
+		const t = setTimeout(() => {
+			polled++;
+			get<Obligations>('/obligations', { query })
+				.then(({ data: d }) => (data = d))
+				.catch(() => {});
+		}, 2000);
+
+		return () => clearTimeout(t);
+	});
+
+	const today = belgradeToday();
+	const installments = $derived(data?.installments ?? []);
+	const subscriptions = $derived(data?.subscriptions ?? []);
+	const active = $derived(subscriptions.filter((s) => !s.cancelled_at));
+	const cancelledSubs = $derived(subscriptions.filter((s) => s.cancelled_at));
+
+	const counts = $derived.by(() => {
+		const c: Record<ObligationTab, number> = { kartica: 0, cekovi: 0, pretplate: active.length, drugo: 0 };
+		for (const o of installments) c[tabOf(o.method)]++;
+		return c;
+	});
+
+	const isTab = (t: string | null): t is ObligationTab => obligationTabs.some((x) => x.tab === t);
+	// With none in the URL, the first tab with something in it.
+	const tab = $derived.by((): ObligationTab => {
+		const t = page.url.searchParams.get('tab');
+		if (isTab(t)) return t;
+		return obligationTabs.find((x) => counts[x.tab] > 0)?.tab ?? 'kartica';
+	});
+
+	function go(params: { scope?: boolean; tab?: ObligationTab }) {
+		const q = new URLSearchParams();
+		if (params.scope ?? household) q.set('scope', 'household');
+		const t = params.tab ?? page.url.searchParams.get('tab');
+		if (t) q.set('tab', t);
+		const s = q.toString();
+		goto(s ? `?${s}` : page.url.pathname, { replace: true, reset: false });
 	}
 
-	const months = $derived(byMonth(data?.installments ?? []));
+	const setScope = (h: boolean) => go({ scope: h });
+
+	let tabButtons: HTMLButtonElement[] = [];
+	function onTabKey(e: KeyboardEvent, i: number) {
+		const n = obligationTabs.length;
+		const to = e.key === 'ArrowRight' ? (i + 1) % n : e.key === 'ArrowLeft' ? (i + n - 1) % n : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : -1;
+		if (to < 0) return;
+		e.preventDefault();
+		go({ tab: obligationTabs[to]!.tab });
+		tabButtons[to]?.focus();
+	}
+
+	const shown = $derived(installments.filter((o) => tabOf(o.method) === tab));
+	const months = $derived(byMonth(shown));
+	const sums = $derived(sumsByKind(shown, today));
+	const subSums = $derived(subscriptionSums(active, today));
+
 	// "januar 2027." for a group's "2027-01".
 	const monthTitle = (key: string) =>
 		new Intl.DateTimeFormat('sr-Latn-RS', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
 			new Date(`${key}-01T00:00:00Z`)
 		);
 	const totalsText = (totals: Map<string, number>) => [...totals].map(([c, v]) => money(v, c)).join(' + ');
+
+	const intro: Record<ObligationTab, string> = {
+		kartica: 'Rate troškova plaćenih karticom na rate. Rata je plaćena kada joj prođe datum.',
+		cekovi: 'Čekovi koji tek dospevaju. Ček koji označite kao „nije unovčen“ ostaje ovde dok ga ne odznačite.',
+		pretplate: 'Sitniš svaku pretplatu sam upisuje kao trošak na dan naplate, dok je ne otkažete.',
+		drugo: 'Odložena plaćanja i drugi planovi plaćanja koji tek dospevaju.'
+	};
+
+	const empty: Record<Exclude<ObligationTab, 'pretplate'>, { title: string; text: string }> = {
+		kartica: {
+			title: 'Nema rata na karticu',
+			text: 'Kada trošak platite karticom na rate, otvorite ga i izaberite „Plaćeno na rate“.'
+		},
+		cekovi: {
+			title: 'Nema čekova',
+			text: 'Nema čekova koji čekaju naplatu. Trošak plaćen čekovima označite u njegovom detalju „Plaćeno na rate“.'
+		},
+		drugo: {
+			title: 'Nema drugih obaveza',
+			text: 'Trošak plaćen odloženo ili na drugi način u delovima označite u njegovom detalju „Plaćeno na rate“.'
+		}
+	};
 </script>
 
 <svelte:head><title>Obaveze · Sitniš</title></svelte:head>
@@ -65,69 +149,152 @@
 		</div>
 	{/if}
 </div>
-<p class="muted small intro">
-	Rate, čekovi i odložena plaćanja koji tek dospevaju. Rata je plaćena kada joj prođe datum; ček koji označite kao „nije unovčen“
-	ostaje ovde dok ga ne odznačite.
-</p>
 
-{#if error}<div class="alert" role="alert">{error}</div>{/if}
+<div class="tabs" role="tablist" aria-label="Vrsta obaveza">
+	{#each obligationTabs as t, i (t.tab)}
+		<button
+			bind:this={tabButtons[i]}
+			type="button"
+			role="tab"
+			id="tab-{t.tab}"
+			aria-controls="panel"
+			aria-selected={tab === t.tab}
+			tabindex={tab === t.tab ? 0 : -1}
+			class:on={tab === t.tab}
+			onclick={() => go({ tab: t.tab })}
+			onkeydown={(e) => onTabKey(e, i)}
+		>
+			{t.label}
+			{#if data && counts[t.tab]}<span class="count num">{counts[t.tab]}</span>{/if}
+		</button>
+	{/each}
+</div>
 
-{#if data}
-	<div class="stack" class:dim={loading}>
-		{#if data.sums.length}
-			<section class="card sums">
-				{#each data.sums as s (s.currency)}
-					<div>
-						<span class="small muted">Ovog meseca</span>
-						<div class="num big"><Money amount={s.this_month} currency={s.currency} /></div>
+<div id="panel" role="tabpanel" aria-labelledby="tab-{tab}">
+	<p class="muted small intro">{intro[tab]}</p>
+
+	{#if error}<div class="alert" role="alert">{error}</div>{/if}
+
+	{#if data}
+		<div class="stack" class:dim={loading}>
+			{#if tab === 'pretplate'}
+				{#if subSums.length}
+					<section class="card sums">
+						{#each subSums as s (s.currency)}
+							<div>
+								<span class="small muted">Ovog meseca</span>
+								<div class="num big"><Money amount={s.thisMonth} currency={s.currency} /></div>
+							</div>
+							<div>
+								<span class="small muted">Mesečno ukupno</span>
+								<div class="num big"><Money amount={s.monthly} currency={s.currency} /></div>
+							</div>
+						{/each}
+					</section>
+				{/if}
+
+				<div class="add">
+					<a class="btn primary iconic" href="/obligations/subscriptions/new"><Plus size={16} aria-hidden="true" /> Dodaj pretplatu</a>
+				</div>
+
+				{#if active.length}
+					<ul class="list card flush">
+						{#each active as s (s.id)}
+							<li>
+								<a class="row-link" href={`/obligations/subscriptions/${s.id}`}>
+									<SubscriptionIcon subscription={s} />
+									<span class="what">
+										<span class="merchant">{s.name}</span>
+										<span class="small muted">{subscriptionLine(s, today)}</span>
+									</span>
+									<span class="num amount"><Money amount={s.amount} currency={s.currency} /></span>
+								</a>
+							</li>
+						{/each}
+					</ul>
+				{:else}
+					<div class="card">
+						<EmptyState title="Nema pretplata">
+							Dodajte pretplatu (Netflix, teretana, osiguranje…) i Sitniš će svaki put sam upisati trošak.
+						</EmptyState>
 					</div>
-					<div>
-						<span class="small muted">Ukupno preostalo</span>
-						<div class="num big"><Money amount={s.remaining} currency={s.currency} /></div>
+				{/if}
+
+				{#if cancelledSubs.length}
+					<details class="cancelled">
+						<summary>Otkazane pretplate ({cancelledSubs.length})</summary>
+						<ul class="list card flush">
+							{#each cancelledSubs as s (s.id)}
+								<li>
+									<a class="row-link" href={`/obligations/subscriptions/${s.id}`}>
+										<SubscriptionIcon subscription={s} />
+										<span class="what">
+											<span class="merchant">{s.name}</span>
+											<span class="small muted">{subscriptionLine(s, today)}</span>
+										</span>
+										<span class="num amount muted"><Money amount={s.amount} currency={s.currency} /></span>
+									</a>
+								</li>
+							{/each}
+						</ul>
+					</details>
+				{/if}
+			{:else}
+				{#if sums.length}
+					<section class="card sums">
+						{#each sums as s (s.currency)}
+							<div>
+								<span class="small muted">Ovog meseca</span>
+								<div class="num big"><Money amount={s.thisMonth} currency={s.currency} /></div>
+							</div>
+							<div>
+								<span class="small muted">Ukupno preostalo</span>
+								<div class="num big"><Money amount={s.remaining} currency={s.currency} /></div>
+							</div>
+						{/each}
+					</section>
+				{/if}
+
+				{#each months as g (g.month)}
+					<section>
+						<div class="spread section-head">
+							<h2>{monthTitle(g.month)}</h2>
+							<span class="num small muted">{totalsText(g.totals)}</span>
+						</div>
+						<ul class="list card flush">
+							{#each g.items as o (`${o.expense_id}-${o.n}`)}
+								<li>
+									<a class="row-link" href={`/expenses/${o.expense_id}`}>
+										<span class="what">
+											<span class="merchant">{o.merchant}</span>
+											<span class="small muted">
+												<span class="nowrap">{dateText(o.due_on)}</span>
+												<span class="nowrap">· {installmentLabel(o.method, o.n, o.count)}</span>
+												{#if tab === 'drugo'}<span class="nowrap">· {o.method === 'deferred' ? 'odloženo' : 'drugo'}</span>{/if}
+												{#if o.uncashed}<span class="nowrap uncashed">· nije unovčen</span>{/if}
+												{#if o.count > 1}<span class="nowrap">· do {dateText(o.last_due_on)}</span>{/if}
+											</span>
+										</span>
+										<span class="amounts">
+											<span class="num amount"><Money amount={o.amount + o.fee} currency={o.currency} /></span>
+											{#if o.fee}<span class="small muted num">naknada {money(o.fee, o.currency)}</span>{/if}
+										</span>
+									</a>
+								</li>
+							{/each}
+						</ul>
+					</section>
+				{:else}
+					<div class="card">
+						<EmptyState title={empty[tab].title}>{empty[tab].text}</EmptyState>
 					</div>
 				{/each}
-			</section>
-		{/if}
-
-		{#each months as g (g.month)}
-			<section>
-				<div class="spread section-head">
-					<h2>{monthTitle(g.month)}</h2>
-					<span class="num small muted">{totalsText(g.totals)}</span>
-				</div>
-				<ul class="list card flush">
-					{#each g.items as o (`${o.expense_id}-${o.n}`)}
-						<li>
-							<a class="row-link" href={`/expenses/${o.expense_id}`}>
-								<span class="what">
-									<span class="merchant">{o.merchant}</span>
-									<span class="small muted">
-										<span class="nowrap">{dateText(o.due_on)}</span>
-										<span class="nowrap">· {installmentLabel(o.method, o.n, o.count)}</span>
-										{#if o.uncashed}<span class="nowrap uncashed">· nije unovčen</span>{/if}
-										{#if o.count > 1}<span class="nowrap">· do {dateText(o.last_due_on)}</span>{/if}
-									</span>
-								</span>
-								<span class="amounts">
-									<span class="num amount"><Money amount={o.amount + o.fee} currency={o.currency} /></span>
-									{#if o.fee}<span class="small muted num">naknada {money(o.fee, o.currency)}</span>{/if}
-								</span>
-							</a>
-						</li>
-					{/each}
-				</ul>
-			</section>
-		{:else}
-			<div class="card">
-				<EmptyState title="Nema obaveza">
-					Kada trošak platite na rate, čekovima ili odloženo, otvorite ga i izaberite „Plaćeno na rate“.
-				</EmptyState>
-			</div>
-		{/each}
-	</div>
-{:else if loading}
-	<Skeleton count={3} />
-{/if}
+			{/if}
+		</div>
+	{:else if loading}
+		<Skeleton count={3} />
+	{/if}
+</div>
 
 <style>
 	h1 {
@@ -146,7 +313,71 @@
 	}
 
 	.intro {
-		margin: 4px 0 var(--space);
+		margin: 0 0 var(--space);
+	}
+
+	/* One row; on a phone it scrolls sideways. */
+	.tabs {
+		display: flex;
+		gap: 4px;
+		margin: 12px 0;
+		overflow-x: auto;
+		scrollbar-width: none;
+		border-bottom: 1px solid var(--border);
+	}
+
+	.tabs button {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		flex: none;
+		padding: 8px 12px;
+		border: 0;
+		border-bottom: 2px solid transparent;
+		margin-bottom: -1px;
+		background: none;
+		color: var(--muted);
+		font: inherit;
+		font-weight: 550;
+		cursor: pointer;
+		white-space: nowrap;
+	}
+
+	.tabs button:hover {
+		color: var(--text);
+	}
+
+	.tabs button.on {
+		color: var(--accent-strong);
+		border-bottom-color: var(--accent);
+	}
+
+	.count {
+		min-width: 20px;
+		padding: 0 6px;
+		border-radius: 999px;
+		background: var(--surface-2);
+		color: var(--muted);
+		font-size: 0.75rem;
+		line-height: 20px;
+		text-align: center;
+	}
+
+	.on .count {
+		background: var(--accent-soft);
+		color: var(--accent-strong);
+	}
+
+	.add {
+		display: flex;
+		justify-content: flex-end;
+	}
+
+	.cancelled summary {
+		cursor: pointer;
+		margin-bottom: 8px;
+		color: var(--muted);
+		font-weight: 550;
 	}
 
 	.dim {

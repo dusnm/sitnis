@@ -1,6 +1,7 @@
 <script lang="ts">
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import CalendarClock from '@lucide/svelte/icons/calendar-clock';
+	import Repeat from '@lucide/svelte/icons/repeat';
 	import Split from '@lucide/svelte/icons/split';
 	import X from '@lucide/svelte/icons/x';
 	import Avatar from '#lib/components/Avatar.svelte';
@@ -206,6 +207,14 @@
 			</div>
 			<div class="total num"><Money amount={expense.total} currency={expense.currency} big /></div>
 		</div>
+
+		{#if expense.subscription_id}
+			<p class="small muted from-sub">
+				<a class="iconic" href={`/obligations/subscriptions/${expense.subscription_id}`}
+					><Repeat size={16} aria-hidden="true" /> Naplata pretplate</a
+				>
+			</p>
+		{/if}
 
 		{#if expense.split}
 			<div class="split stack">

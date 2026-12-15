@@ -52,6 +52,8 @@ export interface Expense {
 	portion?: number;
 	/** How it is paid over time; absent when it was paid at once. */
 	plan?: Plan;
+	/** The subscription that charged it; absent for any other expense. */
+	subscription_id?: string;
 }
 
 export type PaymentMethod = 'card' | 'cheque' | 'cash' | 'instant' | 'transfer' | 'voucher' | 'other';
@@ -112,13 +114,17 @@ export interface Obligation {
 export interface ObligationSum {
 	currency: string;
 	remaining: number;
-	/** Due this month in Belgrade, uncashed cheques included. */
+	/** Due this month in Belgrade, uncashed cheques and subscription charges included. */
 	this_month: number;
+	/** What the active subscriptions cost a month. */
+	subscriptions_monthly: number;
 }
 
 export interface Obligations {
 	/** Soonest first. */
 	installments: Obligation[];
+	/** Active ones by the next charge, then the cancelled ones. */
+	subscriptions: Subscription[];
 	/** By currency, the largest first. */
 	sums: ObligationSum[];
 }
@@ -434,4 +440,32 @@ export interface PushStatus {
 	enabled: boolean;
 	public_key?: string;
 	subscribed: boolean;
+}
+
+export type SubscriptionPeriod = 'weekly' | 'monthly' | 'months' | 'yearly';
+
+/** A recurring payment: every period it becomes an expense of its owner, until it is cancelled. */
+export interface Subscription {
+	id: string;
+	owner_id: string;
+	added_by?: string;
+	/** The service, and its charges' merchant. */
+	name: string;
+	/** One charge, in minor units. */
+	amount: number;
+	currency: string;
+	period: SubscriptionPeriod;
+	/** N for period "months" (2 to 24). */
+	months?: number;
+	/** The next charge, "2027-01-15"; a cancelled one's would-be next. */
+	next_due_on: string;
+	/** What it costs a month, in minor units. */
+	monthly_amount: number;
+	cancelled_at?: string;
+	website?: string;
+	/** Absent without a website. */
+	icon_status?: 'pending' | 'ready' | 'failed';
+	/** When the icon is ready: ask for it with ?v= this. */
+	icon_version?: string;
+	created_at: string;
 }

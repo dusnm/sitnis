@@ -15,6 +15,15 @@ export interface Release {
 
 export const releases: Release[] = [
 	{
+		version: '1.5.0',
+		date: '2026-12-16',
+		highlights: [
+			'Pretplate: u Obavezama dodajte Netflix, teretanu, osiguranje ili bilo šta što se plaća nedeljno, mesečno, na nekoliko meseci ili godišnje. Sitniš na dan naplate sam upisuje trošak sa stavkom „Pretplata 12/2026“ u novoj kategoriji Pretplate, sve dok pretplatu ne otkažete.',
+			'Ako pretplati upišete sajt, Sitniš preuzima njenu ikonicu i prikazuje je u spisku.',
+			'Obaveze sada imaju kartice: Rate na karticu, Čekovi, Pretplate i Drugo, svaka sa svojim zbirom za ovaj mesec.'
+		]
+	},
+	{
 		version: '1.4.0',
 		date: '2026-12-15',
 		highlights: [
