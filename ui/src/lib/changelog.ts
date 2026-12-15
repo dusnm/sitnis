@@ -15,6 +15,13 @@ export interface Release {
 
 export const releases: Release[] = [
 	{
+		version: '1.3.1',
+		date: '2026-12-15',
+		highlights: [
+			'Kada u pretragu ukucate ime prodavca i pritisnete Enter, otvaraju se njegovi računi, a ne pretraga stavki.'
+		]
+	},
+	{
 		version: '1.3.0',
 		date: '2026-12-15',
 		highlights: [
