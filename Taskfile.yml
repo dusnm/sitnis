@@ -184,7 +184,7 @@ tasks:
       - curl -fsSL -o /tmp/flatpak-cargo-generator.py https://raw.githubusercontent.com/flatpak/flatpak-builder-tools/master/cargo/flatpak-cargo-generator.py
       - python3 /tmp/flatpak-cargo-generator.py desktop/src-tauri/Cargo.lock -o packaging/flatpak/cargo-sources.json
   desktop:aur:
-    desc: Point the AUR package (packaging/aur) at a release, e.g. task desktop:aur -- 1.3.1; then publish it to the AUR
+    desc: Point the AUR package (packaging/aur) at a release, e.g. task desktop:aur -- 1.3.1, then build and install it with makepkg -si; then publish it to the AUR
     vars:
       VERSION: '{{.CLI_ARGS}}'
     preconditions:
@@ -195,6 +195,8 @@ tasks:
       - sed -i -e 's/^pkgver=.*/pkgver={{.VERSION}}/' -e 's/^pkgrel=.*/pkgrel=1/' PKGBUILD
       - updpkgsums
       - makepkg --printsrcinfo > .SRCINFO
+      # Build it and install it here, to try the package before publishing.
+      - makepkg -si
   run:
     # Settings come from .env (git-ignored, holds generated secrets); see .env.example.
     dotenv: [".env"]

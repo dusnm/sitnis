@@ -214,7 +214,8 @@ themselves when the build's config has `plugins.updater` (with
 After each release:
 
 1. **Metainfo:** add the release to `packaging/linux/rs.sitnis.Sitnis.metainfo.xml`.
-2. **AUR:** `task desktop:aur -- X.Y.Z`, then commit `PKGBUILD` and
+2. **AUR:** `task desktop:aur -- X.Y.Z` (it also builds and installs the
+   package with `makepkg -si`, asking for your password), then commit `PKGBUILD` and
    `.SRCINFO` to the AUR repository and push.
 3. **Flathub:** in the `rs.sitnis.Sitnis` Flathub repository, set the
    manifest's `tag` to the release (and `task desktop:flatpak-sources` if
