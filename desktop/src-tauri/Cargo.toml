@@ -1,0 +1,51 @@
+[package]
+name = "sitnis-desktop"
+version = "0.0.0"
+description = "Sitniš za računar: the Sitniš web app in its own window"
+authors = ["Dušan Mitrović"]
+license = "MIT"
+edition = "2021"
+rust-version = "1.82"
+
+[lib]
+name = "sitnis_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-opener = "2"
+tauri-plugin-notification = "2"
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+tauri-plugin-deep-link = "2"
+tauri-plugin-log = "2"
+tauri-plugin-dialog = "2"
+log = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+url = "2"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+# Starting at login (autostart.rs; Linux writes its own XDG entry).
+tauri-plugin-autostart = "2"
+tauri-plugin-updater = "2"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# System notifications with the desktop-entry hint and click actions (notify.rs).
+notify-rust = "4.18"
+# Checking for the tray library before the tray loads it (tray.rs).
+libloading = "0.7"
+webkit2gtk = { version = "2", features = ["v2_40"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

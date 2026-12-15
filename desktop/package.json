@@ -1,0 +1,16 @@
+{
+	"name": "sitnis-desktop",
+	"private": true,
+	"version": "0.0.0",
+	"license": "MIT",
+	"author": "Dušan Mitrović (https://github.com/dusnm)",
+	"type": "module",
+	"scripts": {
+		"tauri": "tauri",
+		"dev": "tauri dev",
+		"build": "tauri build"
+	},
+	"devDependencies": {
+		"@tauri-apps/cli": "^2"
+	}
+}

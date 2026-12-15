@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>rs.sitnis.Sitnis</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Sitniš</name>
+  <summary>Troškovi domaćinstva iz fiskalnih računa</summary>
+  <description>
+    <p>Sitniš beleži troškove domaćinstva iz fiskalnih računa: skenirate QR kod sa računa, a stavke, prodavac i iznos se upisuju sami.</p>
+    <p>Ovo je aplikacija za računar. Povezuje se sa vašim Sitniš serverom i prikazuje isti Sitniš kao pregledač, u svom prozoru: troškove, stavke, statistiku, obaveze i domaćinstvo.</p>
+    <p>Potreban je Sitniš server; uputstvo za postavljanje je na sitnis.rs.</p>
+  </description>
+  <developer id="rs.sitnis">
+    <name>Dušan Mitrović</name>
+  </developer>
+  <launchable type="desktop-id">rs.sitnis.Sitnis.desktop</launchable>
+  <url type="homepage">https://sitnis.rs</url>
+  <url type="bugtracker">https://github.com/dusnm/sitnis/issues</url>
+  <url type="vcs-browser">https://github.com/dusnm/sitnis</url>
+  <content_rating type="oars-1.1"/>
+  <branding>
+    <color type="primary" scheme_preference="light">#a9d8cf</color>
+    <color type="primary" scheme_preference="dark">#0b4a45</color>
+  </branding>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Početna: potrošnja ovog meseca i poslednji troškovi</caption>
+      <image>https://sitnis.rs/screens/desktop-light.jpg</image>
+    </screenshot>
+    <screenshot>
+      <caption>Tamni režim</caption>
+      <image>https://sitnis.rs/screens/desktop-dark.jpg</image>
+    </screenshot>
+  </screenshots>
+  <requires>
+    <display_length compare="ge">360</display_length>
+    <internet>always</internet>
+  </requires>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+    <control>touch</control>
+  </supports>
+  <releases>
+    <!-- One per release, newest first (task desktop-release-notes adds it). -->
+    <release version="1.3.1" date="2026-12-15">
+      <description>
+        <p>Prva verzija aplikacije za računar: povezivanje sa serverom, preuzimanja u fasciklu Preuzimanja i skeniranje kamerom.</p>
+      </description>
+    </release>
+  </releases>
+</component>

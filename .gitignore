@@ -21,3 +21,17 @@ __debug_bin*
 # Local data files (e.g. price lists downloaded by hand); the app fetches
 # what it needs itself.
 /data/
+
+# Desktop app (desktop/): npm, Rust build output, Tauri's generated
+# schemas, the release config CI writes
+/desktop/node_modules/
+/desktop/src-tauri/target/
+/desktop/src-tauri/gen/
+/desktop/src-tauri/tauri.release.conf.json
+# Flatpak and AUR build output
+/packaging/flatpak/.flatpak-builder/
+/packaging/flatpak/build/
+/packaging/aur/*.deb
+/packaging/aur/pkg/
+/packaging/aur/src/
+/packaging/aur/*.pkg.tar.*

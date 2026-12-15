@@ -41,7 +41,9 @@ func New(c *container.Container) (*sienna.Router, error) {
 		middleware.RealIP(c.Config.TrustedProxies...),
 		middleware.AccessLog(nil),
 		middleware.SecureHeaders(middleware.SecureHeadersConfig{
-			ContentSecurityPolicy: "default-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+			// connect-src also lets the Sitniš desktop app (Tauri) reach
+			// its commands; see pkg/ui.
+			ContentSecurityPolicy: "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
 		}),
 		exceptUnsubscribe(csrf),
 		bodyLimit,

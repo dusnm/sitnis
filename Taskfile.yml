@@ -2,6 +2,10 @@ version: "3"
 vars:
   VERSION:
     sh: git describe --tags --always --dirty 2>/dev/null || echo dev
+  # The desktop app is released under the server's version: the latest
+  # release tag (vX.Y.Z) without the v. CI sets it from the tag it builds.
+  DESKTOP_VERSION:
+    sh: git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' 2>/dev/null | sed 's/^v//' | grep . || echo 0.0.0
 tasks:
   envup:
     cmds:
@@ -100,6 +104,62 @@ tasks:
         msg: Check out a release tag (vX.Y.Z) with a clean tree first.
     cmds:
       - docker buildx build --platform linux/amd64,linux/arm64 -f ./docker/prod/Dockerfile --build-arg VERSION=v{{.TAG}} -t dusnm1/sitnis:{{.TAG}} -t dusnm1/sitnis:latest --push .
+  desktop:dev:
+    desc: Run the desktop app (desktop/) from source; connect it to the dev server at http://localhost:18095
+    dir: desktop
+    cmds:
+      - npm install --no-audit --no-fund
+      # GNOME and other Wayland desktops take a window's icon from the
+      # desktop entry named after its app ID. A run from source goes by
+      # rs.sitnis.Sitnis.Devel (its own folders too, beside an installed
+      # app); a hidden entry for it in $XDG_DATA_HOME gives it the icon.
+      # It doesn't claim sitnis:// links, which stay the installed app's.
+      - cmd: |
+          apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+          mkdir -p "$apps"
+          sed -e "s|^Exec=.*|Exec=$PWD/src-tauri/target/debug/sitnis-desktop|" \
+            -e "s|^Icon=.*|Icon=$PWD/src-tauri/icons/128x128.png|" \
+            -e "s|^StartupWMClass=.*|StartupWMClass=rs.sitnis.Sitnis.Devel|" \
+            -e '/^MimeType=/d' \
+            -e '/^Name=/s/$/ (razvoj)/' src-tauri/rs.sitnis.Sitnis.desktop > "$apps/rs.sitnis.Sitnis.Devel.desktop"
+          echo NoDisplay=true >> "$apps/rs.sitnis.Sitnis.Devel.desktop"
+        platforms: [linux]
+      - npx tauri dev --config '{"version":"{{.DESKTOP_VERSION}}"}'
+  desktop:test:
+    desc: Test, lint and format-check the desktop app's Rust code
+    dir: desktop/src-tauri
+    cmds:
+      - cargo fmt --check
+      - cargo clippy --all-targets -- -D warnings
+      - cargo test
+  desktop:build:
+    desc: Build the desktop app's packages for this machine (Linux .deb and .rpm) into desktop/src-tauri/target/release/bundle
+    dir: desktop
+    cmds:
+      - npm ci --no-audit --no-fund
+      - npx tauri build --bundles deb,rpm --config '{"version":"{{.DESKTOP_VERSION}}"}'
+  desktop:icons:
+    desc: Regenerate the desktop app's icons from ui/static/logo.svg
+    dir: desktop
+    cmds:
+      - npx tauri icon ../ui/static/logo.svg
+  desktop:flatpak-sources:
+    desc: Vendor the desktop app's Rust crates for the Flatpak build (packaging/flatpak/cargo-sources.json); after Cargo.lock changes
+    cmds:
+      - curl -fsSL -o /tmp/flatpak-cargo-generator.py https://raw.githubusercontent.com/flatpak/flatpak-builder-tools/master/cargo/flatpak-cargo-generator.py
+      - python3 /tmp/flatpak-cargo-generator.py desktop/src-tauri/Cargo.lock -o packaging/flatpak/cargo-sources.json
+  desktop:aur:
+    desc: Point the AUR package (packaging/aur) at a release, e.g. task desktop:aur -- 1.3.1; then publish it to the AUR
+    vars:
+      VERSION: '{{.CLI_ARGS}}'
+    preconditions:
+      - sh: test -n "{{.VERSION}}"
+        msg: Give the version, e.g. task desktop:aur -- 1.3.1
+    dir: packaging/aur
+    cmds:
+      - sed -i -e 's/^pkgver=.*/pkgver={{.VERSION}}/' -e 's/^pkgrel=.*/pkgrel=1/' PKGBUILD
+      - updpkgsums
+      - makepkg --printsrcinfo > .SRCINFO
   run:
     # Settings come from .env (git-ignored, holds generated secrets); see .env.example.
     dotenv: [".env"]

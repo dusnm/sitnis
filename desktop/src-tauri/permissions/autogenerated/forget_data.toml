@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-forget-data"
+description = "Enables the forget_data command without any pre-configured scope."
+commands.allow = ["forget_data"]
+
+[[permission]]
+identifier = "deny-forget-data"
+description = "Denies the forget_data command without any pre-configured scope."
+commands.deny = ["forget_data"]

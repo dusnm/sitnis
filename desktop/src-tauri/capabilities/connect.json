@@ -1,0 +1,16 @@
+{
+	"$schema": "../gen/schemas/desktop-schema.json",
+	"identifier": "connect",
+	"description": "The bundled connect screen: choosing and opening a server. The server's own pages get a separate, smaller capability at runtime (lib.rs, allow_server).",
+	"windows": ["main"],
+	"permissions": [
+		"core:default",
+		"allow-saved-server",
+		"allow-connect",
+		"allow-check-server",
+		"allow-open-server",
+		"allow-forget-server",
+		"allow-forget-data",
+		"allow-app-info"
+	]
+}

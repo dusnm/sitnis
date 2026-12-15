@@ -1,0 +1,12 @@
+[Desktop Entry]
+Name=Sitniš
+Comment=Troškovi domaćinstva
+Exec={{exec}} %u
+Icon={{icon}}
+Terminal=false
+Type=Application
+Categories=Office;Finance;
+Keywords=troškovi;računi;budžet;expenses;receipts;budget;
+StartupNotify=true
+MimeType=x-scheme-handler/sitnis;
+StartupWMClass=rs.sitnis.Sitnis

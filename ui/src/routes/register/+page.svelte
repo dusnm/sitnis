@@ -4,6 +4,7 @@
 	import { ApiError, get, post } from '#lib/api.ts';
 	import Field from '#lib/components/Field.svelte';
 	import { inviteCode } from '#lib/invites.ts';
+	import { appLink, onComputer } from '#lib/desktop.ts';
 	import { message } from '#lib/messages.ts';
 	import { signedIn } from '#lib/session.svelte.ts';
 	import type { Session } from '#lib/types.ts';
@@ -127,6 +128,9 @@
 				Kod je u pozivnici koju ste dobili; možete nalepiti i ceo link.
 			{/if}
 		</p>
+		{#if linked && onComputer}
+			<p class="small muted">Imate Sitniš za računar? <a href={appLink(page.url)}>Otvorite poziv u aplikaciji</a>.</p>
+		{/if}
 	</div>
 
 	<Field label="Ime" error={fields.display_name}>

@@ -32,6 +32,28 @@ func TestDescribe(t *testing.T) {
 			useragent.Info{Browser: "Chrome", BrowserVersion: "131", OS: "Android", OSVersion: "10", Device: "phone"},
 			"Chrome 131 on Android 10",
 		},
+		{
+			"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15 SitnisDesktop/1.3.1",
+			useragent.Info{App: "Sitnis", AppVersion: "1.3.1", OS: "Linux", Device: "computer"},
+			"Sitniš 1.3.1 on Linux",
+		},
+		{
+			"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0 SitnisDesktop/1.3.1",
+			useragent.Info{App: "Sitnis", AppVersion: "1.3.1", OS: "Windows", OSVersion: "10", Device: "computer"},
+			"Sitniš 1.3.1 on Windows 10",
+		},
+		{
+			"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15 SitnisDesktop/1.3.1",
+			useragent.Info{App: "Sitnis", AppVersion: "1.3.1", OS: "MacOSX", OSVersion: "10.15.7", Device: "computer"},
+			"Sitniš 1.3.1 on MacOSX 10.15.7",
+		},
+		{
+			// A WebKit browser on Linux (GNOME Web): no name known, so no
+			// version either.
+			"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15",
+			useragent.Info{OS: "Linux", Device: "computer"},
+			"Linux",
+		},
 		{"", useragent.Info{}, "Unknown device"},
 	}
 

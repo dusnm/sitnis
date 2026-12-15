@@ -8,6 +8,9 @@
 //	Sitnis/<version> (<OS> <OS version>; <device model>)
 //
 // e.g. "Sitnis/1.2.0 (Android 16; Pixel 8)", which uasurfer does not know.
+// The desktop app (desktop/) sends a browser's header, so the web pages it
+// shows treat its engine right, with "SitnisDesktop/<version>" at the end:
+// it is described as the app, on the system the header names.
 package useragent
 
 import (
@@ -40,6 +43,9 @@ type Info struct {
 // "(Android 16; Pixel 8)".
 var appRE = regexp.MustCompile(`^` + AppName + `/([0-9A-Za-z.+-]+)(?:\s*\(([^)]*)\))?`)
 
+// desktopRE matches the desktop app's token, "SitnisDesktop/1.3.1".
+var desktopRE = regexp.MustCompile(`\b` + AppName + `Desktop/([0-9A-Za-z.+-]+)`)
+
 // Describe parses a User-Agent header.
 func Describe(ua string) Info {
 	ua = strings.TrimSpace(ua)
@@ -54,6 +60,18 @@ func Describe(ua string) Info {
 		OS:             name(parsed.OS.Name.StringTrimPrefix()),
 		OSVersion:      version(parsed.OS.Version),
 		Device:         strings.ToLower(name(parsed.DeviceType.StringTrimPrefix())),
+	}
+
+	// A version alone says nothing: uasurfer knows Safari only on Apple's
+	// systems, and gives a WebKit browser on Linux as an unknown "18".
+	if info.Browser == "" {
+		info.BrowserVersion = ""
+	}
+
+	if m := desktopRE.FindStringSubmatch(ua); m != nil {
+		info.App, info.AppVersion = AppName, m[1]
+		info.Browser, info.BrowserVersion = "", ""
+		info.Device = "computer"
 	}
 
 	if m := appRE.FindStringSubmatch(ua); m != nil {

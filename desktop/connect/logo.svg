@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="t">
+	<title id="t">Sitniš - 10 RSD</title>
+	<defs>
+		
+		<linearGradient id="goldSurface" x1="0%" y1="0%" x2="100%" y2="100%">
+			<stop offset="0%" stop-color="#f3c64f" />
+			<stop offset="50%" stop-color="#e5b332" />
+			<stop offset="100%" stop-color="#c9961a" />
+		</linearGradient>
+
+		
+		<linearGradient id="goldInner" x1="100%" y1="100%" x2="0%" y2="0%">
+			<stop offset="0%" stop-color="#ecc046" />
+			<stop offset="100%" stop-color="#d4a124" />
+		</linearGradient>
+
+		
+		<linearGradient id="rimHighlight" x1="0%" y1="0%" x2="0%" y2="100%">
+			<stop offset="0%" stop-color="#ffe28a" stop-opacity="0.85" />
+			<stop offset="100%" stop-color="#8c6408" stop-opacity="0.4" />
+		</linearGradient>
+	</defs>
+
+	
+	<circle cx="128" cy="128" r="112" fill="url(#goldSurface)" stroke="#111512" stroke-width="4" />
+
+	
+	<circle cx="128" cy="128" r="109" fill="none" stroke="url(#rimHighlight)" stroke-width="2" />
+
+	
+	<circle cx="128" cy="128" r="88" fill="url(#goldInner)" stroke="#9e7410" stroke-width="2" />
+
+	
+	<g stroke="#9e7410" stroke-width="2" stroke-linecap="round">
+		<line x1="128" y1="24" x2="128" y2="30" />
+		<line x1="232" y1="128" x2="226" y2="128" />
+		<line x1="128" y1="232" x2="128" y2="226" />
+		<line x1="24" y1="128" x2="30" y2="128" />
+	</g>
+
+	
+	<text x="128" y="130" text-anchor="middle" font-family="system-ui, -apple-system, &#39;Segoe UI&#39;, Roboto, sans-serif" font-weight="700" font-size="74" letter-spacing="-3" fill="#141715">10</text>
+	<text x="128" y="170" text-anchor="middle" font-family="system-ui, -apple-system, &#39;Segoe UI&#39;, Roboto, sans-serif" font-weight="700" font-size="22" letter-spacing="2" fill="#262216">RSD</text>
+</svg>

@@ -9,9 +9,13 @@ interface InstallPrompt extends Event {
 	userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
 
+import { isDesktop } from '#lib/desktop.ts';
+
 const browser = typeof window !== 'undefined';
 
 export const install = $state({
+	/** Inside the Sitniš desktop app (desktop/): nothing to install. */
+	desktop: isDesktop,
 	/** Running as an installed app. */
 	installed: browser && matchMedia('(display-mode: standalone)').matches,
 	/** The browser can install it with a button (Chromium). */
@@ -26,6 +30,7 @@ let deferred: InstallPrompt | null = null;
 if (browser) {
 	addEventListener('beforeinstallprompt', (e) => {
 		e.preventDefault();
+		if (isDesktop) return;
 		deferred = e as InstallPrompt;
 		install.available = true;
 	});

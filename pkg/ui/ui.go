@@ -37,15 +37,20 @@ func init() {
 // and compiling the decoder's WebAssembly needs 'wasm-unsafe-eval'.
 const workerPolicy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'"
 
+// desktopIPC lets the Sitniš desktop app (desktop/, Tauri) reach its
+// commands from this origin: Tauri's IPC is a fetch to ipc://localhost,
+// or http://ipc.localhost on Windows. Browsers never connect there.
+const desktopIPC = " ipc: http://ipc.localhost"
+
 // Policy is the UI's Content-Security-Policy without its script-src,
 // which is added per mode.
 const Policy = "default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; " +
-	"style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+	"style-src 'self' 'unsafe-inline'; connect-src 'self'" + desktopIPC + "; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 
 // devPolicy allows what the Vite dev server needs: its inline scripts and
 // its reload websocket.
 const devPolicy = "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; img-src 'self' blob: data:; media-src 'self' blob:; " +
-	"style-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+	"style-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:" + desktopIPC + "; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 
 // reserved are paths the app owns; the UI never answers them, so an
 // unknown API path is a 404, not the app's page.

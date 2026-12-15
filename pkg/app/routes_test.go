@@ -154,3 +154,17 @@ func TestUIMounted(t *testing.T) {
 		t.Fatalf("production with APP_UI_DIR: %d %q", rec.Code, rec.Body.String())
 	}
 }
+
+// Every response carries the app's default policy, which lets the Sitniš
+// desktop app's IPC (ipc://localhost, http://ipc.localhost) through.
+func TestContentSecurityPolicy(t *testing.T) {
+	r := newRouter(t, &config.Config{})
+
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/me", nil))
+
+	const want = "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+	if got := rec.Header().Get("Content-Security-Policy"); got != want {
+		t.Errorf("Content-Security-Policy %q, want %q", got, want)
+	}
+}

@@ -10,6 +10,9 @@
 	import { page, updated } from '$app/state';
 	import { untrack } from 'svelte';
 	import { loadCategories, resetCategories } from '#lib/categories.svelte.ts';
+	import { appLink, canInvoke, forgetServer, isDesktopClient, onComputer, updateTray } from '#lib/desktop.ts';
+	import { get } from '#lib/api.ts';
+	import type { SessionInfo } from '#lib/types.ts';
 	import { initials } from '#lib/format.ts';
 	import { emailGated, gateRedirect } from '#lib/email.ts';
 	import { farewell } from '#lib/account.ts';
@@ -23,6 +26,7 @@
 	import { loadProfile, profile, setProfile } from '#lib/profile.svelte.ts';
 	import { loadRates, resetRates } from '#lib/rates.svelte.ts';
 	import { inbox, refreshUnread } from '#lib/inbox.svelte.ts';
+	import { desktopNotifications, setDesktopNotifications, startDesktopNotifications } from '#lib/desktopNotify.svelte.ts';
 	import { showSecondary, view } from '#lib/view.svelte.ts';
 	import { setLucideProps } from '@lucide/svelte/context';
 	import Bell from '@lucide/svelte/icons/bell';
@@ -131,6 +135,34 @@
 		};
 	});
 
+	// The desktop app: system notifications for what arrives in the inbox
+	// while it's open (it has no push), and a clicked one opening its page
+	// without a reload.
+	$effect(() => {
+		const userId = session.me?.id;
+		if (!session.signedIn || gated || !userId) return;
+
+		return untrack(() => startDesktopNotifications(userId));
+	});
+	$effect(() => {
+		const w = window as unknown as { __sitnisOpen?: (path: string) => void };
+		w.__sitnisOpen = (path) => {
+			if (path.startsWith('/') && !path.startsWith('//')) goto(path);
+		};
+		return () => delete w.__sitnisOpen;
+	});
+	// The tray's menu: the unread count and the notification switch, which
+	// it can also flip.
+	$effect(() => {
+		if (!desktopNotifications.tray) return;
+		updateTray(session.signedIn ? inbox.unread : 0, desktopNotifications.supported ? desktopNotifications.enabled : null);
+	});
+	$effect(() => {
+		const w = window as unknown as { __sitnisSetNotifications?: (on: boolean) => void };
+		w.__sitnisSetNotifications = (on) => setDesktopNotifications(on === true);
+		return () => delete w.__sitnisSetNotifications;
+	});
+
 	// A new release: fetch it in the background, and load the next page in
 	// full so it arrives between pages, never in the middle of a form.
 	checkUpdated();
@@ -178,6 +210,23 @@
 	const active = (t: { href: string; also?: string[] }) => under(t.href) || !!t.also?.some(under);
 	let menuOpen = $state(false);
 	let moreOpen = $state(false);
+
+	// In the desktop app (desktop/), the avatar menu can go back to its
+	// connect screen to pick another server; older apps can't.
+	const desktopMenu = canInvoke();
+
+	// In a computer's browser, "Otvori u aplikaciji" hands the page over to
+	// the desktop app (a sitnis:// link), for those who use it: one of their
+	// sessions is the app. Asked when the menu first opens.
+	let usesApp = $state(false);
+	let askedApp = false;
+	$effect(() => {
+		if (!menuOpen || askedApp || !onComputer) return;
+		askedApp = true;
+		get<SessionInfo[]>('/auth/sessions')
+			.then(({ data }) => (usesApp = data.some((s) => isDesktopClient(s.client))))
+			.catch(() => {});
+	});
 
 	// Installed on iOS, block pinch zoom where the viewport tag and
 	// touch-action don't (see app.html).
@@ -303,6 +352,12 @@
 					<div class="menu card" role="menu">
 						<a class="btn ghost small" role="menuitem" href="/about" onclick={() => (menuOpen = false)}>O aplikaciji</a>
 						<a class="btn ghost small" role="menuitem" href="/privacy" onclick={() => (menuOpen = false)}>Privatnost</a>
+						{#if usesApp}
+							<a class="btn ghost small" role="menuitem" href={appLink(page.url)} onclick={() => (menuOpen = false)}>Otvori u aplikaciji</a>
+						{/if}
+						{#if desktopMenu}
+							<button class="btn ghost small" role="menuitem" onclick={() => { menuOpen = false; forgetServer(); }}>Promeni server</button>
+						{/if}
 						<button class="btn ghost small" role="menuitem" onclick={() => { menuOpen = false; signOut(); }}>Odjavi se</button>
 					</div>
 				{/if}

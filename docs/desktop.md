@@ -1,0 +1,222 @@
+# Sitniš za računar
+
+The desktop app for Linux, Windows and macOS. It's a window onto your own
+Sitniš server: on first launch it asks for the server's address, then shows
+that server's web app, the same one you'd open in a browser. Because the
+interface comes from the server, it always matches the server's version;
+the app itself only needs updating when the window around it changes.
+
+## Installing
+
+Every release (`vX.Y.Z` on GitHub) carries the app:
+
+| System | File | Updates |
+|---|---|---|
+| Windows 10/11 | `sitnis-desktop_X.Y.Z_windows_x64-setup.exe` or `.msi` | the app offers them itself |
+| macOS 11+ | `sitnis-desktop_X.Y.Z_darwin_universal.dmg` | the app offers them itself |
+| Debian, Ubuntu | `sitnis-desktop_X.Y.Z_linux_amd64.deb` | install the next release's .deb |
+| Fedora, openSUSE | `sitnis-desktop_X.Y.Z_linux_x86_64.rpm` | install the next release's .rpm |
+| Arch Linux | AUR: `sitnis-desktop-bin` | your AUR helper |
+| Any Linux | Flathub: `rs.sitnis.Sitnis` | `flatpak update` |
+
+The builds aren't code-signed yet:
+
+- **macOS:** the first time, right-click (or Control-click) the app and
+  choose **Open**, then **Open** again. After that it opens normally.
+- **Windows:** SmartScreen may say it protected your PC: choose **More
+  info**, then **Run anyway**.
+
+## Using it
+
+- **Connecting:** type the address you open in the browser
+  (`https://sitnis.example.com`). Without `https://` it's added; for
+  `localhost` and `127.0.0.1`, plain `http://`. The app checks that a
+  Sitniš server answers there. A plain `http://` address works, after a
+  warning: on anything but your home network, use HTTPS.
+- **Each start** the app checks the server first. If it doesn't answer,
+  you can try again, open it anyway (pages you've opened before work
+  offline, as in the browser), or choose another server.
+- **Another server:** in the web app, the avatar menu → **Promeni server**
+  (on macOS also Sitniš → Promeni server…). You stay signed in to the old
+  one until you sign out there.
+- **Downloads** (item exports, PDF reports, your data export) go to the
+  Downloads folder, never over an existing file, and a notification says
+  so.
+- **Links** to anything but your server open in your browser.
+- **Scanning:** the camera works as in the browser; the system asks for
+  permission the first time (on macOS once for the app).
+
+- **Notifications:** what arrives in **Obaveštenja** shows as a system
+  notification while the app is open, also with its window in the
+  background or minimised; clicking one (on Linux) opens what it's about.
+  Not while the window is in front, where the badge shows it. Turn them
+  off for this computer in Podešavanja → Obaveštenja. The web views have
+  no web push, so they arrive only while the app runs; email always does.
+  - Linux: the freedesktop notification service that libnotify uses
+    (GNOME, KDE, dunst, mako, …), named after the app's desktop entry, so
+    it shows the app's icon and can be muted in the system's settings.
+  - Windows: toasts; macOS: Notification Center (the system asks once).
+  - The app checks the inbox every minute, and shows at most three at
+    once; more become one "N novih obaveštenja".
+
+- **Tray icon:** closing the window leaves Sitniš running in the tray, so
+  notifications keep arriving; the first time, a notification says so.
+  The tray's menu:
+  - **Otvori Sitniš**;
+  - **Skeniraj račun**, **Dodaj trošak** and **Obaveštenja**, straight to
+    those pages; Obaveštenja shows the unread count, as does the icon's
+    tooltip ("Sitniš · 3 nepročitana");
+  - **Obaveštenja na računaru**, the same switch as in Settings (greyed
+    out until signed in);
+  - **Pokreni pri prijavi**: Sitniš starts at login, hidden in the tray
+    (with no tray after 10 seconds, it shows the window). On Linux this is
+    a desktop entry in `$XDG_CONFIG_HOME/autostart`; on Windows the Run
+    key, on macOS a login item. The Flatpak leaves it out: start it at
+    login from the desktop's own settings;
+  - **Izađi**, which quits.
+
+  On Windows and macOS a click on the icon opens the window, and on macOS
+  so does the Dock icon. Starting Sitniš again also brings the window back.
+  - Linux needs `libayatana-appindicator` (the .deb pulls it in; the
+    .rpm and AUR package recommend it) and a desktop that shows tray
+    icons: KDE, Xfce, Cinnamon, Ubuntu's GNOME, or GNOME with the
+    *AppIndicator and KStatusNotifierItem Support* extension. Without
+    either, closing the window quits Sitniš, as it did before; the app
+    checks at each close.
+
+- **`sitnis://` links:** `sitnis://<server>/<page>` opens that page of
+  that server in the app, e.g. `sitnis://sitnis.example.com/inbox`. In a
+  browser on a computer, the avatar menu offers **Otvori u aplikaciji**
+  for people who use the app (one of their sessions is it), and an
+  invitation link offers to open the invitation in the app. Emails keep
+  https links, since webmail strips other kinds.
+  - A link for the connected server opens at once, also when it starts
+    the app. With no server connected, it connects after checking that a
+    Sitniš server answers. A link for another server asks before
+    switching; the sign-in to the old one stays.
+  - Any web page can start a link, so the app takes only a host and a
+    page path from it: no credentials, nothing but http(s) to that host.
+  - The .deb, .rpm, Flatpak and AUR packages register the scheme through
+    the desktop entry (`MimeType=x-scheme-handler/sitnis`), the Windows
+    installers in the registry, macOS in the app's Info.plist. A run from
+    source doesn't claim it; try one with
+    `./target/debug/sitnis-desktop sitnis://localhost:18095/inbox`.
+
+## Where it keeps its files
+
+Each kind of file goes where the system expects it; nothing is put loose in
+your home folder. The folder name is the app ID, `rs.sitnis.Sitnis`.
+
+| | Linux | macOS | Windows |
+|---|---|---|---|
+| **Settings** (the server) | `$XDG_CONFIG_HOME/rs.sitnis.Sitnis` (`~/.config/…`) | `~/Library/Application Support/rs.sitnis.Sitnis` | `%APPDATA%\rs.sitnis.Sitnis` |
+| **Web data** (sign-in, offline copy) | `$XDG_DATA_HOME/rs.sitnis.Sitnis` (`~/.local/share/…`) | `~/Library/WebKit/rs.sitnis.Sitnis` | `%LOCALAPPDATA%\rs.sitnis.Sitnis\EBWebView` |
+| **Caches** (safe to delete) | `$XDG_CACHE_HOME/rs.sitnis.Sitnis` (`~/.cache/…`) | `~/Library/Caches/rs.sitnis.Sitnis` | `%LOCALAPPDATA%\rs.sitnis.Sitnis\cache` |
+| **Window size, logs** | `$XDG_STATE_HOME/rs.sitnis.Sitnis` (`~/.local/state/…`) | `~/Library/Application Support/…`, logs in `~/Library/Logs/rs.sitnis.Sitnis` | `%LOCALAPPDATA%\rs.sitnis.Sitnis` |
+
+On Linux the `XDG_*` variables are honoured when set to absolute paths, as
+the XDG Base Directory spec says; otherwise the defaults in brackets. In
+the Flatpak they point into `~/.var/app/rs.sitnis.Sitnis/`. WebKitGTK keeps
+no HTTP disk cache there: as Tauri sets it up it would sit in the data
+folder, and the app doesn't need one, since the server's service worker
+keeps its files offline. The cache folder holds what GTK and the graphics
+drivers cache under their own names (`mesa_shader_cache`, …), as on any
+GTK app.
+
+**Starting over:** the connect screen's **Zaboravi podatke…** deletes the
+web data and caches (your sign-in and offline copies, never anything on
+the server) and the chosen server, and restarts the app. Deleting the
+folders above by hand, with the app closed, does the same.
+
+## Building
+
+You need Rust (stable), Node.js 22, and on Linux WebKitGTK 4.1 and GTK 3:
+
+```sh
+sudo pacman -S --needed rustup base-devel webkit2gtk-4.1   # Arch
+rustup default stable
+```
+
+```sh
+task desktop:dev      # run from source; connect to http://localhost:18095
+task desktop:test     # cargo fmt --check, clippy -D warnings, cargo test
+task desktop:build    # .deb and .rpm in desktop/src-tauri/target/release/bundle
+task desktop:icons    # regenerate the icons from ui/static/logo.svg
+```
+
+A run from source is versioned like the server, from the latest `vX.Y.Z`
+tag. On Linux it goes by the app ID `rs.sitnis.Sitnis.Devel`: its own
+folders (`~/.config/rs.sitnis.Sitnis.Devel`, …) and its own sign-in, so it
+runs beside an installed app. `task desktop:dev` installs a hidden desktop
+entry for that ID in `~/.local/share/applications`, which is where GNOME
+finds the window's icon.
+
+Layout:
+
+```
+desktop/connect/          the connect screen: plain HTML, CSS and JS
+desktop/src-tauri/        the Rust shell (Tauri 2)
+  src/lib.rs              window, commands, downloads, camera, updater
+  src/nav.rs              which addresses stay in the window; reading typed addresses
+  src/paths.rs            where files go (XDG on Linux)
+  src/notify.rs           system notifications (freedesktop D-Bus on Linux)
+  src/tray.rs             the tray icon and its menu; closing to it where there's one
+  src/autostart.rs        starting at login
+  src/links.rs            sitnis:// links
+  src/store.rs            settings.json and window.json
+  capabilities/connect.json   what the connect screen may call
+packaging/linux/          AppStream metainfo
+packaging/flatpak/        Flathub manifest, vendored crates
+packaging/aur/            PKGBUILD for sitnis-desktop-bin
+```
+
+The server's pages get exactly four commands, `forget_server`,
+`app_info`, `show_notification` and `update_tray` (the unread count and
+the notification switch, for the tray's menu), through a capability added for that
+server's origin only; no other site can call the app. `app_info` lists
+the app's `features` (`notifications`, `tray`), so a newer server doesn't call
+commands an older app lacks. A notification may only open a page of the
+server (`notify::page_path`). To see one sent on Linux:
+`cargo test -- --ignored shows_a_notification`. The web app recognises the app by
+`SitnisDesktop/<version>` at the end of the user agent.
+
+## Releasing
+
+Publishing a `vX.Y.Z` release on GitHub runs
+`.github/workflows/desktop.yml`, which builds Linux (.deb, .rpm), Windows
+(.msi, .exe) and macOS (universal .dmg) from its tag and attaches them,
+with `latest.json` for the updater, to that release; its name and notes
+are left alone. It takes about 15 minutes. To build a release again, run
+the workflow by hand from the Actions tab with the tag. A release made by
+another workflow with the default `GITHUB_TOKEN` doesn't start it (GitHub's
+rule); one made on the website or with `gh release create` does. The
+app's version comes from the tag, so it is always the server's version
+for the same release; in the app, Settings shows the version the server
+serves.
+
+Once, before the first release: create the updater key and give it to
+GitHub (Settings → Secrets and variables → Actions):
+
+```sh
+cd desktop && npx tauri signer generate -w ~/.tauri/sitnis.key
+```
+
+- secret `TAURI_SIGNING_PRIVATE_KEY`: the contents of `~/.tauri/sitnis.key`
+- secret `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`: its password
+- variable `TAURI_UPDATER_PUBKEY`: the contents of `~/.tauri/sitnis.key.pub`
+
+Keep the key safe: without it, installed apps can't be updated to new
+releases.
+
+After each release:
+
+1. **Metainfo:** add the release to `packaging/linux/rs.sitnis.Sitnis.metainfo.xml`.
+2. **AUR:** `task desktop:aur -- X.Y.Z`, then commit `PKGBUILD` and
+   `.SRCINFO` to the AUR repository and push.
+3. **Flathub:** in the `rs.sitnis.Sitnis` Flathub repository, set the
+   manifest's `tag` to the release (and `task desktop:flatpak-sources` if
+   `Cargo.lock` changed); Flathub builds it.
+
+The first Flathub submission is a pull request to
+[flathub/flathub](https://github.com/flathub/flathub) with
+`packaging/flatpak/` as its contents; their reviewers check it once.

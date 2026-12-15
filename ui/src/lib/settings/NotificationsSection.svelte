@@ -2,6 +2,8 @@
 	import { setAppNotifications, setEmailNotifications } from '#lib/api.ts';
 	import Toggle from '#lib/components/Toggle.svelte';
 	import { appNotificationKinds, notificationKinds } from '#lib/email.ts';
+	import { isDesktop } from '#lib/desktop.ts';
+	import { desktopNotifications, setDesktopNotifications } from '#lib/desktopNotify.svelte.ts';
 	import { disablePush, enablePush, PushDenied, pushStatus, pushSupported } from '#lib/inbox.svelte.ts';
 	import { message } from '#lib/messages.ts';
 	import { profile, setProfile } from '#lib/profile.svelte.ts';
@@ -76,7 +78,25 @@
 
 	<div class="part stack">
 		<h3>Na ovom uređaju</h3>
-		{#if !supported}
+		{#if isDesktop && desktopNotifications.supported}
+			<div class="kind">
+				<div class="text">
+					<span id="obavestenja-racunar">Obaveštenja na računaru</span>
+					<span class="small muted" id="obavestenja-racunar-help">
+						Računar javlja sve što stigne u aplikaciju dok je Sitniš otvoren, i kada je prozor u pozadini.
+					</span>
+				</div>
+				<Toggle
+					checked={desktopNotifications.enabled}
+					labelledby="obavestenja-racunar"
+					describedby="obavestenja-racunar-help"
+					disabled={busy !== null}
+					onchange={setDesktopNotifications}
+				/>
+			</div>
+		{:else if isDesktop}
+			<p class="small muted">U aplikaciji za računar obaveštenja stižu u Sanduče.</p>
+		{:else if !supported}
 			<p class="small muted">
 				Ovaj pregledač ne prima obaveštenja. Na iPhoneu stižu kada je Sitniš instaliran na početni ekran (iOS 16.4 ili noviji).
 			</p>

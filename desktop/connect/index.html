@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="sr-Latn">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Sitniš</title>
+		<link rel="stylesheet" href="connect.css" />
+		<script src="connect.js" defer></script>
+	</head>
+	<body>
+		<main class="card">
+			<img class="logo" src="logo.svg" alt="" width="56" height="56" />
+			<h1>Sitniš</h1>
+
+			<!-- Checking the saved server at start. -->
+			<section id="checking" hidden>
+				<p class="lead" aria-live="polite">Povezujem se sa <strong data-server></strong>…</p>
+			</section>
+
+			<!-- The saved server didn't answer. -->
+			<section id="unreachable" hidden>
+				<p class="lead">Server <strong data-server></strong> nije dostupan.</p>
+				<p class="muted" id="unreachable-why"></p>
+				<div class="actions">
+					<button type="button" class="primary" id="retry">Pokušaj ponovo</button>
+					<button type="button" id="open-anyway" title="Ako ste ga ranije otvarali, Sitniš radi i bez veze">Otvori ipak</button>
+					<button type="button" class="link" id="change">Promeni server</button>
+				</div>
+			</section>
+
+			<!-- Choosing a server. -->
+			<form id="choose" hidden novalidate>
+				<p class="lead">Povežite se sa svojim Sitniš serverom.</p>
+				<label for="address">Adresa servera</label>
+				<input
+					id="address"
+					name="address"
+					type="url"
+					inputmode="url"
+					autocomplete="url"
+					spellcheck="false"
+					autocapitalize="off"
+					placeholder="https://sitnis.primer.rs"
+					required
+					aria-describedby="address-error address-hint"
+				/>
+				<p class="error" id="address-error" role="alert" hidden></p>
+				<p class="muted small" id="address-hint">Ista adresa koju otvarate u pregledaču.</p>
+				<div class="actions">
+					<button type="submit" class="primary" id="submit">Poveži se</button>
+				</div>
+			</form>
+
+			<!-- Plain http: say so before opening it. -->
+			<section id="insecure" hidden>
+				<p class="lead">Veza sa <strong data-server></strong> nije šifrovana.</p>
+				<p class="muted">Lozinka i troškovi bi putovali mrežom čitljivi svakome na putu. To je u redu samo na vašoj kućnoj mreži.</p>
+				<div class="actions">
+					<button type="button" class="primary" id="insecure-ok">Ipak se poveži</button>
+					<button type="button" class="link" id="insecure-back">Nazad</button>
+				</div>
+			</section>
+
+			<footer>
+				<button type="button" class="link small" id="forget">Zaboravi podatke…</button>
+				<div id="forget-confirm" hidden>
+					<p class="small">Briše prijavu, sačuvane kopije stranica i izabrani server sa ovog računara. Troškovi na serveru ostaju.</p>
+					<div class="actions">
+						<button type="button" class="danger small" id="forget-ok">Zaboravi i ponovo pokreni</button>
+						<button type="button" class="link small" id="forget-cancel">Odustani</button>
+					</div>
+				</div>
+				<p class="muted small" id="version"></p>
+			</footer>
+		</main>
+	</body>
+</html>

@@ -4,6 +4,7 @@
 
 import { canShareFiles, saveFile, shareFile } from './files';
 import { del, get, post, put } from './api';
+import { isDesktop } from './desktop';
 import { monthLabel } from './format';
 import type { MonthlyReport, Notification, PageMeta, PushStatus } from './types';
 
@@ -68,7 +69,9 @@ export async function shareReport(r: MonthlyReport): Promise<void> {
 
 /** Whether this browser can receive push notifications at all. */
 export function pushSupported(): boolean {
+	// Desktop web views have the APIs but no push service behind them.
 	return (
+		!isDesktop &&
 		typeof window !== 'undefined' &&
 		'serviceWorker' in navigator &&
 		'PushManager' in window &&

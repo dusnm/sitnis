@@ -149,6 +149,9 @@ that turned notifications on in Podešavanja (`push_subscriptions`, via
 - Pushes go only to the browsers' own push services: FCM, Mozilla, Apple
   and WNS.
 - A subscription the push service reports gone (404 or 410) is deleted.
+- The desktop app has no web push: while it's open, the web app checks
+  the inbox each minute and the app shows what's new as a system
+  notification (docs/desktop.md).
 
 Users who turn it on get a reminder the day before one of their cheques
 can be cashed (a `cheque_due` notification), sent daily at 09:00 Belgrade
@@ -214,6 +217,22 @@ sets `/usr/share/sitnis/ui`; see Deployment), with the same
 Content-Security-Policy: the page's inline scripts are allowed by hash,
 worked out from `index.html`. Hashed build output (`/_app/immutable/`) is
 cached for a year, everything else revalidated.
+
+## Desktop app
+
+`desktop/` is Sitniš za računar, for Linux, Windows and macOS, built with
+[Tauri](https://tauri.app). It bundles only a small connect screen; once a
+server is chosen, the window shows that server's own web app, so the
+interface always matches the server. Downloads go to the Downloads
+folder, other links open in the browser, and the scanner's camera works.
+[docs/desktop.md](docs/desktop.md) covers installing, where it keeps its
+files, and releasing.
+
+```sh
+task desktop:dev      # run it from source (needs Rust and WebKitGTK)
+task desktop:test     # cargo fmt, clippy and tests
+task desktop:build    # .deb and .rpm for this machine
+```
 
 ## API documentation
 
@@ -381,6 +400,8 @@ pkg/photos           decodes uploaded photos into 512×512 JPEGs (JPEG, PNG, Web
 pkg/rates            NBS middle-rate lists (rates/nbs) and exact currency conversion
 pkg/ui               serves the web UI (proxy to Vite in development, or the built files)
 ui/                  the web UI (SvelteKit)
+desktop/             the desktop app (Tauri): connect screen and Rust shell
+packaging/           Linux metadata, the Flatpak manifest and the AUR package
 docker/              local Postgres (docker-compose), its provisioning scripts, and docker/prod/ for production
 ```
 

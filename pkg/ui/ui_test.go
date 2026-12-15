@@ -68,7 +68,7 @@ func TestFiles(t *testing.T) {
 		rec := get(h, http.MethodGet, p)
 		csp := rec.Header().Get("Content-Security-Policy")
 		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "__sveltekit") ||
-			!strings.Contains(csp, "script-src 'self' "+hash) || strings.Contains(csp, "unsafe-eval") || strings.Contains(csp, "unsafe-inline' ") && strings.Contains(csp, "script-src 'self' 'unsafe-inline'") {
+			!strings.Contains(csp, "script-src 'self' "+hash) || !strings.Contains(csp, "connect-src 'self' ipc: http://ipc.localhost;") || strings.Contains(csp, "unsafe-eval") || strings.Contains(csp, "unsafe-inline' ") && strings.Contains(csp, "script-src 'self' 'unsafe-inline'") {
 			t.Errorf("%s: %d, CSP %q", p, rec.Code, csp)
 		}
 	}
