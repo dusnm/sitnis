@@ -33,6 +33,9 @@ type Settings struct {
 	ColorMode string
 	Accent    string
 	Theme     string
+	// MenuIcons narrows the menu on a computer's screen (a column on the
+	// left) to icons, without the labels. Phones have the bottom bar.
+	MenuIcons bool
 	// UpdatedAt is zero for the defaults (never saved).
 	UpdatedAt time.Time
 }

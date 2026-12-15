@@ -1457,6 +1457,12 @@ definitions:
         maximum: 22
         minimum: 12
         type: integer
+      menu_icons:
+        description: |-
+          MenuIcons shows the menu on a computer (a column on the left) as
+          icons only, without the labels.
+        example: false
+        type: boolean
       theme:
         description: Theme is the palette behind the accent.
         enum:
@@ -1499,6 +1505,11 @@ definitions:
         maximum: 22
         minimum: 12
         type: integer
+      menu_icons:
+        description: MenuIcons shows the menu on a computer as icons only; left out,
+          false.
+        example: false
+        type: boolean
       theme:
         description: Theme is the palette; left out (an app from before themes), sitnis.
         enum:
@@ -1897,6 +1908,117 @@ definitions:
         type: string
       os_version:
         type: string
+    type: object
+  expenses.SearchCategory:
+    properties:
+      group_id:
+        format: uuid
+        type: string
+      group_name:
+        example: Namirnice
+        type: string
+      id:
+        format: uuid
+        type: string
+      name:
+        example: Čokolade
+        type: string
+    type: object
+  expenses.SearchExpense:
+    properties:
+      currency:
+        example: RSD
+        type: string
+      id:
+        format: uuid
+        type: string
+      issued_at:
+        format: date-time
+        type: string
+      merchant:
+        example: MAXI DOO
+        type: string
+      total:
+        description: Total is in minor units of Currency.
+        example: 345000
+        type: integer
+    type: object
+  expenses.SearchGroup:
+    properties:
+      id:
+        format: uuid
+        type: string
+      name:
+        example: Namirnice
+        type: string
+    type: object
+  expenses.SearchName:
+    properties:
+      count:
+        example: 12
+        type: integer
+      last_at:
+        format: date-time
+        type: string
+      name:
+        example: MAXI DOO
+        type: string
+    type: object
+  expenses.SearchPrice:
+    properties:
+      currency:
+        example: RSD
+        type: string
+      exact:
+        type: boolean
+      max:
+        type: integer
+      max_exclusive:
+        type: boolean
+      max_total:
+        type: integer
+      min:
+        example: 300000
+        type: integer
+      min_exclusive:
+        type: boolean
+      min_total:
+        example: 300001
+        type: integer
+    type: object
+  expenses.SearchResults:
+    properties:
+      categories:
+        items:
+          $ref: '#/definitions/expenses.SearchCategory'
+        type: array
+      expenses:
+        description: |-
+          Expenses are receipts of the amount searched for, newest first;
+          empty without an amount.
+        items:
+          $ref: '#/definitions/expenses.SearchExpense'
+        type: array
+      groups:
+        items:
+          $ref: '#/definitions/expenses.SearchGroup'
+        type: array
+      items:
+        items:
+          $ref: '#/definitions/expenses.SearchName'
+        type: array
+      merchants:
+        description: |-
+          Merchants and Items are merchant and item names as printed: filter
+          GET /api/v1/expenses by merchant= or GET /api/v1/items by q= with
+          them.
+        items:
+          $ref: '#/definitions/expenses.SearchName'
+        type: array
+      price:
+        allOf:
+        - $ref: '#/definitions/expenses.SearchPrice'
+        description: Price is the amount as read; absent without one.
     type: object
   receipts.ImportRequest:
     properties:
@@ -4843,12 +4965,57 @@ paths:
       summary: Import a fiscal receipt
       tags:
       - receipts
+  /api/v1/search:
+    get:
+      description: |-
+        What the typed letters find in your household, for a search field that suggests as you type: up to 5 merchants and 5 item names (as printed, the most bought first, each with how many expenses or items and when it was last bought), 5 categories and 5 category groups (by name). Letters match anywhere in a name, without regard to case or Serbian diacritics (c finds č and ć, dj finds đ). To list what a suggestion stands for, filter GET /api/v1/expenses by merchant, GET /api/v1/items by q, or either by category_id or category_group_id.
+
+        q can also hold an amount, in currency (the one amounts are shown in; RSD when absent, or when there's no exchange rate for it): >3000, >=3000 (or ≥), <3000, <=3000 (or ≤), =3000 (what rounds to it), ~3000 (within 10%) or 1000-3000, written 3000, 3.000, 3.000,50 or 12.5. Bounds combine (>1000 <3000); = and ~ stand alone. Amounts in other currencies are compared at today's NBS middle rates. With an amount, merchants count only receipts whose total is that amount, items only lines of it, up to 5 such receipts come in expenses (newest first; with words, those whose merchant or an item has them), and price says how the amount was read, with min_total and max_total to filter GET /api/v1/expenses or /items by. Categories and groups need words.
+      parameters:
+      - description: Words (2 to 100 letters) and/or an amount, e.g. maxi >3000
+        in: query
+        maxLength: 100
+        name: q
+        required: true
+        type: string
+      - description: Currency the amount is in (ISO 4217)
+        example: EUR
+        in: query
+        name: currency
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/expenses.SearchResults'
+              type: object
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "422":
+          description: q missing, too short or too long, amounts that can't be met
+            or combined, or a bad currency (code validation_error)
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: Search the household's names
+      tags:
+      - items
   /api/v1/settings:
     get:
-      description: 'Font size, color mode, accent color and theme on this device (the
-        one the session was started on; see the sitnis_device cookie): screens differ,
-        so each device has its own. The defaults (16, system, teal, sitnis, no updated_at)
-        until the device saves its own.'
+      description: 'Font size, color mode, accent color, theme and whether the menu
+        shows icons only on this device (the one the session was started on; see the
+        sitnis_device cookie): screens differ, so each device has its own. The defaults
+        (16, system, teal, sitnis, false, no updated_at) until the device saves its
+        own.'
       produces:
       - application/json
       responses:

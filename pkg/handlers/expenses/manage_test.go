@@ -35,6 +35,21 @@ type fakeService struct {
 	gotLimit, gotOffset int
 	gotPlan             models.Plan
 	gotOwnerFilter      pgtype.UUID
+	gotSearch           models.SearchQuery
+}
+
+func (f *fakeService) Search(_ context.Context, _ models.Scope, q models.SearchQuery) (models.SearchResults, error) {
+	f.gotSearch = q
+	if f.err != nil {
+		return models.SearchResults{}, f.err
+	}
+
+	return models.SearchResults{
+		Merchants:  []models.SearchName{{Name: "MAXI DOO", Count: 3, LastAt: time.Date(2026, 11, 25, 18, 30, 0, 0, time.UTC)}},
+		Items:      []models.SearchName{},
+		Categories: []models.SearchCategory{{ID: f.stored.ID, Name: "Čokolade", GroupID: f.stored.ID, GroupName: "Namirnice"}},
+		Groups:     []models.SearchGroup{},
+	}, nil
 }
 
 func (f *fakeService) SetGroup(_ context.Context, _ models.Scope, _, groupID pgtype.UUID) error {
@@ -147,6 +162,7 @@ func manageRouter(s expenses.Service, p auth.Principal) *sienna.Router {
 		api.Delete("/expenses/{id}", expenses.Delete(s))
 		api.Get("/items", expenses.ListItems(s))
 		api.Get("/items/{id}", expenses.GetItem(s))
+		api.Get("/search", expenses.Search(s))
 		api.Put("/items/{id}/category", expenses.SetItemCategory(s))
 		api.Put("/expenses/{id}/group", expenses.SetGroup(s))
 		api.Put("/expenses/{id}/owner", expenses.SetOwner(s))
@@ -451,5 +467,60 @@ func TestGroupFilterAndMissingItems(t *testing.T) {
 	if row["missing_items"] != true || row["id"] != nil || row["expense_id"] != expense.String() || row["total"] != 50000.0 ||
 		row["category_group_id"] != group.String() || row["category_group_name"] != "Namirnice" || row["name"] != "" {
 		t.Fatalf("missing items row %s", got)
+	}
+}
+
+// Search trims what was typed, needs 2 to 100 letters, and answers with
+// every list, empty ones included.
+func TestSearch(t *testing.T) {
+	s := &fakeService{stored: storedExpense()}
+	rec := do(manageRouter(s, user), http.MethodGet, "/api/v1/search?q=+%C4%8Dok+", "")
+	if rec.Code != http.StatusOK || s.gotSearch.Text != "čok" || s.gotSearch.Price != nil {
+		t.Fatalf("status %d, searched %q: %s", rec.Code, s.gotSearch.Text, rec.Body.String())
+	}
+
+	var body struct {
+		Data map[string][]map[string]any `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+
+	m, c := body.Data["merchants"], body.Data["categories"]
+	if len(m) != 1 || m[0]["name"] != "MAXI DOO" || m[0]["count"] != 3.0 || m[0]["last_at"] != "2026-11-25T18:30:00Z" {
+		t.Fatalf("merchants %v", m)
+	}
+
+	if len(c) != 1 || c[0]["group_name"] != "Namirnice" || c[0]["id"] != s.stored.ID.String() {
+		t.Fatalf("categories %v", c)
+	}
+
+	if items, ok := body.Data["items"]; !ok || items == nil || len(items) != 0 {
+		t.Fatalf("items %v (%s)", items, rec.Body.String())
+	}
+
+	for _, q := range []string{"", "q=", "q=a", "q=+a+", "q=" + strings.Repeat("ž", 101)} {
+		s := &fakeService{}
+		if rec := do(manageRouter(s, user), http.MethodGet, "/api/v1/search?"+q, ""); rec.Code != http.StatusUnprocessableEntity || s.gotSearch.Text != "" {
+			t.Errorf("%q: status %d, searched %q", q, rec.Code, s.gotSearch.Text)
+		}
+	}
+
+	// An amount, in the currency amounts are shown in.
+	s = &fakeService{}
+	rec = do(manageRouter(s, user), http.MethodGet, "/api/v1/search?q=maxi+%3E+3.000&currency=eur", "")
+	if p := s.gotSearch.Price; rec.Code != http.StatusOK || s.gotSearch.Text != "maxi" || s.gotSearch.Currency != "EUR" ||
+		p == nil || p.Min.RatString() != "3000" || !p.MinExclusive || p.Max != nil {
+		t.Fatalf("amount: status %d, searched %+v: %s", rec.Code, s.gotSearch, rec.Body.String())
+	}
+
+	for _, q := range []string{"q=%3D3000+%3E1000", "q=%3E3000&currency=euro"} {
+		if rec := do(manageRouter(&fakeService{}, user), http.MethodGet, "/api/v1/search?"+q, ""); rec.Code != http.StatusUnprocessableEntity {
+			t.Errorf("%q: status %d", q, rec.Code)
+		}
+	}
+
+	if rec := do(manageRouter(&fakeService{}, nil), http.MethodGet, "/api/v1/search?q=maxi", ""); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("signed out: %d", rec.Code)
 	}
 }

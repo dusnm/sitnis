@@ -166,7 +166,7 @@
 					aria-label={a.label}
 					title={a.label}
 					tabindex={settings.accent === a.name ? 0 : -1}
-					style:--swatch={`light-dark(${a.light}, ${a.dark})`}
+					style:--swatch={`var(--accent-${a.name})`}
 					onclick={() => update({ accent: a.name })}
 					onkeydown={(e) => swatchKey(e, i)}
 				></button>
@@ -393,6 +393,7 @@
 	}
 
 
+	/* A setting with a switch: the text on the left, the switch on the right. */
 	/* Theme previews: a tiny page in each theme. */
 	.themes {
 		display: grid;

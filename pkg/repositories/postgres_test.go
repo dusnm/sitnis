@@ -1719,7 +1719,7 @@ func TestSettings(t *testing.T) {
 			t.Fatalf("defaults: %+v, %v", got, err)
 		}
 
-		saved, err := repo.Put(ctx, onPhone, models.Settings{FontSize: 19, ColorMode: "dark", Accent: "cyan", Theme: "ponoc"})
+		saved, err := repo.Put(ctx, onPhone, models.Settings{FontSize: 19, ColorMode: "dark", Accent: "cyan", Theme: "ponoc", MenuIcons: true})
 		if err != nil || saved.UpdatedAt.IsZero() {
 			t.Fatalf("Put: %+v, %v", saved, err)
 		}
@@ -1740,7 +1740,7 @@ func TestSettings(t *testing.T) {
 
 		again := session(phone)
 		got, err = repo.Get(ctx, again)
-		if err != nil || got.FontSize != 19 || got.ColorMode != "dark" || got.Accent != "cyan" || got.Theme != "ponoc" {
+		if err != nil || got.FontSize != 19 || got.ColorMode != "dark" || got.Accent != "cyan" || got.Theme != "ponoc" || !got.MenuIcons {
 			t.Fatalf("same device, new session: %+v, %v", got, err)
 		}
 

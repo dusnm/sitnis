@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { THEMES, type Palette } from './prefs';
+import { ACCENTS, mixHex, THEMES, type Palette, type Shade } from './prefs';
 
 // WCAG 2 relative luminance and contrast ratio.
 function luminance(hex: string): number {
@@ -41,6 +41,19 @@ function cssPalettes(name: string): { light: Palette; dark: Palette } {
 	return { light, dark };
 }
 
+/** A theme's block's accent shades: --accent-<name> by name. */
+function cssAccents(name: string): Record<string, Shade> {
+	const block = css.match(new RegExp(`\\[data-theme='${name}'\\] \\{([^}]*)\\}`))?.[1] ?? '';
+	const out: Record<string, Shade> = {};
+	for (const m of block.matchAll(/--accent-([a-z]+): light-dark\((#[0-9a-f]{6}), (#[0-9a-f]{6})\);/g)) {
+		out[m[1]] = { light: m[2], dark: m[3] };
+	}
+	return out;
+}
+
+// Text on an accent background (buttons, the header), from :root.
+const onAccent = css.match(/--on-accent: light-dark\((#[0-9a-f]{6}), (#[0-9a-f]{6})\);/)!;
+
 describe('themes', () => {
 	for (const t of THEMES) {
 		it(`${t.name} matches app.css`, () => {
@@ -55,6 +68,30 @@ describe('themes', () => {
 					for (const bg of [p.bg, p.surface, p.surface2]) {
 						expect(contrast(fg, bg), `${fg} on ${bg}`).toBeGreaterThanOrEqual(need);
 					}
+				}
+			});
+		}
+	}
+
+	for (const t of THEMES) {
+		it(`${t.name} has every accent, as app.css does`, () => {
+			expect(Object.keys(t.accents)).toEqual(ACCENTS.map((a) => a.name));
+			expect(cssAccents(t.name)).toEqual(t.accents);
+		});
+
+		for (const mode of ['light', 'dark'] as const) {
+			it(`${t.name} (${mode}) keeps every accent readable`, () => {
+				const p = t[mode];
+				const need = t.name === 'kontrast' ? 7 : 4.5;
+				const on = onAccent[mode === 'light' ? 1 : 2];
+				for (const [name, shade] of Object.entries(t.accents)) {
+					const accent = shade[mode];
+					// As app.css --accent-soft: 14% of the accent over the surface.
+					const soft = mixHex(accent, p.surface, 0.14);
+					for (const bg of [p.bg, p.surface, p.surface2, soft]) {
+						expect(contrast(accent, bg), `${name} ${accent} on ${bg}`).toBeGreaterThanOrEqual(need);
+					}
+					expect(contrast(on, accent), `${on} on ${name} ${accent}`).toBeGreaterThanOrEqual(4.5);
 				}
 			});
 		}

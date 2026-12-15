@@ -21,6 +21,9 @@ type fakeStore struct {
 	items   map[pgtype.UUID]models.ListedItem
 	members map[pgtype.UUID]bool
 	err     error
+
+	currencies []string
+	searched   models.SearchFilter
 }
 
 func newStore() *fakeStore {
@@ -237,6 +240,15 @@ func (f *fakeStore) Delete(context.Context, pgtype.UUID, pgtype.UUID) error { re
 
 func (f *fakeStore) ListItems(context.Context, pgtype.UUID, models.ItemFilter, int, int) ([]models.ListedItem, models.Totals, error) {
 	return nil, models.Totals{}, f.err
+}
+
+func (f *fakeStore) Search(_ context.Context, _ pgtype.UUID, sf models.SearchFilter, _ int) (models.SearchResults, error) {
+	f.searched = sf
+	return models.SearchResults{}, f.err
+}
+
+func (f *fakeStore) Currencies(context.Context, pgtype.UUID) ([]string, error) {
+	return f.currencies, f.err
 }
 
 func (f *fakeStore) GetItem(_ context.Context, _, id pgtype.UUID) (models.ListedItem, error) {

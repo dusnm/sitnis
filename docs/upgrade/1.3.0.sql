@@ -1,5 +1,5 @@
--- Upgrade an existing database to 1.3.0: themes, the palette behind the
--- accent color, chosen per device. Run it once, before starting the 1.3.0
+-- Upgrade an existing database to 1.3.0: themes (the palette behind the
+-- accent color) and an icons-only main menu, chosen per device. Run it once, before starting the 1.3.0
 -- image:
 --
 --   docker compose -f docker/prod/docker-compose.yml exec -T db \
@@ -12,6 +12,7 @@ BEGIN;
 
 ALTER TABLE user_settings
     ADD COLUMN theme text NOT NULL DEFAULT 'sitnis'
-        CHECK (theme IN ('sitnis', 'racun', 'grafit', 'ponoc', 'kontrast'));
+        CHECK (theme IN ('sitnis', 'racun', 'grafit', 'ponoc', 'kontrast')),
+    ADD COLUMN menu_icons boolean NOT NULL DEFAULT false;
 
 COMMIT;

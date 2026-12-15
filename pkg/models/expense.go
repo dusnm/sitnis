@@ -1,6 +1,7 @@
 package models
 
 import (
+	"math/big"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -411,4 +412,99 @@ type ItemFilter struct {
 	// OwnerID keeps the items of one member's expenses.
 	OwnerID pgtype.UUID
 	Sort    ItemSort
+}
+
+// SearchResults is what a few typed letters find in a household: the
+// merchants and item names they appear in, most used first, and the
+// categories and groups named with them; with an amount, only receipts
+// and items of that amount count. Letters match without regard to
+// case or Serbian diacritics (c finds č and ć, dj finds đ).
+type SearchResults struct {
+	Merchants  []SearchName
+	Items      []SearchName
+	Categories []SearchCategory
+	Groups     []SearchGroup
+	// Expenses are the receipts an amount found, newest first; only for
+	// a search with one.
+	Expenses []SearchExpense
+	// Price is how the amount was read and in which currency, for a
+	// search with one.
+	Price *SearchPrice
+}
+
+// SearchPrice is a search's amount as read: bounds in minor units of
+// Currency (the one asked for, or dinars without a rate for it), and the
+// same bounds in para, inclusive, for the expense and item lists'
+// min_total and max_total.
+type SearchPrice struct {
+	Currency                   string
+	Min, Max                   *int64
+	MinExclusive, MaxExclusive bool
+	Exact                      bool
+	MinTotal, MaxTotal         *int64
+}
+
+// SearchName is a merchant or an item name as printed, with how many
+// expenses (merchants) or items carry it and when it was last bought.
+type SearchName struct {
+	Name   string
+	Count  int
+	LastAt time.Time
+}
+
+// SearchCategory is a category with the group it is counted in.
+type SearchCategory struct {
+	ID        pgtype.UUID
+	Name      string
+	GroupID   pgtype.UUID
+	GroupName string
+}
+
+// SearchGroup is a category group.
+type SearchGroup struct {
+	ID   pgtype.UUID
+	Name string
+}
+
+// Price is the amount part of a search, in major units of the currency
+// the amounts are shown in: a lower and an upper bound, either open
+// (nil), each inclusive unless Exclusive. Exact is "=": any amount that
+// rounds to Min in that currency.
+type Price struct {
+	Min, Max                   *big.Rat
+	MinExclusive, MaxExclusive bool
+	Exact                      bool
+}
+
+// AmountRange bounds amounts in one currency, in its minor units,
+// inclusive; nil is open.
+type AmountRange struct {
+	Currency string
+	Min, Max *int64
+}
+
+// SearchFilter is what to search a household for: names containing
+// Text (any name when empty), and with Priced, only receipts and items
+// whose amount is in one of Amounts (none: nothing matches).
+type SearchFilter struct {
+	Text    string
+	Priced  bool
+	Amounts []AmountRange
+}
+
+// SearchExpense is a receipt found by its amount.
+type SearchExpense struct {
+	ID       pgtype.UUID
+	Merchant string
+	IssuedAt time.Time
+	Total    int64
+	Currency string
+}
+
+// SearchQuery is a search as typed: words, an amount, and the currency
+// the amount is in (the one amounts are shown in; dinars when empty).
+type SearchQuery struct {
+	Text     string
+	Price    *Price
+	Currency string
 }

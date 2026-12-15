@@ -4,7 +4,7 @@
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 		<!-- The default accent (teal); settings.svelte.ts sets the user's. -->
-		<meta name="theme-color" content="#007a72" />
+		<meta name="theme-color" content="#00736b" />
 		<link rel="icon" href="%sveltekit.assets%/favicon.svg" type="image/svg+xml" />
 		<!-- Installing as an app (src/service-worker.ts; icons from scripts/icons.sh). -->
 		<link rel="manifest" href="%sveltekit.assets%/manifest.webmanifest" />
@@ -21,12 +21,13 @@
 		<script>
 			// Interface settings from the cookie, before paint (see src/lib/prefs.ts).
 			(function () {
-				var m = document.cookie.match(/(?:^|;\s*)sitnis_ui=(\d+)\.([a-z]+)\.([a-z]+)(?:\.([a-z]+))?/), d = document.documentElement;
+				var m = document.cookie.match(/(?:^|;\s*)sitnis_ui=(\d+)\.([a-z]+)\.([a-z]+)(?:\.([a-z]+))?(?:\.([a-z]+))?/), d = document.documentElement;
 				if (!m) return;
 				if (+m[1] >= 12 && +m[1] <= 22) d.style.fontSize = m[1] + 'px';
 				d.dataset.mode = m[2];
 				d.dataset.accent = m[3];
 				d.dataset.theme = m[4] || 'sitnis';
+				d.dataset.menu = m[5] === 'icons' ? 'icons' : 'labels';
 			})();
 			// Installed, Sitniš behaves like an app: no pinch zoom (the font
 			// size setting is the way to bigger text), and no zooming into a

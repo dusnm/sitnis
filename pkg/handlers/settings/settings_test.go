@@ -71,6 +71,7 @@ type envelope struct {
 		ColorMode string `json:"color_mode"`
 		Accent    string `json:"accent"`
 		Theme     string `json:"theme"`
+		MenuIcons bool   `json:"menu_icons"`
 		UpdatedAt string `json:"updated_at"`
 	} `json:"data"`
 }
@@ -84,26 +85,26 @@ func TestSettings(t *testing.T) {
 		t.Fatalf("GET: %d %s", rec.Code, rec.Body.String())
 	}
 
-	if got.Data.FontSize != 16 || got.Data.ColorMode != "system" || got.Data.Accent != "teal" || got.Data.Theme != "sitnis" || got.Data.UpdatedAt != "" {
+	if got.Data.FontSize != 16 || got.Data.ColorMode != "system" || got.Data.Accent != "teal" || got.Data.Theme != "sitnis" || got.Data.MenuIcons || got.Data.UpdatedAt != "" {
 		t.Fatalf("defaults: %s", rec.Body.String())
 	}
 
-	rec = serve(t, svc, user, http.MethodPut, `{"font_size": 20, "color_mode": "light", "accent": "blue", "theme": "racun"}`)
+	rec = serve(t, svc, user, http.MethodPut, `{"font_size": 20, "color_mode": "light", "accent": "blue", "theme": "racun", "menu_icons": true}`)
 	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &got) != nil {
 		t.Fatalf("PUT: %d %s", rec.Code, rec.Body.String())
 	}
 
-	if got.Data.FontSize != 20 || got.Data.ColorMode != "light" || got.Data.Accent != "blue" || got.Data.Theme != "racun" || got.Data.UpdatedAt != "2026-12-02T12:00:00Z" {
+	if got.Data.FontSize != 20 || got.Data.ColorMode != "light" || got.Data.Accent != "blue" || got.Data.Theme != "racun" || !got.Data.MenuIcons || got.Data.UpdatedAt != "2026-12-02T12:00:00Z" {
 		t.Fatalf("saved: %s", rec.Body.String())
 	}
 
-	if s := svc.stored[user.SessionID]; s.FontSize != 20 || s.Accent != "blue" || s.Theme != "racun" {
+	if s := svc.stored[user.SessionID]; s.FontSize != 20 || s.Accent != "blue" || s.Theme != "racun" || !s.MenuIcons {
 		t.Fatalf("service got %+v", s)
 	}
 
 	// An app from before themes leaves the theme out: the original one.
 	rec = serve(t, svc, user, http.MethodPut, `{"font_size": 20, "color_mode": "light", "accent": "blue"}`)
-	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &got) != nil || got.Data.Theme != "sitnis" {
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &got) != nil || got.Data.Theme != "sitnis" || got.Data.MenuIcons {
 		t.Fatalf("PUT without a theme: %d %s", rec.Code, rec.Body.String())
 	}
 }

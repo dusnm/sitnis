@@ -6,7 +6,7 @@
 // here) seeds it from the cookie.
 
 import { get, put } from './api';
-import { ACCENTS, barColor, cookieString, DEFAULTS, parseCookie, sanitize, themeOf, type Prefs } from './prefs';
+import { barColor, cookieString, DEFAULTS, parseCookie, sanitize, themeOf, type Prefs } from './prefs';
 
 const browser = typeof document !== 'undefined';
 
@@ -23,11 +23,10 @@ export function apply(p: Prefs = settings) {
 	html.dataset.mode = p.color_mode;
 	html.dataset.accent = p.accent;
 	html.dataset.theme = p.theme;
+	html.dataset.menu = p.menu_icons ? 'icons' : 'labels';
 
 	const dark = p.color_mode === 'dark' || (p.color_mode === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
-	const accent = ACCENTS.find((a) => a.name === p.accent);
-	const bar = accent && barColor(accent, dark, themeOf(p.theme));
-	if (bar) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', bar);
+	document.querySelector('meta[name="theme-color"]')?.setAttribute('content', barColor(p.accent, dark, themeOf(p.theme)));
 }
 
 function remember(p: Prefs) {

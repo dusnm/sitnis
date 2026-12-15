@@ -18,13 +18,6 @@
 	   root layout; the system font stands in while they load. */
 	--font: 'IBM Plex Sans Variable', 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 	--font-amount: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-
-	/* Teal, the default accent. A theme may deepen --accent-base into
-	   --accent (Visok kontrast does). */
-	--accent-base: light-dark(#007a72, #2ab5a8);
-	--accent: var(--accent-base);
-	--accent-strong: light-dark(#00605a, #52c9bd);
-	--accent-soft: light-dark(#dff3f1, #16302e);
 }
 
 /*
@@ -48,6 +41,16 @@
 	/* Deeper than the red accent, so destructive actions stand apart. */
 	--danger: light-dark(#9b1c2c, #ff9aa5);
 	--danger-soft: light-dark(#f9e3e6, #3a1a20);
+	/* The nine accents, in this theme's shade. */
+	--accent-orange: light-dark(#9f5101, #e0913a);
+	--accent-olive: light-dark(#686a00, #a8a832);
+	--accent-green: light-dark(#167448, #4fbf86);
+	--accent-teal: light-dark(#00736b, #2ab5a8);
+	--accent-cyan: light-dark(#006c9b, #22aee0);
+	--accent-blue: light-dark(#1a5fd0, #3d9bff);
+	--accent-purple: light-dark(#6b4bc4, #a98cf0);
+	--accent-pink: light-dark(#b42e77, #ea6fb0);
+	--accent-red: light-dark(#b73641, #ee7a7c);
 }
 
 /* Račun: yellowed thermal paper and brown-black ink; espresso at night. */
@@ -58,6 +61,16 @@
 	--text: light-dark(#2b2015, #f2e7d2);
 	--muted: light-dark(#6b5a40, #b4a286);
 	--border: light-dark(#d9c8a6, #4b3b2a);
+	/* The nine accents, in this theme's shade. */
+	--accent-orange: light-dark(#915110, #d49756);
+	--accent-olive: light-dark(#6a621b, #b0a44d);
+	--accent-green: light-dark(#386c42, #73b983);
+	--accent-teal: light-dark(#216c66, #52b1a6);
+	--accent-cyan: light-dark(#21678e, #4eacd3);
+	--accent-blue: light-dark(#2a5eb6, #579dec);
+	--accent-purple: light-dark(#6751af, #a791e1);
+	--accent-pink: light-dark(#a53a63, #e27ba1);
+	--accent-red: light-dark(#a34238, #e18579);
 }
 
 /* Grafit: plain grey without a tint, white cards on a grey page; true
@@ -69,6 +82,16 @@
 	--text: light-dark(#111111, #f2f2f2);
 	--muted: light-dark(#575757, #a6a6a6);
 	--border: light-dark(#cccccc, #333333);
+	/* The nine accents, in this theme's shade. */
+	--accent-orange: light-dark(#9d5104, #da944a);
+	--accent-olive: light-dark(#676915, #a7a844);
+	--accent-green: light-dark(#25724a, #5cbd89);
+	--accent-teal: light-dark(#13716a, #42b3a7);
+	--accent-cyan: light-dark(#156c97, #3cadda);
+	--accent-blue: light-dark(#2661c6, #4a9cf5);
+	--accent-purple: light-dark(#6a50bb, #a88fe8);
+	--accent-pink: light-dark(#ae3875, #e475ae);
+	--accent-red: light-dark(#b03e45, #e77f80);
 }
 
 /* Ponoć: cool blue-grey by day, deep navy at night. */
@@ -79,10 +102,20 @@
 	--text: light-dark(#161c2b, #e4e8f2);
 	--muted: light-dark(#5c6578, #9aa4ba);
 	--border: light-dark(#dce1eb, #2a3349);
+	/* The nine accents, in this theme's shade. */
+	--accent-orange: light-dark(#a25305, #e38f2e);
+	--accent-olive: light-dark(#6b6d04, #a8a824);
+	--accent-green: light-dark(#077755, #29c292);
+	--accent-teal: light-dark(#097474, #06b5b3);
+	--accent-cyan: light-dark(#006ea5, #23ace8);
+	--accent-blue: light-dark(#045ed6, #409bfe);
+	--accent-purple: light-dark(#5f4dce, #9d8ffa);
+	--accent-pink: light-dark(#b52e8a, #e76dc0);
+	--accent-red: light-dark(#bd3340, #f2777a);
 }
 
 /* Visok kontrast: black on white (or white on black), borders that show,
-   a deeper accent and a wider focus ring. */
+   deeper accents and a wider focus ring. */
 [data-theme='kontrast'] {
 	--bg: light-dark(#ffffff, #000000);
 	--surface: light-dark(#ffffff, #0d0d0d);
@@ -92,8 +125,17 @@
 	--border: light-dark(#6b6b6b, #8f8f8f);
 	--danger: light-dark(#7a0f1d, #ffb8c0);
 	--danger-soft: light-dark(#f9e3e6, #3a1a20);
-	--accent: light-dark(color-mix(in srgb, var(--accent-base) 78%, black), color-mix(in srgb, var(--accent-base) 70%, white));
 	--shadow: none;
+	/* The nine accents, in this theme's shade. */
+	--accent-orange: light-dark(#743a03, #f49828);
+	--accent-olive: light-dark(#4c4d02, #b4b41a);
+	--accent-green: light-dark(#005531, #38c583);
+	--accent-teal: light-dark(#03534e, #0dc2b3);
+	--accent-cyan: light-dark(#014e71, #00baf2);
+	--accent-blue: light-dark(#0042a6, #6eb2ff);
+	--accent-purple: light-dark(#5723b4, #b99ffe);
+	--accent-pink: light-dark(#8c0257, #fe86c4);
+	--accent-red: light-dark(#920222, #ff8d8e);
 }
 
 /*
@@ -139,58 +181,59 @@
 	color-scheme: dark;
 }
 
-:root[data-accent='orange'] {
-	--accent-base: light-dark(#b35c00, #e0913a);
-	--accent-strong: light-dark(#8f4900, #ecab62);
-	--accent-soft: light-dark(#fdf0e2, #3a2a17);
+/*
+ * The accent: one of the theme's nine shades (above), teal by default.
+ * Worked out again on every element with its own data-theme, so a theme
+ * preview shows that theme's shade. Every shade passes WCAG AA as text
+ * on its theme's backgrounds and on --accent-soft, and under
+ * --on-accent (AAA in Visok kontrast); themes.test.ts checks.
+ */
+:root,
+[data-theme] {
+	--accent-base: var(--accent-teal);
+	--accent: var(--accent-base);
+	--accent-strong: light-dark(color-mix(in srgb, var(--accent) 80%, black), color-mix(in srgb, var(--accent) 78%, white));
+	--accent-soft: color-mix(in srgb, var(--accent) 14%, var(--surface));
 }
 
-:root[data-accent='olive'] {
-	--accent-base: light-dark(#6b6d00, #a8a832);
-	--accent-strong: light-dark(#535500, #c0c05a);
-	--accent-soft: light-dark(#f3f3dc, #2f2f17);
+:root[data-accent='orange'],
+:root[data-accent='orange'] [data-theme] {
+	--accent-base: var(--accent-orange);
 }
 
-:root[data-accent='green'] {
-	--accent-base: light-dark(#1f7a4d, #4fbf86);
-	--accent-strong: light-dark(#17603c, #6fd19f);
-	--accent-soft: light-dark(#e3f2ea, #1d3428);
+:root[data-accent='olive'],
+:root[data-accent='olive'] [data-theme] {
+	--accent-base: var(--accent-olive);
 }
 
-:root[data-accent='teal'] {
-	--accent-base: light-dark(#007a72, #2ab5a8);
-	--accent-strong: light-dark(#00605a, #52c9bd);
-	--accent-soft: light-dark(#dff3f1, #16302e);
+:root[data-accent='green'],
+:root[data-accent='green'] [data-theme] {
+	--accent-base: var(--accent-green);
 }
 
-:root[data-accent='cyan'] {
-	--accent-base: light-dark(#0072a3, #22aee0);
-	--accent-strong: light-dark(#005a82, #50c2ea);
-	--accent-soft: light-dark(#e0f2fa, #152d38);
+:root[data-accent='cyan'],
+:root[data-accent='cyan'] [data-theme] {
+	--accent-base: var(--accent-cyan);
 }
 
-:root[data-accent='blue'] {
-	--accent-base: light-dark(#1a5fd0, #3d9bff);
-	--accent-strong: light-dark(#144ba6, #68b2ff);
-	--accent-soft: light-dark(#e5eefc, #18283d);
+:root[data-accent='blue'],
+:root[data-accent='blue'] [data-theme] {
+	--accent-base: var(--accent-blue);
 }
 
-:root[data-accent='purple'] {
-	--accent-base: light-dark(#6b4bc4, #a98cf0);
-	--accent-strong: light-dark(#563b9f, #bfa7f5);
-	--accent-soft: light-dark(#efeafb, #2a2340);
+:root[data-accent='purple'],
+:root[data-accent='purple'] [data-theme] {
+	--accent-base: var(--accent-purple);
 }
 
-:root[data-accent='pink'] {
-	--accent-base: light-dark(#b8327a, #ea6fb0);
-	--accent-strong: light-dark(#962763, #f08fc3);
-	--accent-soft: light-dark(#fbe7f1, #3a1f2e);
+:root[data-accent='pink'],
+:root[data-accent='pink'] [data-theme] {
+	--accent-base: var(--accent-pink);
 }
 
-:root[data-accent='red'] {
-	--accent-base: light-dark(#c2414a, #ee7a7c);
-	--accent-strong: light-dark(#a3333b, #f39a9b);
-	--accent-soft: light-dark(#fdeaea, #3b2022);
+:root[data-accent='red'],
+:root[data-accent='red'] [data-theme] {
+	--accent-base: var(--accent-red);
 }
 
 * {

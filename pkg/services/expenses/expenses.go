@@ -89,6 +89,9 @@ type Store interface {
 	Delete(ctx context.Context, householdID, id pgtype.UUID) error
 	ListItems(ctx context.Context, householdID pgtype.UUID, f models.ItemFilter, limit, offset int) ([]models.ListedItem, models.Totals, error)
 	GetItem(ctx context.Context, householdID, id pgtype.UUID) (models.ListedItem, error)
+	Search(ctx context.Context, householdID pgtype.UUID, f models.SearchFilter, limit int) (models.SearchResults, error)
+	// Currencies are the currencies of the household's expenses.
+	Currencies(ctx context.Context, householdID pgtype.UUID) ([]string, error)
 }
 
 // Categories checks that a category or group is the household's;
@@ -124,6 +127,9 @@ type Service struct {
 	// Notifier, when set, is told about expenses added for or given to
 	// another member.
 	Notifier Notifier
+	// Rates, when set, converts amounts searched for in another
+	// currency; without it they're read in dinars.
+	Rates Rates
 }
 
 // New creates the service.

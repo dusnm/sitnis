@@ -162,6 +162,8 @@ CREATE TABLE user_settings (
     -- The palette behind the accent (pkg/models Themes, ui/src/app.css).
     theme       text NOT NULL DEFAULT 'sitnis'
                 CHECK (theme IN ('sitnis', 'racun', 'grafit', 'ponoc', 'kontrast')),
+    -- The menu on a computer (a column on the left) as icons only.
+    menu_icons  boolean NOT NULL DEFAULT false,
     updated_at  timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (user_id, device_id)
 );

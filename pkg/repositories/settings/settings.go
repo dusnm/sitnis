@@ -27,13 +27,14 @@ func New(db repositories.DBTX) *Repository {
 func (r *Repository) Get(ctx context.Context, sessionID pgtype.UUID) (models.Settings, error) {
 	var size pgtype.Int2
 	var mode, accent, theme pgtype.Text
+	var icons pgtype.Bool
 	var updated pgtype.Timestamptz
 
 	err := r.db.QueryRow(ctx, `
-		SELECT us.font_size, us.color_mode, us.accent, us.theme, us.updated_at
+		SELECT us.font_size, us.color_mode, us.accent, us.theme, us.menu_icons, us.updated_at
 		FROM sessions s
 		LEFT JOIN user_settings us ON us.user_id = s.user_id AND us.device_id = s.device_id
-		WHERE s.id = $1`, sessionID).Scan(&size, &mode, &accent, &theme, &updated)
+		WHERE s.id = $1`, sessionID).Scan(&size, &mode, &accent, &theme, &icons, &updated)
 	if err != nil {
 		return models.Settings{}, repositories.NotFound(err)
 	}
@@ -42,7 +43,7 @@ func (r *Repository) Get(ctx context.Context, sessionID pgtype.UUID) (models.Set
 		return models.DefaultSettings(), nil
 	}
 
-	return models.Settings{FontSize: int(size.Int16), ColorMode: mode.String, Accent: accent.String, Theme: theme.String, UpdatedAt: updated.Time}, nil
+	return models.Settings{FontSize: int(size.Int16), ColorMode: mode.String, Accent: accent.String, Theme: theme.String, MenuIcons: icons.Bool, UpdatedAt: updated.Time}, nil
 }
 
 // Put replaces the settings of the session's user on the session's device
@@ -50,12 +51,12 @@ func (r *Repository) Get(ctx context.Context, sessionID pgtype.UUID) (models.Set
 func (r *Repository) Put(ctx context.Context, sessionID pgtype.UUID, s models.Settings) (models.Settings, error) {
 	out := s
 	err := r.db.QueryRow(ctx, `
-		INSERT INTO user_settings (user_id, device_id, font_size, color_mode, accent, theme)
-		SELECT s.user_id, s.device_id, $2, $3, $4, $5 FROM sessions s
+		INSERT INTO user_settings (user_id, device_id, font_size, color_mode, accent, theme, menu_icons)
+		SELECT s.user_id, s.device_id, $2, $3, $4, $5, $6 FROM sessions s
 		WHERE s.id = $1
 		ON CONFLICT (user_id, device_id) DO UPDATE
-		SET font_size = EXCLUDED.font_size, color_mode = EXCLUDED.color_mode, accent = EXCLUDED.accent, theme = EXCLUDED.theme, updated_at = now()
-		RETURNING updated_at`, sessionID, int16(s.FontSize), s.ColorMode, s.Accent, s.Theme).Scan(&out.UpdatedAt)
+		SET font_size = EXCLUDED.font_size, color_mode = EXCLUDED.color_mode, accent = EXCLUDED.accent, theme = EXCLUDED.theme, menu_icons = EXCLUDED.menu_icons, updated_at = now()
+		RETURNING updated_at`, sessionID, int16(s.FontSize), s.ColorMode, s.Accent, s.Theme, s.MenuIcons).Scan(&out.UpdatedAt)
 	if err != nil {
 		return models.Settings{}, repositories.NotFound(err)
 	}

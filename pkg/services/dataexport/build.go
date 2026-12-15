@@ -530,6 +530,7 @@ type DeviceSettings struct {
 	ColorMode string `json:"color_mode"`
 	Accent    string `json:"accent"`
 	Theme     string `json:"theme"`
+	MenuIcons bool   `json:"menu_icons"`
 	UpdatedAt string `json:"updated_at"`
 }
 
@@ -545,7 +546,7 @@ func devicesOf(d repo.Data) Devices {
 	}
 	for _, s := range d.Settings {
 		out.Settings = append(out.Settings, DeviceSettings{
-			DeviceID: id(s.DeviceID), FontSize: s.FontSize, ColorMode: s.ColorMode, Accent: s.Accent, Theme: s.Theme, UpdatedAt: stamp(s.UpdatedAt),
+			DeviceID: id(s.DeviceID), FontSize: s.FontSize, ColorMode: s.ColorMode, Accent: s.Accent, Theme: s.Theme, MenuIcons: s.MenuIcons, UpdatedAt: stamp(s.UpdatedAt),
 		})
 	}
 

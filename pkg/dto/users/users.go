@@ -196,6 +196,9 @@ type Settings struct {
 	Accent string `json:"accent" enums:"orange,olive,green,teal,cyan,blue,purple,pink,red" example:"teal"`
 	// Theme is the palette behind the accent.
 	Theme string `json:"theme" enums:"sitnis,racun,grafit,ponoc,kontrast" example:"sitnis"`
+	// MenuIcons shows the menu on a computer (a column on the left) as
+	// icons only, without the labels.
+	MenuIcons bool `json:"menu_icons" example:"false"`
 	// UpdatedAt is when they were last saved; absent for the defaults.
 	UpdatedAt string `json:"updated_at,omitempty" format:"date-time"`
 } //	@name	Settings
@@ -207,6 +210,8 @@ type SettingsRequest struct {
 	Accent    string `json:"accent" enums:"orange,olive,green,teal,cyan,blue,purple,pink,red" example:"teal"`
 	// Theme is the palette; left out (an app from before themes), sitnis.
 	Theme string `json:"theme,omitempty" enums:"sitnis,racun,grafit,ponoc,kontrast" example:"sitnis"`
+	// MenuIcons shows the menu on a computer as icons only; left out, false.
+	MenuIcons bool `json:"menu_icons" example:"false"`
 } //	@name	SettingsRequest
 
 // Validate implements sienna.Validator.
@@ -238,12 +243,12 @@ func (r SettingsRequest) Model() models.Settings {
 		theme = models.DefaultTheme
 	}
 
-	return models.Settings{FontSize: r.FontSize, ColorMode: r.ColorMode, Accent: r.Accent, Theme: theme}
+	return models.Settings{FontSize: r.FontSize, ColorMode: r.ColorMode, Accent: r.Accent, Theme: theme, MenuIcons: r.MenuIcons}
 }
 
 // FromSettings converts settings for an API response.
 func FromSettings(s models.Settings) Settings {
-	out := Settings{FontSize: s.FontSize, ColorMode: s.ColorMode, Accent: s.Accent, Theme: s.Theme}
+	out := Settings{FontSize: s.FontSize, ColorMode: s.ColorMode, Accent: s.Accent, Theme: s.Theme, MenuIcons: s.MenuIcons}
 	if !s.UpdatedAt.IsZero() {
 		out.UpdatedAt = s.UpdatedAt.UTC().Format(time.RFC3339)
 	}

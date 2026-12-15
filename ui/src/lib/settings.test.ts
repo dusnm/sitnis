@@ -28,32 +28,48 @@ beforeEach(() => {
 describe('loadSettings', () => {
 	it("applies this device's saved settings", async () => {
 		// As read from this device's cookie.
-		Object.assign(settings, { font_size: 13, color_mode: 'light', accent: 'olive', theme: 'sitnis' });
+		Object.assign(settings, { font_size: 13, color_mode: 'light', accent: 'olive', theme: 'sitnis', menu_icons: false });
 		configure({
 			fetch: vi.fn(async () =>
-				json({ data: { font_size: 20, color_mode: 'dark', accent: 'teal', theme: 'racun', updated_at: '2026-12-01T09:00:00Z' } })
+				json({
+					data: {
+						font_size: 20,
+						color_mode: 'dark',
+						accent: 'teal',
+						theme: 'racun',
+						menu_icons: true,
+						updated_at: '2026-12-01T09:00:00Z'
+					}
+				})
 			) as never
 		});
 
 		await loadSettings();
-		expect({ ...settings }).toEqual({ font_size: 20, color_mode: 'dark', accent: 'teal', theme: 'racun' });
+		expect({ ...settings }).toEqual({ font_size: 20, color_mode: 'dark', accent: 'teal', theme: 'racun', menu_icons: true });
 	});
 
 	it('ignores saved values it does not know', async () => {
 		configure({
 			fetch: vi.fn(async () =>
 				json({
-					data: { font_size: 99, color_mode: 'dark', accent: 'gold', theme: 'solarized', updated_at: '2026-12-01T09:00:00Z' }
+					data: {
+						font_size: 99,
+						color_mode: 'dark',
+						accent: 'gold',
+						theme: 'solarized',
+						menu_icons: 'yes',
+						updated_at: '2026-12-01T09:00:00Z'
+					}
 				})
 			) as never
 		});
 
 		await loadSettings();
-		expect({ ...settings }).toEqual({ font_size: 16, color_mode: 'dark', accent: 'teal', theme: 'sitnis' });
+		expect({ ...settings }).toEqual({ font_size: 16, color_mode: 'dark', accent: 'teal', theme: 'sitnis', menu_icons: false });
 	});
 
 	it("saves the cookie's settings for a device the server doesn't know yet", async () => {
-		Object.assign(settings, { font_size: 18, color_mode: 'dark', accent: 'pink', theme: 'grafit' });
+		Object.assign(settings, { font_size: 18, color_mode: 'dark', accent: 'pink', theme: 'grafit', menu_icons: true });
 		const sent: unknown[] = [];
 		configure({
 			fetch: vi.fn(async (_url: string, init: RequestInit) => {
@@ -67,8 +83,8 @@ describe('loadSettings', () => {
 		});
 
 		await loadSettings();
-		expect(sent).toEqual([{ font_size: 18, color_mode: 'dark', accent: 'pink', theme: 'grafit' }]);
-		expect({ ...settings }).toEqual({ font_size: 18, color_mode: 'dark', accent: 'pink', theme: 'grafit' });
+		expect(sent).toEqual([{ font_size: 18, color_mode: 'dark', accent: 'pink', theme: 'grafit', menu_icons: true }]);
+		expect({ ...settings }).toEqual({ font_size: 18, color_mode: 'dark', accent: 'pink', theme: 'grafit', menu_icons: true });
 		expect(saving.status).toBe('saved');
 	});
 });

@@ -14,7 +14,7 @@
 	import { emailGated, gateRedirect } from '#lib/email.ts';
 	import { farewell } from '#lib/account.ts';
 	import { loadHousehold, loadMe, session, signOut } from '#lib/session.svelte.ts';
-	import { apply, loadSettings } from '#lib/settings.svelte.ts';
+	import { apply, loadSettings, settings, update } from '#lib/settings.svelte.ts';
 	import { clearPhotos } from '#lib/avatars.ts';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
@@ -26,11 +26,19 @@
 	import { showSecondary, view } from '#lib/view.svelte.ts';
 	import { setLucideProps } from '@lucide/svelte/context';
 	import Bell from '@lucide/svelte/icons/bell';
+	import CalendarClock from '@lucide/svelte/icons/calendar-clock';
 	import ChartColumn from '@lucide/svelte/icons/chart-column';
+	import EllipsisVertical from '@lucide/svelte/icons/ellipsis-vertical';
+	import Folder from '@lucide/svelte/icons/folder';
 	import LayoutGrid from '@lucide/svelte/icons/layout-grid';
 	import Plus from '@lucide/svelte/icons/plus';
 	import Receipt from '@lucide/svelte/icons/receipt';
 	import ScanQrCode from '@lucide/svelte/icons/scan-qr-code';
+	import PanelLeftClose from '@lucide/svelte/icons/panel-left-close';
+	import PanelLeftOpen from '@lucide/svelte/icons/panel-left-open';
+	import Settings from '@lucide/svelte/icons/settings';
+	import SearchField from '#lib/components/SearchField.svelte';
+	import Users from '@lucide/svelte/icons/users';
 
 	let { children } = $props();
 
@@ -149,6 +157,16 @@
 		{ href: '/stats', label: 'Statistika', icon: ChartColumn }
 	];
 
+	// The other pages: under the tabs in the menu on the left, and in the
+	// top bar's "more" menu on a phone. Podešavanja last, at the bottom of
+	// the column.
+	const pages = [
+		{ href: '/obligations', label: 'Obaveze', icon: CalendarClock },
+		{ href: '/household', label: 'Domaćinstvo', icon: Users },
+		{ href: '/files', label: 'Datoteke', icon: Folder }
+	];
+	const settingsPage = { href: '/settings', label: 'Podešavanja', icon: Settings };
+
 	// The phone's bottom bar: the tabs with Skeniraj in the middle as a
 	// raised round button, and the inbox (the header's bell on desktop) last.
 	const phoneTabs = $derived([
@@ -159,6 +177,7 @@
 	const under = (href: string) => page.url.pathname === href || page.url.pathname.startsWith(href + '/');
 	const active = (t: { href: string; also?: string[] }) => under(t.href) || !!t.also?.some(under);
 	let menuOpen = $state(false);
+	let moreOpen = $state(false);
 
 	// Installed on iOS, block pinch zoom where the viewport tag and
 	// touch-action don't (see app.html).
@@ -170,39 +189,70 @@
 	});
 
 	let userMenu = $state<HTMLElement>();
+	let moreMenu = $state<HTMLElement>();
 
-	// The avatar menu closes on a click or tap anywhere outside it, on
-	// Escape, and when a page opens.
+	// The top bar's height: the menu on the left (on a computer) sticks
+	// right under it.
+	let topHeight = $state(61);
+
+	// The avatar and "more" menus close on a click or tap anywhere outside
+	// them, on Escape, and when a page opens.
 	function outside(e: PointerEvent) {
 		if (menuOpen && userMenu && !userMenu.contains(e.target as Node)) menuOpen = false;
+		if (moreOpen && moreMenu && !moreMenu.contains(e.target as Node)) moreOpen = false;
 	}
 
 	function escape(e: KeyboardEvent) {
-		if (menuOpen && e.key === 'Escape') menuOpen = false;
+		if (e.key !== 'Escape') return;
+		menuOpen = false;
+		moreOpen = false;
+	}
+
+	// The menu on the left, wide (with names) or narrow (icons only), per
+	// device like the other interface settings. Ctrl+B (⌘B on a Mac)
+	// toggles it, on a computer: phones have the bottom bar.
+	const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
+	const collapseKey = mac ? '⌘B' : 'Ctrl+B';
+	const collapseLabel = $derived(settings.menu_icons ? 'Proširi meni' : 'Skupi meni');
+
+	function toggleMenu() {
+		update({ menu_icons: !settings.menu_icons });
+	}
+
+	function menuKey(e: KeyboardEvent) {
+		if (!(mac ? e.metaKey : e.ctrlKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'b') return;
+		if (!matchMedia('(min-width: 721px)').matches) return;
+		e.preventDefault();
+		toggleMenu();
 	}
 
 	$effect(() => {
 		page.url.pathname;
 		menuOpen = false;
+		moreOpen = false;
 	});
 </script>
 
-<svelte:window onpointerdown={outside} onkeydown={escape} />
+<svelte:window
+	onpointerdown={outside}
+	onkeydown={(e) => {
+		escape(e);
+		menuKey(e);
+	}}
+/>
 
 <!-- See .remove-blur in app.css: keeps iOS from blurring the top of the
      installed app. Draws nothing. -->
 <div class="remove-blur" aria-hidden="true"></div>
 
 {#if session.signedIn && !isPublic && !isMail && !gated}
-<div class="shell">
-	<header class="top">
+<div class="shell" style:--top-h={`${topHeight}px`}>
+	<header class="top" bind:clientHeight={topHeight}>
 		<div class="inner">
-			<a class="brand" href="/home"><img class="logo" src="/favicon.svg" alt="" width="28" height="28" /> Sitniš</a>
-			<nav class="desktop" aria-label="Glavni meni">
-				{#each tabs as t (t.href)}
-					<a href={t.href} class:active={active(t)}>{t.label}</a>
-				{/each}
-			</nav>
+			<a class="brand" href="/home" aria-label="Sitniš"><img class="logo" src="/favicon.svg" alt="" width="28" height="28" /> <span class="brand-name">Sitniš</span></a>
+			<div class="find">
+				<SearchField />
+			</div>
 			<div class="tools">
 			{#if profile.data?.secondary_currency}
 				{@const primary = profile.data.currency}
@@ -219,6 +269,31 @@
 				<Bell size={22} aria-hidden="true" />
 				{#if inbox.unread}<span class="badge">{inbox.unread > 9 ? '9+' : inbox.unread}</span>{/if}
 			</a>
+			<!-- On a phone, the pages that aren't in the bottom bar. -->
+			<div class="more" bind:this={moreMenu}>
+				<button
+					type="button"
+					class="round"
+					class:active={moreOpen || [...pages, settingsPage].some(active)}
+					onclick={() => (moreOpen = !moreOpen)}
+					aria-expanded={moreOpen}
+					aria-haspopup="menu"
+					aria-label="Još"
+					title="Još"
+				>
+					<EllipsisVertical size={22} aria-hidden="true" />
+				</button>
+				{#if moreOpen}
+					<div class="menu card" role="menu">
+						{#each [...pages, settingsPage] as p (p.href)}
+							<a class="btn ghost small" class:current={active(p)} role="menuitem" href={p.href} onclick={() => (moreOpen = false)}>
+								<p.icon size={18} aria-hidden="true" />
+								{p.label}
+							</a>
+						{/each}
+					</div>
+				{/if}
+			</div>
 			<div class="user" bind:this={userMenu}>
 				<button class="btn ghost small" onclick={() => (menuOpen = !menuOpen)} aria-expanded={menuOpen} aria-haspopup="menu" aria-label="Korisnički meni">
 					<Avatar userID={session.userID} version={profile.data?.photo_version} name={session.name} />
@@ -226,10 +301,6 @@
 				</button>
 				{#if menuOpen}
 					<div class="menu card" role="menu">
-						<a class="btn ghost small" role="menuitem" href="/obligations" onclick={() => (menuOpen = false)}>Obaveze</a>
-						<a class="btn ghost small" role="menuitem" href="/household" onclick={() => (menuOpen = false)}>Domaćinstvo</a>
-						<a class="btn ghost small" role="menuitem" href="/files" onclick={() => (menuOpen = false)}>Datoteke</a>
-						<a class="btn ghost small" role="menuitem" href="/settings" onclick={() => (menuOpen = false)}>Podešavanja</a>
 						<a class="btn ghost small" role="menuitem" href="/about" onclick={() => (menuOpen = false)}>O aplikaciji</a>
 						<a class="btn ghost small" role="menuitem" href="/privacy" onclick={() => (menuOpen = false)}>Privatnost</a>
 						<button class="btn ghost small" role="menuitem" onclick={() => { menuOpen = false; signOut(); }}>Odjavi se</button>
@@ -239,6 +310,36 @@
 			</div>
 		</div>
 	</header>
+
+	<!-- On a computer, the menu in a column on the left: with labels, or
+	     icons only (html data-menu, Podešavanja → Izgled). Phones have the
+	     bottom bar instead. -->
+	<nav class="side" aria-label="Glavni meni">
+		{#each tabs as t (t.href)}
+			{@render sideLink(t)}
+		{/each}
+		{#each pages as p (p.href)}
+			{@render sideLink(p)}
+		{/each}
+		<div class="pinned">
+			{@render sideLink(settingsPage)}
+			<button
+				type="button"
+				class="collapse"
+				onclick={toggleMenu}
+				aria-expanded={!settings.menu_icons}
+				aria-label={collapseLabel}
+				title="{collapseLabel} ({collapseKey})"
+			>
+				{#if settings.menu_icons}
+					<PanelLeftOpen size={22} aria-hidden="true" />
+				{:else}
+					<PanelLeftClose size={22} aria-hidden="true" />
+				{/if}
+				<span class="label">{collapseLabel}</span>
+			</button>
+		</div>
+	</nav>
 
 	<main class="page">
 		<UpdateNotice />
@@ -284,6 +385,13 @@
 {/if}
 
 <ConfirmDialog />
+
+{#snippet sideLink(t: { href: string; also?: string[]; label: string; icon: typeof Settings })}
+	<a href={t.href} class:active={active(t)} title={settings.menu_icons ? t.label : undefined} aria-current={active(t) ? 'page' : undefined}>
+		<t.icon size={22} aria-hidden="true" />
+		<span class="label">{t.label}</span>
+	</a>
+{/snippet}
 
 <!-- Signed in, "O aplikaciji" and "Privatnost" are in the user menu; elsewhere these links. -->
 {#snippet footer()}
@@ -335,30 +443,6 @@
 		border-radius: 6px;
 	}
 
-	.desktop {
-		display: flex;
-		gap: 4px;
-		flex: 1;
-	}
-
-	.desktop a {
-		padding: 6px 12px;
-		border-radius: var(--radius-sm);
-		color: var(--bar-muted);
-		font-weight: 550;
-	}
-
-	.desktop a:hover {
-		background: var(--bar-hover);
-		color: var(--bar-text);
-		text-decoration: none;
-	}
-
-	.desktop a.active {
-		color: var(--bar-active);
-		background: var(--bar-hover);
-	}
-
 	/* The avatar button and the bell take the bar's colors. */
 	.user > .btn {
 		color: var(--bar-text);
@@ -376,6 +460,13 @@
 		align-items: center;
 		gap: 4px;
 		margin-left: auto;
+	}
+
+	/* The search field, in the middle of the bar on a computer. */
+	.find {
+		display: flex;
+		flex: 1 1 auto;
+		min-width: 0;
 	}
 
 	.switch {
@@ -419,14 +510,24 @@
 	}
 
 
+	/* Links and the "more" button alike: no browser button border. */
 	.round {
 		position: relative;
 		display: grid;
 		place-items: center;
 		width: 40px;
 		height: 40px;
+		padding: 0;
+		border: 0;
 		border-radius: 50%;
+		background: none;
 		color: var(--bar-muted);
+		cursor: pointer;
+	}
+
+	.round:focus-visible {
+		outline: 2px solid var(--bar-active);
+		outline-offset: 1px;
 	}
 
 	.round:hover,
@@ -453,8 +554,26 @@
 		box-shadow: 0 0 0 2px var(--bar-bg);
 	}
 
-	.user {
+	.user,
+	.more {
 		position: relative;
+	}
+
+	/* "More" is for phones; a computer has the menu on the left. */
+	.more {
+		display: none;
+	}
+
+	.more .menu {
+		min-width: 220px;
+	}
+
+	.more .menu .btn {
+		gap: 12px;
+	}
+
+	.more .menu .btn.current {
+		color: var(--accent);
 	}
 
 	/* The avatar button's name stays on one line next to the switch. */
@@ -535,16 +654,181 @@
 		border-top: 0;
 	}
 
-	.tabs {
+	.tabs,
+	.side {
 		display: none;
+	}
+
+	/*
+	 * On a computer the top bar spans the screen with the logo and the
+	 * tools, and the menu goes down a column on the left under it: with
+	 * labels, or icons only (html data-menu="icons"; the labels stay for
+	 * screen readers and tooltips). Phones have the bottom bar instead.
+	 */
+	@media (min-width: 721px) {
+		.shell {
+			display: grid;
+			grid-template-columns: var(--side-w, 224px) minmax(0, 1fr);
+			grid-template-rows: auto 1fr;
+		}
+
+		:global(html[data-menu='icons']) .shell {
+			--side-w: 76px;
+		}
+
+		.shell > .top {
+			grid-column: 1 / -1;
+		}
+
+		/* The logo over the column, the tools at the far right, and the
+		   search in the middle of the window: the two sides share what's
+		   left equally, whatever their widths. */
+		.shell > .top .inner {
+			display: grid;
+			grid-template-columns: 1fr minmax(0, 520px) 1fr;
+			max-width: none;
+		}
+
+		.shell > .top .brand {
+			justify-self: start;
+		}
+
+		.shell > .top .tools {
+			justify-self: end;
+			margin-left: 0;
+		}
+
+		/* The page is centred on the window, not on the space right of the
+		   menu: moved left by the menu's width, as far as the menu allows.
+		   cqw is the shell's width, which leaves out the scrollbar. */
+		.shell {
+			container-type: inline-size;
+		}
+
+		.shell > .page {
+			margin-left: max(0px, calc((100cqw - 960px) / 2 - var(--side-w, 224px)));
+			margin-right: auto;
+		}
+
+		.side {
+			display: flex;
+			flex-direction: column;
+			gap: 4px;
+			position: sticky;
+			top: var(--top-h);
+			align-self: start;
+			height: calc(100dvh - var(--top-h));
+			overflow-y: auto;
+			padding: 16px 12px;
+			border-right: 1px solid var(--border);
+			background: var(--surface);
+		}
+
+		.side a,
+		.side .collapse {
+			display: flex;
+			align-items: center;
+			gap: 12px;
+			min-height: 44px;
+			padding: 0 12px;
+			border-radius: var(--radius-sm);
+			color: var(--muted);
+			font-weight: 550;
+			white-space: nowrap;
+		}
+
+		.side a:hover,
+		.side .collapse:hover {
+			background: var(--surface-2);
+			color: var(--text);
+			text-decoration: none;
+		}
+
+		.side a.active {
+			background: var(--accent-soft);
+			color: var(--accent);
+		}
+
+		.side a.active :global(svg) {
+			stroke-width: 2.2;
+		}
+
+		.side a:focus-visible,
+		.side .collapse:focus-visible {
+			outline: 2px solid var(--accent);
+			outline-offset: -2px;
+		}
+
+		.side :global(svg) {
+			flex: none;
+		}
+
+		/* Podešavanja and the collapse button at the bottom of the column. */
+		.side .pinned {
+			display: grid;
+			gap: 4px;
+			margin-top: auto;
+			padding-top: 8px;
+		}
+
+		.side .collapse {
+			width: 100%;
+			border: 0;
+			background: none;
+			font: inherit;
+			text-align: left;
+			cursor: pointer;
+		}
+
+		:global(html[data-menu='icons']) .side a,
+		:global(html[data-menu='icons']) .side .collapse {
+			justify-content: center;
+			min-height: 48px;
+			padding: 0;
+		}
+
+		:global(html[data-menu='icons']) .side .label {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
 	}
 
 	@media (max-width: 720px) {
 		/* On phones the bell is the bottom bar's last tab; + takes its place. */
-		.desktop,
 		.name,
 		.bell {
 			display: none;
+		}
+
+		.more {
+			display: block;
+		}
+
+		/* No room for search on a phone. */
+		.find {
+			display: none;
+		}
+
+		/* Room between the switch, +, more and the avatar for thumbs. */
+		.tools {
+			gap: 12px;
+		}
+
+		/* What makes that room on a narrow screen. */
+		.inner {
+			gap: 12px;
+		}
+
+		.switch {
+			margin-right: 0;
+		}
+
+		.user > .btn {
+			padding: 0 4px;
 		}
 
 		.switch button {
@@ -652,6 +936,13 @@
 
 		.tabs a.main:active .icon {
 			transform: scale(0.96);
+		}
+	}
+
+	/* The smallest phones: the coin alone, so the tools still fit. */
+	@media (max-width: 359px) {
+		.brand-name {
+			display: none;
 		}
 	}
 </style>

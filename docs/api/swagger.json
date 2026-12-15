@@ -4369,6 +4369,72 @@
                 }
             }
         },
+        "/api/v1/search": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "What the typed letters find in your household, for a search field that suggests as you type: up to 5 merchants and 5 item names (as printed, the most bought first, each with how many expenses or items and when it was last bought), 5 categories and 5 category groups (by name). Letters match anywhere in a name, without regard to case or Serbian diacritics (c finds č and ć, dj finds đ). To list what a suggestion stands for, filter GET /api/v1/expenses by merchant, GET /api/v1/items by q, or either by category_id or category_group_id.\n\nq can also hold an amount, in currency (the one amounts are shown in; RSD when absent, or when there's no exchange rate for it): \u003e3000, \u003e=3000 (or ≥), \u003c3000, \u003c=3000 (or ≤), =3000 (what rounds to it), ~3000 (within 10%) or 1000-3000, written 3000, 3.000, 3.000,50 or 12.5. Bounds combine (\u003e1000 \u003c3000); = and ~ stand alone. Amounts in other currencies are compared at today's NBS middle rates. With an amount, merchants count only receipts whose total is that amount, items only lines of it, up to 5 such receipts come in expenses (newest first; with words, those whose merchant or an item has them), and price says how the amount was read, with min_total and max_total to filter GET /api/v1/expenses or /items by. Categories and groups need words.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "items"
+                ],
+                "summary": "Search the household's names",
+                "parameters": [
+                    {
+                        "maxLength": 100,
+                        "type": "string",
+                        "description": "Words (2 to 100 letters) and/or an amount, e.g. maxi \u003e3000",
+                        "name": "q",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "EUR",
+                        "description": "Currency the amount is in (ISO 4217)",
+                        "name": "currency",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/expenses.SearchResults"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "422": {
+                        "description": "q missing, too short or too long, amounts that can't be met or combined, or a bad currency (code validation_error)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/settings": {
             "get": {
                 "security": [
@@ -4376,7 +4442,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Font size, color mode, accent color and theme on this device (the one the session was started on; see the sitnis_device cookie): screens differ, so each device has its own. The defaults (16, system, teal, sitnis, no updated_at) until the device saves its own.",
+                "description": "Font size, color mode, accent color, theme and whether the menu shows icons only on this device (the one the session was started on; see the sitnis_device cookie): screens differ, so each device has its own. The defaults (16, system, teal, sitnis, false, no updated_at) until the device saves its own.",
                 "produces": [
                     "application/json"
                 ],
@@ -6539,6 +6605,11 @@
                     "minimum": 12,
                     "example": 16
                 },
+                "menu_icons": {
+                    "description": "MenuIcons shows the menu on a computer (a column on the left) as\nicons only, without the labels.",
+                    "type": "boolean",
+                    "example": false
+                },
                 "theme": {
                     "description": "Theme is the palette behind the accent.",
                     "type": "string",
@@ -6590,6 +6661,11 @@
                     "maximum": 22,
                     "minimum": 12,
                     "example": 16
+                },
+                "menu_icons": {
+                    "description": "MenuIcons shows the menu on a computer as icons only; left out, false.",
+                    "type": "boolean",
+                    "example": false
                 },
                 "theme": {
                     "description": "Theme is the palette; left out (an app from before themes), sitnis.",
@@ -7134,6 +7210,160 @@
                 },
                 "os_version": {
                     "type": "string"
+                }
+            }
+        },
+        "expenses.SearchCategory": {
+            "type": "object",
+            "properties": {
+                "group_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "group_name": {
+                    "type": "string",
+                    "example": "Namirnice"
+                },
+                "id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Čokolade"
+                }
+            }
+        },
+        "expenses.SearchExpense": {
+            "type": "object",
+            "properties": {
+                "currency": {
+                    "type": "string",
+                    "example": "RSD"
+                },
+                "id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "issued_at": {
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "merchant": {
+                    "type": "string",
+                    "example": "MAXI DOO"
+                },
+                "total": {
+                    "description": "Total is in minor units of Currency.",
+                    "type": "integer",
+                    "example": 345000
+                }
+            }
+        },
+        "expenses.SearchGroup": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Namirnice"
+                }
+            }
+        },
+        "expenses.SearchName": {
+            "type": "object",
+            "properties": {
+                "count": {
+                    "type": "integer",
+                    "example": 12
+                },
+                "last_at": {
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "MAXI DOO"
+                }
+            }
+        },
+        "expenses.SearchPrice": {
+            "type": "object",
+            "properties": {
+                "currency": {
+                    "type": "string",
+                    "example": "RSD"
+                },
+                "exact": {
+                    "type": "boolean"
+                },
+                "max": {
+                    "type": "integer"
+                },
+                "max_exclusive": {
+                    "type": "boolean"
+                },
+                "max_total": {
+                    "type": "integer"
+                },
+                "min": {
+                    "type": "integer",
+                    "example": 300000
+                },
+                "min_exclusive": {
+                    "type": "boolean"
+                },
+                "min_total": {
+                    "type": "integer",
+                    "example": 300001
+                }
+            }
+        },
+        "expenses.SearchResults": {
+            "type": "object",
+            "properties": {
+                "categories": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/expenses.SearchCategory"
+                    }
+                },
+                "expenses": {
+                    "description": "Expenses are receipts of the amount searched for, newest first;\nempty without an amount.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/expenses.SearchExpense"
+                    }
+                },
+                "groups": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/expenses.SearchGroup"
+                    }
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/expenses.SearchName"
+                    }
+                },
+                "merchants": {
+                    "description": "Merchants and Items are merchant and item names as printed: filter\nGET /api/v1/expenses by merchant= or GET /api/v1/items by q= with\nthem.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/expenses.SearchName"
+                    }
+                },
+                "price": {
+                    "description": "Price is the amount as read; absent without one.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/expenses.SearchPrice"
+                        }
+                    ]
                 }
             }
         },

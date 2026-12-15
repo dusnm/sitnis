@@ -224,6 +224,7 @@ func (c *Container) ExpensesService() *expenses.Service {
 		svc := expenses.New(c.ExpensesRepository(), c.CategoriesRepository())
 		svc.Learner = c.Classifier()
 		svc.Notifier = c.NotificationsService()
+		svc.Rates = c.RatesService()
 
 		return svc
 	})

@@ -202,7 +202,7 @@ func sample() repo.Data {
 		Groups:        []repo.Group{{ID: group, Name: "Hrana"}},
 		Sessions:      []repo.Session{{ID: models.NewID(), ExpiresAt: time.Now(), UserAgent: "Firefox", IP: "192.0.2.1", DeviceID: models.NewID()}},
 		Subscriptions: []repo.Subscription{{Endpoint: "https://fcm.googleapis.com/fcm/send/secret-path", CreatedAt: time.Now()}},
-		Settings:      []repo.DeviceSettings{{DeviceID: models.NewID(), FontSize: 16, ColorMode: "dark", Accent: "teal", Theme: "grafit", UpdatedAt: time.Now()}},
+		Settings:      []repo.DeviceSettings{{DeviceID: models.NewID(), FontSize: 16, ColorMode: "dark", Accent: "teal", Theme: "grafit", MenuIcons: true, UpdatedAt: time.Now()}},
 		Notifications: []repo.Notification{{Kind: "monthly_report", CreatedAt: time.Now(), ReportMonth: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)}},
 		Invites:       []repo.Invite{{Role: repo.InviteCreated, CreatedAt: time.Now(), UsedAt: time.Now()}},
 		Reports:       []repo.Report{{Month: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC), Scope: "household", StorageKey: "reports/a/2026-11.pdf"}},
