@@ -70,6 +70,7 @@ type envelope struct {
 		FontSize  int    `json:"font_size"`
 		ColorMode string `json:"color_mode"`
 		Accent    string `json:"accent"`
+		Theme     string `json:"theme"`
 		UpdatedAt string `json:"updated_at"`
 	} `json:"data"`
 }
@@ -83,21 +84,27 @@ func TestSettings(t *testing.T) {
 		t.Fatalf("GET: %d %s", rec.Code, rec.Body.String())
 	}
 
-	if got.Data.FontSize != 16 || got.Data.ColorMode != "system" || got.Data.Accent != "teal" || got.Data.UpdatedAt != "" {
+	if got.Data.FontSize != 16 || got.Data.ColorMode != "system" || got.Data.Accent != "teal" || got.Data.Theme != "sitnis" || got.Data.UpdatedAt != "" {
 		t.Fatalf("defaults: %s", rec.Body.String())
 	}
 
-	rec = serve(t, svc, user, http.MethodPut, `{"font_size": 20, "color_mode": "light", "accent": "blue"}`)
+	rec = serve(t, svc, user, http.MethodPut, `{"font_size": 20, "color_mode": "light", "accent": "blue", "theme": "racun"}`)
 	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &got) != nil {
 		t.Fatalf("PUT: %d %s", rec.Code, rec.Body.String())
 	}
 
-	if got.Data.FontSize != 20 || got.Data.ColorMode != "light" || got.Data.Accent != "blue" || got.Data.UpdatedAt != "2026-12-02T12:00:00Z" {
+	if got.Data.FontSize != 20 || got.Data.ColorMode != "light" || got.Data.Accent != "blue" || got.Data.Theme != "racun" || got.Data.UpdatedAt != "2026-12-02T12:00:00Z" {
 		t.Fatalf("saved: %s", rec.Body.String())
 	}
 
-	if s := svc.stored[user.SessionID]; s.FontSize != 20 || s.Accent != "blue" {
+	if s := svc.stored[user.SessionID]; s.FontSize != 20 || s.Accent != "blue" || s.Theme != "racun" {
 		t.Fatalf("service got %+v", s)
+	}
+
+	// An app from before themes leaves the theme out: the original one.
+	rec = serve(t, svc, user, http.MethodPut, `{"font_size": 20, "color_mode": "light", "accent": "blue"}`)
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &got) != nil || got.Data.Theme != "sitnis" {
+		t.Fatalf("PUT without a theme: %d %s", rec.Code, rec.Body.String())
 	}
 }
 
@@ -116,6 +123,7 @@ func TestSettingsErrors(t *testing.T) {
 		{"font too large", user, http.MethodPut, `{"font_size": 23, "color_mode": "dark", "accent": "red"}`, http.StatusUnprocessableEntity, "/font_size"},
 		{"unknown mode", user, http.MethodPut, `{"font_size": 16, "color_mode": "sepia", "accent": "red"}`, http.StatusUnprocessableEntity, "/color_mode"},
 		{"unknown accent", user, http.MethodPut, `{"font_size": 16, "color_mode": "dark", "accent": "gold"}`, http.StatusUnprocessableEntity, "/accent"},
+		{"unknown theme", user, http.MethodPut, `{"font_size": 16, "color_mode": "dark", "accent": "red", "theme": "solarized"}`, http.StatusUnprocessableEntity, "/theme"},
 		{"missing fields", user, http.MethodPut, `{}`, http.StatusUnprocessableEntity, "/font_size"},
 	} {
 		t.Run(c.name, func(t *testing.T) {

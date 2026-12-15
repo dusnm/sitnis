@@ -1719,7 +1719,7 @@ func TestSettings(t *testing.T) {
 			t.Fatalf("defaults: %+v, %v", got, err)
 		}
 
-		saved, err := repo.Put(ctx, onPhone, models.Settings{FontSize: 19, ColorMode: "dark", Accent: "cyan"})
+		saved, err := repo.Put(ctx, onPhone, models.Settings{FontSize: 19, ColorMode: "dark", Accent: "cyan", Theme: "ponoc"})
 		if err != nil || saved.UpdatedAt.IsZero() {
 			t.Fatalf("Put: %+v, %v", saved, err)
 		}
@@ -1729,7 +1729,7 @@ func TestSettings(t *testing.T) {
 			t.Fatalf("laptop got the phone's settings: %+v", got)
 		}
 
-		if _, err := repo.Put(ctx, onLaptop, models.Settings{FontSize: 14, ColorMode: "light", Accent: "blue"}); err != nil {
+		if _, err := repo.Put(ctx, onLaptop, models.Settings{FontSize: 14, ColorMode: "light", Accent: "blue", Theme: "sitnis"}); err != nil {
 			t.Fatal(err)
 		}
 
@@ -1740,7 +1740,7 @@ func TestSettings(t *testing.T) {
 
 		again := session(phone)
 		got, err = repo.Get(ctx, again)
-		if err != nil || got.FontSize != 19 || got.ColorMode != "dark" || got.Accent != "cyan" {
+		if err != nil || got.FontSize != 19 || got.ColorMode != "dark" || got.Accent != "cyan" || got.Theme != "ponoc" {
 			t.Fatalf("same device, new session: %+v, %v", got, err)
 		}
 
@@ -1755,9 +1755,10 @@ func TestSettings(t *testing.T) {
 
 		// The database refuses values the API would.
 		for _, bad := range []models.Settings{
-			{FontSize: 30, ColorMode: "dark", Accent: "red"},
-			{FontSize: 16, ColorMode: "sepia", Accent: "red"},
-			{FontSize: 16, ColorMode: "dark", Accent: "gold"},
+			{FontSize: 30, ColorMode: "dark", Accent: "red", Theme: "sitnis"},
+			{FontSize: 16, ColorMode: "sepia", Accent: "red", Theme: "sitnis"},
+			{FontSize: 16, ColorMode: "dark", Accent: "gold", Theme: "sitnis"},
+			{FontSize: 16, ColorMode: "dark", Accent: "red", Theme: "solarized"},
 		} {
 			_, _ = tx.Exec(ctx, "SAVEPOINT bad")
 			if _, err := repo.Put(ctx, again, bad); err == nil {

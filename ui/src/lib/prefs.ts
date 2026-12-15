@@ -8,6 +8,7 @@ export interface Prefs {
 	font_size: number;
 	color_mode: ColorMode;
 	accent: string;
+	theme: string;
 }
 
 export interface Accent {
@@ -31,12 +32,64 @@ export const ACCENTS: Accent[] = [
 	{ name: 'red', label: 'Crvena', light: '#c2414a', dark: '#ee7a7c' }
 ];
 
+/** A theme's neutral colors in one mode (as app.css --bg, --surface …). */
+export interface Palette {
+	bg: string;
+	surface: string;
+	surface2: string;
+	text: string;
+	muted: string;
+	border: string;
+}
+
+export interface Theme {
+	name: string;
+	/** Serbian name, shown under the preview. */
+	label: string;
+	light: Palette;
+	dark: Palette;
+}
+
+/** The themes, as app.css defines them (themes.test.ts checks they agree). */
+export const THEMES: Theme[] = [
+	{
+		name: 'sitnis',
+		label: 'Sitniš',
+		light: { bg: '#f6f7f5', surface: '#ffffff', surface2: '#f0f2ef', text: '#1c211e', muted: '#66706a', border: '#e2e6e1' },
+		dark: { bg: '#111412', surface: '#1a1e1b', surface2: '#232825', text: '#e7ebe8', muted: '#9aa49e', border: '#2e3430' }
+	},
+	{
+		name: 'racun',
+		label: 'Račun',
+		light: { bg: '#f7f3ea', surface: '#fffdf7', surface2: '#f0eadc', text: '#231d16', muted: '#6b6152', border: '#e4dccb' },
+		dark: { bg: '#17140f', surface: '#211d17', surface2: '#2b261e', text: '#ede6d8', muted: '#a89e8c', border: '#3a342a' }
+	},
+	{
+		name: 'grafit',
+		label: 'Grafit',
+		light: { bg: '#f4f4f4', surface: '#ffffff', surface2: '#ebebeb', text: '#1a1a1a', muted: '#616161', border: '#dedede' },
+		dark: { bg: '#000000', surface: '#121212', surface2: '#1e1e1e', text: '#ededed', muted: '#a3a3a3', border: '#2c2c2c' }
+	},
+	{
+		name: 'ponoc',
+		label: 'Ponoć',
+		light: { bg: '#f2f4f8', surface: '#ffffff', surface2: '#e9edf4', text: '#161c2b', muted: '#5c6578', border: '#dce1eb' },
+		dark: { bg: '#0d1220', surface: '#151c2e', surface2: '#1e263b', text: '#e4e8f2', muted: '#9aa4ba', border: '#2a3349' }
+	},
+	{
+		name: 'kontrast',
+		label: 'Visok kontrast',
+		light: { bg: '#ffffff', surface: '#ffffff', surface2: '#ebebeb', text: '#000000', muted: '#3b3b3b', border: '#6b6b6b' },
+		dark: { bg: '#000000', surface: '#0d0d0d', surface2: '#1f1f1f', text: '#ffffff', muted: '#cccccc', border: '#8f8f8f' }
+	}
+];
+
 export const MIN_FONT = 12;
 export const MAX_FONT = 22;
 export const FONT_SIZES = Array.from({ length: MAX_FONT - MIN_FONT + 1 }, (_, i) => MIN_FONT + i);
 export const COLOR_MODES: ColorMode[] = ['dark', 'light', 'system'];
 
-export const DEFAULTS: Prefs = { font_size: 16, color_mode: 'system', accent: 'teal' };
+export const DEFAULTS: Prefs = { font_size: 16, color_mode: 'system', accent: 'teal', theme: 'sitnis' };
 
 export const COOKIE = 'sitnis_ui';
 
@@ -46,21 +99,25 @@ export function sanitize(p: Partial<Prefs>): Prefs {
 	return {
 		font_size: Number.isInteger(font) && font >= MIN_FONT && font <= MAX_FONT ? font : DEFAULTS.font_size,
 		color_mode: COLOR_MODES.includes(p.color_mode as ColorMode) ? (p.color_mode as ColorMode) : DEFAULTS.color_mode,
-		accent: ACCENTS.some((a) => a.name === p.accent) ? (p.accent as string) : DEFAULTS.accent
+		accent: ACCENTS.some((a) => a.name === p.accent) ? (p.accent as string) : DEFAULTS.accent,
+		theme: THEMES.some((t) => t.name === p.theme) ? (p.theme as string) : DEFAULTS.theme
 	};
 }
 
-/** The cookie's value, e.g. "16.system.teal". */
+/** The cookie's value, e.g. "16.system.teal.sitnis". */
 export function formatCookie(p: Prefs): string {
-	return `${p.font_size}.${p.color_mode}.${p.accent}`;
+	return `${p.font_size}.${p.color_mode}.${p.accent}.${p.theme}`;
 }
 
-/** Reads the preferences from a Cookie header (document.cookie). */
+/**
+ * Reads the preferences from a Cookie header (document.cookie). A cookie
+ * from before themes has no fourth part: the default theme.
+ */
 export function parseCookie(cookies: string): Prefs {
-	const m = cookies.match(/(?:^|;\s*)sitnis_ui=(\d+)\.([a-z]+)\.([a-z]+)/);
+	const m = cookies.match(/(?:^|;\s*)sitnis_ui=(\d+)\.([a-z]+)\.([a-z]+)(?:\.([a-z]+))?/);
 	if (!m) return { ...DEFAULTS };
 
-	return sanitize({ font_size: Number(m[1]), color_mode: m[2] as ColorMode, accent: m[3] });
+	return sanitize({ font_size: Number(m[1]), color_mode: m[2] as ColorMode, accent: m[3], theme: m[4] });
 }
 
 /** 400 days, the longest browsers keep a cookie; renewed on every write. */
@@ -83,13 +140,15 @@ export function mixHex(a: string, b: string, share: number): string {
 	);
 }
 
-/** The dark page background (app.css --bg). */
-export const DARK_BG = '#111412';
+/** A theme by name; the default one for an unknown name. */
+export function themeOf(name: string): Theme {
+	return THEMES.find((t) => t.name === name) ?? THEMES[0];
+}
 
 /**
  * The header's color, for the browser's toolbar: the accent in light mode,
- * 14% of it over the page in dark mode (as +layout.svelte's .top).
+ * 14% of it over the theme's page in dark mode (as app.css --bar-bg).
  */
-export function barColor(accent: Accent, dark: boolean): string {
-	return dark ? mixHex(accent.dark, DARK_BG, 0.14) : accent.light;
+export function barColor(accent: Accent, dark: boolean, theme: Theme = THEMES[0]): string {
+	return dark ? mixHex(accent.dark, theme.dark.bg, 0.14) : accent.light;
 }

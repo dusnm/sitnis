@@ -120,7 +120,7 @@
 		width: 36px;
 		height: 36px;
 		border-radius: 50%;
-		color: light-dark(#fff, #111412);
+		color: light-dark(#fff, var(--bg));
 		font-weight: 700;
 		font-size: 0.95rem;
 	}

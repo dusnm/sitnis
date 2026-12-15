@@ -1457,6 +1457,16 @@ definitions:
         maximum: 22
         minimum: 12
         type: integer
+      theme:
+        description: Theme is the palette behind the accent.
+        enum:
+        - sitnis
+        - racun
+        - grafit
+        - ponoc
+        - kontrast
+        example: sitnis
+        type: string
       updated_at:
         description: UpdatedAt is when they were last saved; absent for the defaults.
         format: date-time
@@ -1489,6 +1499,16 @@ definitions:
         maximum: 22
         minimum: 12
         type: integer
+      theme:
+        description: Theme is the palette; left out (an app from before themes), sitnis.
+        enum:
+        - sitnis
+        - racun
+        - grafit
+        - ponoc
+        - kontrast
+        example: sitnis
+        type: string
     type: object
   Stats:
     properties:
@@ -4825,9 +4845,9 @@ paths:
       - receipts
   /api/v1/settings:
     get:
-      description: 'Font size, color mode and accent color on this device (the one
-        the session was started on; see the sitnis_device cookie): screens differ,
-        so each device has its own. The defaults (16, system, teal, no updated_at)
+      description: 'Font size, color mode, accent color and theme on this device (the
+        one the session was started on; see the sitnis_device cookie): screens differ,
+        so each device has its own. The defaults (16, system, teal, sitnis, no updated_at)
         until the device saves its own.'
       produces:
       - application/json

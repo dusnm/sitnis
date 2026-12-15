@@ -34,7 +34,7 @@ func sessionID(r *http.Request) (pgtype.UUID, error) {
 // Get handles GET /api/v1/settings.
 //
 //	@Summary		Get this device's interface settings
-//	@Description	Font size, color mode and accent color on this device (the one the session was started on; see the sitnis_device cookie): screens differ, so each device has its own. The defaults (16, system, teal, no updated_at) until the device saves its own.
+//	@Description	Font size, color mode, accent color and theme on this device (the one the session was started on; see the sitnis_device cookie): screens differ, so each device has its own. The defaults (16, system, teal, sitnis, no updated_at) until the device saves its own.
 //	@Tags			settings
 //	@Produce		json
 //	@Security		BearerAuth

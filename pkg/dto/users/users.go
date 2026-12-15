@@ -194,6 +194,8 @@ type Settings struct {
 	ColorMode string `json:"color_mode" enums:"system,light,dark" example:"system"`
 	// Accent is the theme color.
 	Accent string `json:"accent" enums:"orange,olive,green,teal,cyan,blue,purple,pink,red" example:"teal"`
+	// Theme is the palette behind the accent.
+	Theme string `json:"theme" enums:"sitnis,racun,grafit,ponoc,kontrast" example:"sitnis"`
 	// UpdatedAt is when they were last saved; absent for the defaults.
 	UpdatedAt string `json:"updated_at,omitempty" format:"date-time"`
 } //	@name	Settings
@@ -203,6 +205,8 @@ type SettingsRequest struct {
 	FontSize  int    `json:"font_size" minimum:"12" maximum:"22" example:"16"`
 	ColorMode string `json:"color_mode" enums:"system,light,dark" example:"system"`
 	Accent    string `json:"accent" enums:"orange,olive,green,teal,cyan,blue,purple,pink,red" example:"teal"`
+	// Theme is the palette; left out (an app from before themes), sitnis.
+	Theme string `json:"theme,omitempty" enums:"sitnis,racun,grafit,ponoc,kontrast" example:"sitnis"`
 } //	@name	SettingsRequest
 
 // Validate implements sienna.Validator.
@@ -220,17 +224,26 @@ func (r SettingsRequest) Validate() error {
 		v.Add("/accent", "must be one of: "+strings.Join(models.Accents, ", "))
 	}
 
+	if r.Theme != "" && !models.ValidTheme(r.Theme) {
+		v.Add("/theme", "must be one of: "+strings.Join(models.Themes, ", "))
+	}
+
 	return v.Err()
 }
 
 // Model converts the request.
 func (r SettingsRequest) Model() models.Settings {
-	return models.Settings{FontSize: r.FontSize, ColorMode: r.ColorMode, Accent: r.Accent}
+	theme := r.Theme
+	if theme == "" {
+		theme = models.DefaultTheme
+	}
+
+	return models.Settings{FontSize: r.FontSize, ColorMode: r.ColorMode, Accent: r.Accent, Theme: theme}
 }
 
 // FromSettings converts settings for an API response.
 func FromSettings(s models.Settings) Settings {
-	out := Settings{FontSize: s.FontSize, ColorMode: s.ColorMode, Accent: s.Accent}
+	out := Settings{FontSize: s.FontSize, ColorMode: s.ColorMode, Accent: s.Accent, Theme: s.Theme}
 	if !s.UpdatedAt.IsZero() {
 		out.UpdatedAt = s.UpdatedAt.UTC().Format(time.RFC3339)
 	}

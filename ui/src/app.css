@@ -1,20 +1,12 @@
 /* Sitniš: a few variables, IBM Plex (amounts in Plex Mono, as on a receipt), light and dark. */
 /*
  * Colors are defined once with light-dark(): the color scheme follows the
- * system, or data-mode on <html> forces one. data-accent picks the theme
- * color (src/lib/prefs.ts lists them); the default is red.
+ * system, or data-mode on <html> forces one. data-theme picks the palette
+ * behind everything (background, cards, text), data-accent the accent
+ * color on top of it; src/lib/prefs.ts lists both.
  */
 :root {
 	color-scheme: light dark;
-	--bg: light-dark(#f6f7f5, #111412);
-	--surface: light-dark(#ffffff, #1a1e1b);
-	--surface-2: light-dark(#f0f2ef, #232825);
-	--text: light-dark(#1c211e, #e7ebe8);
-	--muted: light-dark(#66706a, #9aa49e);
-	--border: light-dark(#e2e6e1, #2e3430);
-	/* Deeper than the red accent, so destructive actions stand apart. */
-	--danger: light-dark(#9b1c2c, #ff9aa5);
-	--danger-soft: light-dark(#f9e3e6, #3a1a20);
 	/* Text on an accent-colored background. */
 	--on-accent: light-dark(#ffffff, #16110f);
 	--radius: 12px;
@@ -27,10 +19,80 @@
 	--font: 'IBM Plex Sans Variable', 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 	--font-amount: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 
-	/* Teal, the default accent. */
-	--accent: light-dark(#007a72, #2ab5a8);
+	/* Teal, the default accent. A theme may deepen --accent-base into
+	   --accent (Visok kontrast does). */
+	--accent-base: light-dark(#007a72, #2ab5a8);
+	--accent: var(--accent-base);
 	--accent-strong: light-dark(#00605a, #52c9bd);
 	--accent-soft: light-dark(#dff3f1, #16302e);
+}
+
+/*
+ * Themes: the neutral palette, each in light and dark. Not tied to :root,
+ * so an element with its own data-theme (the previews in Podešavanja)
+ * shows that theme. prefs.ts THEMES repeats these values for the previews,
+ * the browser's toolbar and the contrast test (themes.test.ts), which
+ * checks that the two agree. Every text color passes WCAG AA (4.5:1) on
+ * every background; Visok kontrast passes AAA (7:1).
+ */
+
+/* Sitniš: the original, cool sage grey. Also the default. */
+:root,
+[data-theme='sitnis'] {
+	--bg: light-dark(#f6f7f5, #111412);
+	--surface: light-dark(#ffffff, #1a1e1b);
+	--surface-2: light-dark(#f0f2ef, #232825);
+	--text: light-dark(#1c211e, #e7ebe8);
+	--muted: light-dark(#66706a, #9aa49e);
+	--border: light-dark(#e2e6e1, #2e3430);
+	/* Deeper than the red accent, so destructive actions stand apart. */
+	--danger: light-dark(#9b1c2c, #ff9aa5);
+	--danger-soft: light-dark(#f9e3e6, #3a1a20);
+}
+
+/* Račun: warm thermal paper and brown-black ink; sepia charcoal at night. */
+[data-theme='racun'] {
+	--bg: light-dark(#f7f3ea, #17140f);
+	--surface: light-dark(#fffdf7, #211d17);
+	--surface-2: light-dark(#f0eadc, #2b261e);
+	--text: light-dark(#231d16, #ede6d8);
+	--muted: light-dark(#6b6152, #a89e8c);
+	--border: light-dark(#e4dccb, #3a342a);
+}
+
+/* Grafit: plain grey without a tint; true black at night, for OLED. */
+[data-theme='grafit'] {
+	--bg: light-dark(#f4f4f4, #000000);
+	--surface: light-dark(#ffffff, #121212);
+	--surface-2: light-dark(#ebebeb, #1e1e1e);
+	--text: light-dark(#1a1a1a, #ededed);
+	--muted: light-dark(#616161, #a3a3a3);
+	--border: light-dark(#dedede, #2c2c2c);
+}
+
+/* Ponoć: cool blue-grey by day, deep navy at night. */
+[data-theme='ponoc'] {
+	--bg: light-dark(#f2f4f8, #0d1220);
+	--surface: light-dark(#ffffff, #151c2e);
+	--surface-2: light-dark(#e9edf4, #1e263b);
+	--text: light-dark(#161c2b, #e4e8f2);
+	--muted: light-dark(#5c6578, #9aa4ba);
+	--border: light-dark(#dce1eb, #2a3349);
+}
+
+/* Visok kontrast: black on white (or white on black), borders that show,
+   a deeper accent and a wider focus ring. */
+[data-theme='kontrast'] {
+	--bg: light-dark(#ffffff, #000000);
+	--surface: light-dark(#ffffff, #0d0d0d);
+	--surface-2: light-dark(#ebebeb, #1f1f1f);
+	--text: light-dark(#000000, #ffffff);
+	--muted: light-dark(#3b3b3b, #cccccc);
+	--border: light-dark(#6b6b6b, #8f8f8f);
+	--danger: light-dark(#7a0f1d, #ffb8c0);
+	--danger-soft: light-dark(#f9e3e6, #3a1a20);
+	--accent: light-dark(color-mix(in srgb, var(--accent-base) 78%, black), color-mix(in srgb, var(--accent-base) 70%, white));
+	--shadow: none;
 }
 
 /*
@@ -77,55 +139,55 @@
 }
 
 :root[data-accent='orange'] {
-	--accent: light-dark(#b35c00, #e0913a);
+	--accent-base: light-dark(#b35c00, #e0913a);
 	--accent-strong: light-dark(#8f4900, #ecab62);
 	--accent-soft: light-dark(#fdf0e2, #3a2a17);
 }
 
 :root[data-accent='olive'] {
-	--accent: light-dark(#6b6d00, #a8a832);
+	--accent-base: light-dark(#6b6d00, #a8a832);
 	--accent-strong: light-dark(#535500, #c0c05a);
 	--accent-soft: light-dark(#f3f3dc, #2f2f17);
 }
 
 :root[data-accent='green'] {
-	--accent: light-dark(#1f7a4d, #4fbf86);
+	--accent-base: light-dark(#1f7a4d, #4fbf86);
 	--accent-strong: light-dark(#17603c, #6fd19f);
 	--accent-soft: light-dark(#e3f2ea, #1d3428);
 }
 
 :root[data-accent='teal'] {
-	--accent: light-dark(#007a72, #2ab5a8);
+	--accent-base: light-dark(#007a72, #2ab5a8);
 	--accent-strong: light-dark(#00605a, #52c9bd);
 	--accent-soft: light-dark(#dff3f1, #16302e);
 }
 
 :root[data-accent='cyan'] {
-	--accent: light-dark(#0072a3, #22aee0);
+	--accent-base: light-dark(#0072a3, #22aee0);
 	--accent-strong: light-dark(#005a82, #50c2ea);
 	--accent-soft: light-dark(#e0f2fa, #152d38);
 }
 
 :root[data-accent='blue'] {
-	--accent: light-dark(#1a5fd0, #3d9bff);
+	--accent-base: light-dark(#1a5fd0, #3d9bff);
 	--accent-strong: light-dark(#144ba6, #68b2ff);
 	--accent-soft: light-dark(#e5eefc, #18283d);
 }
 
 :root[data-accent='purple'] {
-	--accent: light-dark(#6b4bc4, #a98cf0);
+	--accent-base: light-dark(#6b4bc4, #a98cf0);
 	--accent-strong: light-dark(#563b9f, #bfa7f5);
 	--accent-soft: light-dark(#efeafb, #2a2340);
 }
 
 :root[data-accent='pink'] {
-	--accent: light-dark(#b8327a, #ea6fb0);
+	--accent-base: light-dark(#b8327a, #ea6fb0);
 	--accent-strong: light-dark(#962763, #f08fc3);
 	--accent-soft: light-dark(#fbe7f1, #3a1f2e);
 }
 
 :root[data-accent='red'] {
-	--accent: light-dark(#c2414a, #ee7a7c);
+	--accent-base: light-dark(#c2414a, #ee7a7c);
 	--accent-strong: light-dark(#a3333b, #f39a9b);
 	--accent-soft: light-dark(#fdeaea, #3b2022);
 }
@@ -633,3 +695,10 @@ textarea:focus,
 	}
 }
 
+/* Visok kontrast: a wider focus ring (after every outline above). */
+[data-theme='kontrast'] :focus-visible,
+[data-theme='kontrast'] input:focus,
+[data-theme='kontrast'] select:focus,
+[data-theme='kontrast'] textarea:focus {
+	outline-width: 3px;
+}

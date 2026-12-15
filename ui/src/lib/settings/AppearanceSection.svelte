@@ -2,7 +2,7 @@
 	import Monitor from '@lucide/svelte/icons/monitor';
 	import Moon from '@lucide/svelte/icons/moon';
 	import Sun from '@lucide/svelte/icons/sun';
-	import { ACCENTS, FONT_SIZES, MAX_FONT, MIN_FONT, type ColorMode } from '#lib/prefs.ts';
+	import { ACCENTS, FONT_SIZES, MAX_FONT, MIN_FONT, THEMES, type ColorMode } from '#lib/prefs.ts';
 	import { saving, settings, update } from '#lib/settings.svelte.ts';
 	import { put } from '#lib/api.ts';
 	import { message } from '#lib/messages.ts';
@@ -33,6 +33,16 @@
 		const next = ACCENTS[(i + step + ACCENTS.length) % ACCENTS.length];
 		update({ accent: next.name });
 		(e.currentTarget as HTMLElement).parentElement?.querySelector<HTMLElement>(`[data-accent="${next.name}"]`)?.focus();
+	}
+
+	// The same for the themes.
+	function themeKey(e: KeyboardEvent, i: number) {
+		const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+		if (!step) return;
+		e.preventDefault();
+		const next = THEMES[(i + step + THEMES.length) % THEMES.length];
+		update({ theme: next.name });
+		(e.currentTarget as HTMLElement).parentElement?.querySelector<HTMLElement>(`[data-theme="${next.name}"]`)?.focus();
 	}
 
 	// The display currency belongs to the account, not the device.
@@ -114,7 +124,37 @@
 	</div>
 
 	<div class="group">
-		<h3 id="accent-label">Boja teme</h3>
+		<h3 id="theme-label">Tema</h3>
+		<!-- Each preview carries its own data-theme, so app.css paints it in
+		     that theme, in the current mode and with the current accent. -->
+		<div class="themes" role="radiogroup" aria-labelledby="theme-label">
+			{#each THEMES as t, i (t.name)}
+				<button
+					type="button"
+					role="radio"
+					class="theme"
+					data-theme={t.name}
+					aria-checked={settings.theme === t.name}
+					tabindex={settings.theme === t.name ? 0 : -1}
+					onclick={() => update({ theme: t.name })}
+					onkeydown={(e) => themeKey(e, i)}
+				>
+					<span class="mini" aria-hidden="true">
+						<span class="mini-bar"></span>
+						<span class="mini-card">
+							<span class="mini-line"></span>
+							<span class="mini-line short"></span>
+							<span class="mini-amount"></span>
+						</span>
+					</span>
+					<span class="theme-name">{t.label}</span>
+				</button>
+			{/each}
+		</div>
+	</div>
+
+	<div class="group">
+		<h3 id="accent-label">Boja naglaska</h3>
 		<div class="swatches" role="radiogroup" aria-labelledby="accent-label">
 			{#each ACCENTS as a, i (a.name)}
 				<button
@@ -353,7 +393,93 @@
 	}
 
 
+	/* Theme previews: a tiny page in each theme. */
+	.themes {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+		gap: 12px;
+	}
+
+	.theme {
+		display: grid;
+		gap: 8px;
+		padding: 8px 8px 10px;
+		border: 1px solid var(--border);
+		border-radius: var(--radius-sm);
+		background: var(--bg);
+		color: var(--text);
+		font: inherit;
+		font-size: 0.9rem;
+		text-align: center;
+		cursor: pointer;
+		transition: border-color 0.15s;
+	}
+
+	.theme:hover {
+		border-color: var(--muted);
+	}
+
+	.theme[aria-checked='true'] {
+		border-color: var(--accent);
+		box-shadow: 0 0 0 1px var(--accent);
+	}
+
+	.mini {
+		display: grid;
+		gap: 6px;
+		overflow: hidden;
+		border-radius: 6px;
+		padding-bottom: 6px;
+		background: var(--bg);
+	}
+
+	/* The header, as app.css --bar-bg draws it, in this theme. */
+	.mini-bar {
+		height: 12px;
+		background: light-dark(var(--accent), color-mix(in srgb, var(--accent) 14%, var(--bg)));
+	}
+
+	.mini-card {
+		display: grid;
+		grid-template-columns: 1fr auto;
+		align-items: center;
+		gap: 5px 8px;
+		margin: 0 6px;
+		padding: 7px;
+		border: 1px solid var(--border);
+		border-radius: 5px;
+		background: var(--surface);
+	}
+
+	.mini-line {
+		grid-column: 1;
+		height: 5px;
+		border-radius: 3px;
+		background: var(--text);
+	}
+
+	.mini-line.short {
+		width: 60%;
+		background: var(--muted);
+	}
+
+	.mini-amount {
+		grid-column: 2;
+		grid-row: 1 / 3;
+		width: 18px;
+		height: 8px;
+		border-radius: 3px;
+		background: var(--accent);
+	}
+
+	.theme-name {
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
 	.mode:focus-visible,
+	.theme:focus-visible,
 	.swatch:focus-visible {
 		outline: 2px solid var(--accent);
 		outline-offset: 2px;

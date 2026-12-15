@@ -159,6 +159,9 @@ CREATE TABLE user_settings (
     color_mode  text NOT NULL DEFAULT 'system' CHECK (color_mode IN ('system', 'light', 'dark')),
     accent      text NOT NULL DEFAULT 'teal'
                 CHECK (accent IN ('orange', 'olive', 'green', 'teal', 'cyan', 'blue', 'purple', 'pink', 'red')),
+    -- The palette behind the accent (pkg/models Themes, ui/src/app.css).
+    theme       text NOT NULL DEFAULT 'sitnis'
+                CHECK (theme IN ('sitnis', 'racun', 'grafit', 'ponoc', 'kontrast')),
     updated_at  timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (user_id, device_id)
 );
