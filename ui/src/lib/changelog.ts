@@ -15,6 +15,16 @@ export interface Release {
 
 export const releases: Release[] = [
 	{
+		version: '1.3.0',
+		date: '2026-12-15',
+		highlights: [
+			'Izaberite temu u Podešavanjima → Izgled: Sitniš, Račun, Grafit, Ponoć ili Visok kontrast, svaku u svetlom i tamnom režimu. Boja naglaska se prilagođava izabranoj temi.',
+			'Pretraga na vrhu stranice (Ctrl+K ili /) predlaže prodavce, stavke i kategorije dok kucate, a pronalazi i iznose: >3000, <3000, =3000, ~3000 ili 1000-3000, u valuti u kojoj gledate iznose.',
+			'Meni sa strane sada ima sve stranice, a dugmetom na dnu ili prečicom Ctrl+B skuplja se samo na ikone. Na telefonu su ostale stranice pod „Još“ pored vaše slike.',
+			'Stranice su centrirane na ekranu, a pretraga između logotipa i dugmića.'
+		]
+	},
+	{
 		version: '1.2.0',
 		date: '2026-12-14',
 		highlights: [
