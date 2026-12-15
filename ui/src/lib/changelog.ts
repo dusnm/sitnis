@@ -15,6 +15,15 @@ export interface Release {
 
 export const releases: Release[] = [
 	{
+		version: '1.4.0',
+		date: '2026-12-15',
+		highlights: [
+			'Sitniš sada ima aplikaciju za računar, za Windows, macOS i Linux. Preuzmite je sa poslednjeg izdanja na GitHubu; pri prvom pokretanju upišete adresu svog Sitniša.',
+			'U aplikaciji nova obaveštenja iz Sandučeta stižu kao obaveštenja na računaru, a kada zatvorite prozor Sitniš ostaje kao ikonica pored sata: odatle brzo skenirate račun, dodate trošak ili ga pokrenete pri prijavi.',
+			'Ako koristite aplikaciju za računar, u pregledaču u meniju ispod vaše slike stoji „Otvori u aplikaciji“, a poziv u domaćinstvo možete otvoriti pravo u njoj.'
+		]
+	},
+	{
 		version: '1.3.1',
 		date: '2026-12-15',
 		highlights: [

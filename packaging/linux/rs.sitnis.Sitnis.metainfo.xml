@@ -42,10 +42,10 @@
     <control>touch</control>
   </supports>
   <releases>
-    <!-- One per release, newest first (task desktop-release-notes adds it). -->
-    <release version="1.3.1" date="2026-12-15">
+    <!-- One per release, newest first; add it when releasing. -->
+    <release version="1.4.0" date="2026-12-15">
       <description>
-        <p>Prva verzija aplikacije za računar: povezivanje sa serverom, preuzimanja u fasciklu Preuzimanja i skeniranje kamerom.</p>
+        <p>Prva verzija aplikacije za računar: povezivanje sa serverom, skeniranje kamerom, preuzimanja u fasciklu Preuzimanja, obaveštenja na računaru, ikonica pored sata, pokretanje pri prijavi i sitnis:// linkovi.</p>
       </description>
     </release>
   </releases>
