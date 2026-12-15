@@ -4,7 +4,7 @@
 # pkgver and the checksum for a release; publish with makepkg
 # --printsrcinfo > .SRCINFO and a push to the AUR.
 pkgname=sitnis-desktop-bin
-pkgver=1.3.1
+pkgver=1.4.0
 pkgrel=1
 pkgdesc='Troškovi domaćinstva iz fiskalnih računa: aplikacija za računar za vaš Sitniš server'
 arch=('x86_64')
@@ -18,7 +18,7 @@ provides=('sitnis-desktop')
 conflicts=('sitnis-desktop')
 # The release's .deb, as `task desktop:release` names it.
 source=("https://github.com/dusnm/sitnis/releases/download/v${pkgver}/sitnis-desktop_${pkgver}_linux_amd64.deb")
-sha256sums=('SKIP')
+sha256sums=('083ba44a788d11d8f08530c39d115846564f587e2ed87f02c54c1c90c5b52d8b')
 package() {
   bsdtar -xf data.tar.gz -C "${pkgdir}"
   install -Dm644 "${pkgdir}/usr/share/doc/sitnis-desktop/copyright" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE" 2>/dev/null || true
