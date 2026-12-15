@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"sitnis/pkg/dto"
+	dtosubs "sitnis/pkg/dto/subscriptions"
 	"sitnis/pkg/models"
 	"sitnis/pkg/plan"
 )
@@ -246,24 +247,35 @@ type Obligation struct {
 // ObligationSum is what is left to pay in one currency, fees included.
 type ObligationSum struct {
 	Currency string `json:"currency" example:"RSD"`
-	// Remaining is all of it, ThisMonth what falls due this month in
-	// Belgrade (cheques not cashed yet included), in minor units.
+	// Remaining is all that is left of the installments, ThisMonth what
+	// falls due this month in Belgrade (cheques not cashed yet and the
+	// active subscriptions' charges included), in minor units.
 	Remaining int64 `json:"remaining" example:"4545000"`
 	ThisMonth int64 `json:"this_month" example:"505000"`
+	// SubscriptionsMonthly is what the active subscriptions cost a month;
+	// they have no end, so they aren't in Remaining.
+	SubscriptionsMonthly int64 `json:"subscriptions_monthly" example:"119900"`
 } //	@name	ObligationSum
 
 // Obligations is the body of GET /api/v1/obligations.
 type Obligations struct {
 	// Installments are the open installments, soonest first.
 	Installments []Obligation `json:"installments"`
+	// Subscriptions are the household's subscriptions (see GET
+	// /api/v1/subscriptions): active, soonest charge first, then
+	// cancelled.
+	Subscriptions []dtosubs.Subscription `json:"subscriptions"`
 	// Sums are by currency, the largest first.
 	Sums []ObligationSum `json:"sums"`
 } //	@name	Obligations
 
-// FromObligations converts open installments and their sums for an API
-// response.
-func FromObligations(list []models.Obligation, sums []models.ObligationSum) Obligations {
-	out := Obligations{Installments: make([]Obligation, 0, len(list)), Sums: make([]ObligationSum, 0, len(sums))}
+// FromObligations converts open installments, subscriptions and their
+// sums for an API response.
+func FromObligations(list []models.Obligation, subs []models.Subscription, sums []models.ObligationSum) Obligations {
+	out := Obligations{
+		Installments: make([]Obligation, 0, len(list)), Subscriptions: dtosubs.FromModels(subs),
+		Sums: make([]ObligationSum, 0, len(sums)),
+	}
 	for _, o := range list {
 		out.Installments = append(out.Installments, Obligation{
 			ExpenseID: dto.FormatID(o.ExpenseID), OwnerID: dto.FormatID(o.OwnerID), Merchant: o.Merchant, Currency: o.Currency,
@@ -274,7 +286,8 @@ func FromObligations(list []models.Obligation, sums []models.ObligationSum) Obli
 	}
 
 	for _, s := range sums {
-		out.Sums = append(out.Sums, ObligationSum{Currency: s.Currency, Remaining: int64(s.Remaining), ThisMonth: int64(s.ThisMonth)})
+		out.Sums = append(out.Sums, ObligationSum{Currency: s.Currency, Remaining: int64(s.Remaining), ThisMonth: int64(s.ThisMonth),
+			SubscriptionsMonthly: int64(s.SubscriptionsMonthly)})
 	}
 
 	return out

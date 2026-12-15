@@ -104,15 +104,23 @@ func Schedule(total, fee int64, weights []int64) (amounts, fees []int64) {
 // of the month, clamped to the month's last day: from 31 January, 28 (or
 // 29) February, then 31 March.
 func Monthly(first time.Time, count int) []time.Time {
-	y, m, d := first.Date()
 	out := make([]time.Time, 0, max(count, 0))
 	for k := range count {
-		month := time.Date(y, m+time.Month(k), 1, 0, 0, 0, 0, time.UTC)
-		last := month.AddDate(0, 1, -1).Day()
-		out = append(out, month.AddDate(0, 0, min(d, last)-1))
+		out = append(out, AddMonths(first, k))
 	}
 
 	return out
+}
+
+// AddMonths returns the date k months after anchor, on the same day of
+// the month clamped to that month's last day, as midnight UTC: 31 January
+// and 1 month is 28 (or 29) February, and 2 months 31 March.
+func AddMonths(anchor time.Time, k int) time.Time {
+	y, m, d := anchor.Date()
+	month := time.Date(y, m+time.Month(k), 1, 0, 0, 0, 0, time.UTC)
+	last := month.AddDate(0, 1, -1).Day()
+
+	return month.AddDate(0, 0, min(d, last)-1)
 }
 
 // Scale gives one member's share of a plan's parts (installment amounts,

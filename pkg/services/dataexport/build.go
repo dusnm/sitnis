@@ -34,6 +34,7 @@ const (
 	FileDevices       = "uredjaji.json"
 	FileNotifications = "obavestenja.json"
 	FileInvites       = "pozivnice.json"
+	FileSubscriptions = "pretplate.json"
 	FilePhoto         = "fotografija.jpg"
 	// DirReports holds the monthly reports, as YYYY-MM.pdf.
 	DirReports = "izvestaji/"
@@ -96,6 +97,7 @@ func (s *Service) write(ctx context.Context, w io.Writer, d repo.Data) error {
 		{FileDevices, jsonFile(devicesOf(d))},
 		{FileNotifications, jsonFile(notificationsOf(d.Notifications))},
 		{FileInvites, jsonFile(invitesOf(d.Invites))},
+		{FileSubscriptions, jsonFile(subscriptionsOf(d.Recurring))},
 	}
 
 	for _, file := range files {
@@ -601,6 +603,37 @@ func invitesOf(list []repo.Invite) []Invite {
 		out = append(out, Invite{
 			Role: in.Role, CreatedAt: stamp(in.CreatedAt), Used: !in.UsedAt.IsZero(),
 			UsedAt: stamp(in.UsedAt), RevokedAt: stamp(in.RevokedAt),
+		})
+	}
+
+	return out
+}
+
+// Subscription is an entry of pretplate.json.
+type Subscription struct {
+	// Role is owner, or added_for one the user added for another member.
+	Role   string `json:"role"`
+	Owner  string `json:"owner"`
+	Name   string `json:"name"`
+	Amount int64  `json:"amount"`
+	// AmountText is Amount in the currency's units, e.g. "1199.00".
+	AmountText string `json:"amount_text"`
+	Currency   string `json:"currency"`
+	Period     string `json:"period"`
+	Months     int    `json:"months,omitempty"`
+	NextDueOn  string `json:"next_due_on"`
+	Website    string `json:"website,omitempty"`
+	Cancelled  string `json:"cancelled_at,omitempty"`
+	CreatedAt  string `json:"created_at"`
+}
+
+func subscriptionsOf(list []repo.Recurring) []Subscription {
+	out := []Subscription{}
+	for _, r := range list {
+		out = append(out, Subscription{
+			Role: r.Role, Owner: r.OwnerName, Name: r.Name, Amount: r.Amount, AmountText: decimal(r.Amount, r.Currency),
+			Currency: r.Currency, Period: r.Period, Months: r.Months, NextDueOn: r.NextDueOn.Format(time.DateOnly),
+			Website: r.Website, Cancelled: stamp(r.CancelledAt), CreatedAt: stamp(r.CreatedAt),
 		})
 	}
 

@@ -54,6 +54,24 @@ func (f *fakeService) Obligations(_ context.Context, _ models.Scope, owner pgtyp
 		[]models.ObligationSum{{Currency: "RSD", Remaining: 6060000, ThisMonth: 505000}}, nil
 }
 
+// fakeSubscriptions adds a monthly subscription of 1.199 RSD, charged
+// once more this month, to the obligations.
+type fakeSubscriptions struct{}
+
+func (fakeSubscriptions) Obligations(_ context.Context, _ models.Scope, owner pgtype.UUID, sums []models.ObligationSum) (
+	[]models.Subscription, []models.ObligationSum, error,
+) {
+	for i := range sums {
+		sums[i].ThisMonth += 119900
+		sums[i].SubscriptionsMonthly += 119900
+	}
+
+	day := time.Date(2027, 1, 20, 0, 0, 0, 0, time.UTC)
+
+	return []models.Subscription{{ID: models.NewID(), OwnerID: owner, Name: "Netflix", Amount: 119900, Currency: "RSD",
+		Period: "monthly", AnchorOn: day, NextDueOn: day}}, sums, nil
+}
+
 func TestPlanStatuses(t *testing.T) {
 	e := storedExpense()
 	id := e.ID.String()
@@ -147,15 +165,22 @@ func TestSetPlanBody(t *testing.T) {
 				Count     int    `json:"count"`
 				LastDueOn string `json:"last_due_on"`
 			} `json:"installments"`
+			Subscriptions []struct {
+				Name          string `json:"name"`
+				NextDueOn     string `json:"next_due_on"`
+				MonthlyAmount int64  `json:"monthly_amount"`
+			} `json:"subscriptions"`
 			Sums []struct {
-				Remaining int64 `json:"remaining"`
-				ThisMonth int64 `json:"this_month"`
+				Remaining            int64 `json:"remaining"`
+				ThisMonth            int64 `json:"this_month"`
+				SubscriptionsMonthly int64 `json:"subscriptions_monthly"`
 			} `json:"sums"`
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil || s.gotOwnerFilter != s.stored.ID ||
 		len(list.Data.Installments) != 1 || list.Data.Installments[0].Count != 12 || list.Data.Installments[0].LastDueOn != "2027-12-15" ||
-		list.Data.Sums[0].ThisMonth != 505000 {
+		len(list.Data.Subscriptions) != 1 || list.Data.Subscriptions[0].NextDueOn != "2027-01-20" || list.Data.Subscriptions[0].MonthlyAmount != 119900 ||
+		list.Data.Sums[0].ThisMonth != 505000+119900 || list.Data.Sums[0].Remaining != 6060000 || list.Data.Sums[0].SubscriptionsMonthly != 119900 {
 		t.Fatalf("obligations %s: %v", rec.Body.String(), err)
 	}
 }

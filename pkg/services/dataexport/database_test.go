@@ -67,6 +67,8 @@ func TestNoSecrets(t *testing.T) {
 	exec(`INSERT INTO push_subscriptions (user_id, session_id, endpoint, p256dh, auth)
 		VALUES ($1, $2, 'https://fcm.googleapis.com/fcm/send/endpoint-secret', 'p256dh-key-secret', 'auth-secret-value')`, u.ID, session)
 	exec(`INSERT INTO registration_invites (code_hash, created_by) VALUES (decode($1, 'hex'), $2)`, invite, u.ID)
+	exec(`INSERT INTO subscriptions (household_id, owner_id, added_by, name, amount, period, months, anchor_on, next_due_on, website, icon_status)
+		VALUES ($1, $1, $1, 'Teretana', 400000, 'months', 3, '2027-01-15', '2027-01-15', 'https://gym.example', 'pending')`, u.ID)
 
 	svc := New(Deps{Store: repo.New(tx), Files: &files{m: map[string][]byte{}}, Logger: slog.New(slog.DiscardHandler)})
 
@@ -85,8 +87,9 @@ func TestNoSecrets(t *testing.T) {
 	z := unzip(t, buf.Bytes())
 
 	if !strings.Contains(string(z[FileProfile]), u.Email) || !strings.Contains(string(z[FileSessions]), "192.0.2.7") ||
-		!strings.Contains(string(z[FileDevices]), "fcm.googleapis.com") || !strings.Contains(string(z[FileInvites]), `"created"`) {
-		t.Fatalf("data missing:\n%s\n%s\n%s", z[FileProfile], z[FileSessions], z[FileDevices])
+		!strings.Contains(string(z[FileDevices]), "fcm.googleapis.com") || !strings.Contains(string(z[FileInvites]), `"created"`) ||
+		!strings.Contains(string(z[FileSubscriptions]), `"amount_text": "4000.00"`) || !strings.Contains(string(z[FileSubscriptions]), `"months": 3`) {
+		t.Fatalf("data missing:\n%s\n%s\n%s\n%s", z[FileProfile], z[FileSessions], z[FileDevices], z[FileSubscriptions])
 	}
 
 	secrets := []string{

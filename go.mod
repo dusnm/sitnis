@@ -10,6 +10,8 @@ require (
 	github.com/golang-jwt/jwt/v5 v5.3.1
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/signintech/gopdf v0.38.7
+	github.com/srwiley/oksvg v0.1.0
+	github.com/srwiley/rasterx v0.0.0-20261128054241-78f2104be592
 	github.com/swaggo/http-swagger/v2 v2.0.2
 	github.com/xuri/excelize/v2 v2.11.1
 	golang.org/x/crypto v0.59.0

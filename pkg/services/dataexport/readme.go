@@ -33,6 +33,9 @@ Iznosi su u najmanjim jedinicama valute (para, cent): 125050 RSD je
                      servisa) i podešavanja prikaza po uređaju
   obavestenja.json   obaveštenja u vašem sandučetu
   pozivnice.json     pozivnice za registraciju koje ste napravili ili iskoristili
+  pretplate.json     pretplate koje su vaše ili ste ih dodali drugim članovima:
+                     iznos, koliko često se naplaćuju, sledeća naplata,
+                     sajt i da li su otkazane
   izvestaji/         mesečni izveštaji (PDF), po mesecu
   fotografija.jpg    profilna fotografija, ako je imate
 
@@ -67,6 +70,9 @@ is 1,250.50 RSD. Times are UTC (RFC 3339).
                      host only) and each device's display settings
   obavestenja.json   your inbox
   pozivnice.json     registration invites you made or used
+  pretplate.json     subscriptions that are yours or that you added for other
+                     members: amount, how often they are charged, the next
+                     charge, website and whether they are cancelled
   izvestaji/         monthly reports (PDF), by month
   fotografija.jpg    your profile photo, if you have one
 

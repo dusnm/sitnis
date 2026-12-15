@@ -66,6 +66,9 @@ type Expense struct {
 	// Plan is how the expense is paid over time; nil when it was paid
 	// at once, when it was issued.
 	Plan *Plan
+	// SubscriptionID is the subscription this expense is a charge of;
+	// invalid for any other expense, and once it is deleted.
+	SubscriptionID pgtype.UUID
 }
 
 // Plan is an expense paid over time, in installments that add up to its
@@ -162,6 +165,10 @@ type ObligationSum struct {
 	Currency  string
 	Remaining Amount
 	ThisMonth Amount
+	// SubscriptionsMonthly is what the active subscriptions cost a month;
+	// their charges this month are in ThisMonth, not in Remaining, which
+	// they have no end of.
+	SubscriptionsMonthly Amount
 }
 
 // Split is a bill divided among household members. Each member's part

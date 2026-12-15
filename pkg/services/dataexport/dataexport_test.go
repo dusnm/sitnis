@@ -283,7 +283,7 @@ func TestBuildAndAnnounce(t *testing.T) {
 
 	want := []string{
 		FileReadme, FileCategories, FileExpenses, FilePhoto, DirReports + "2026-11.pdf", FileNotifications,
-		FileInvites, FileProfile, FileSessions, FileItems, FileDevices,
+		FileInvites, FileProfile, FileSessions, FileItems, FileDevices, FileSubscriptions,
 	}
 	slices.Sort(want)
 	if !slices.Equal(names, want) {

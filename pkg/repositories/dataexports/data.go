@@ -25,6 +25,26 @@ type Data struct {
 	Notifications []Notification
 	Invites       []Invite
 	Reports       []Report
+	// Recurring are the subscriptions (recurring payments) the user owns
+	// or added; Subscriptions are push subscriptions.
+	Recurring []Recurring
+}
+
+// Recurring is a subscription, a recurring payment.
+type Recurring struct {
+	// Role is RoleOwner, or RoleAddedFor for one the user added for
+	// another member.
+	Role        string
+	OwnerName   string
+	Name        string
+	Amount      int64
+	Currency    string
+	Period      string
+	Months      int
+	NextDueOn   time.Time
+	Website     string
+	CancelledAt time.Time
+	CreatedAt   time.Time
 }
 
 // Profile is the user's account.
@@ -213,7 +233,7 @@ func (r *Repository) Data(ctx context.Context, userID pgtype.UUID) (Data, error)
 	err := repositories.InTx(ctx, r.db, func(tx pgx.Tx) error {
 		for _, read := range []func(context.Context, pgx.Tx, pgtype.UUID, *Data) error{
 			profile, expenseList, items, categories, sessionList, subscriptions, deviceSettings,
-			notificationList, invites, reports,
+			notificationList, invites, reports, recurring,
 		} {
 			if err := read(ctx, tx, userID, &d); err != nil {
 				return err
@@ -504,6 +524,33 @@ func invites(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, d *Data) error 
 		in.UsedAt, in.RevokedAt = used.Time, revoked.Time
 
 		return in, err
+	})
+
+	return err
+}
+
+// recurring reads the subscriptions the user owns or added for others.
+func recurring(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, d *Data) error {
+	rows, err := tx.Query(ctx, `
+		SELECT CASE WHEN s.owner_id = $1 THEN '`+RoleOwner+`' ELSE '`+RoleAddedFor+`' END, o.display_name,
+			s.name, s.amount, s.currency, s.period, COALESCE(s.months, 0), s.next_due_on, COALESCE(s.website, ''),
+			s.cancelled_at, s.created_at
+		FROM subscriptions s JOIN users o ON o.id = s.owner_id
+		WHERE s.owner_id = $1 OR s.added_by = $1
+		ORDER BY s.created_at, s.id`, userID)
+	if err != nil {
+		return err
+	}
+
+	d.Recurring, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (Recurring, error) {
+		var r Recurring
+		var next pgtype.Date
+		var cancelled pgtype.Timestamptz
+		err := row.Scan(&r.Role, &r.OwnerName, &r.Name, &r.Amount, &r.Currency, &r.Period, &r.Months, &next, &r.Website,
+			&cancelled, &r.CreatedAt)
+		r.NextDueOn, r.CancelledAt = next.Time, cancelled.Time
+
+		return r, err
 	})
 
 	return err

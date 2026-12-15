@@ -54,7 +54,7 @@ func pathID(r *http.Request) (pgtype.UUID, error) {
 // List handles GET /api/v1/categories.
 //
 //	@Summary		List categories
-//	@Description	Your household's categories, shared by its members, with how many items each has: the coded ones (code 1-38) in code order, then the household's own by name.
+//	@Description	Your household's categories, shared by its members, with how many items each has: the coded ones (code 1-39) in code order, then the household's own by name.
 //	@Tags			categories
 //	@Produce		json
 //	@Security		BearerAuth

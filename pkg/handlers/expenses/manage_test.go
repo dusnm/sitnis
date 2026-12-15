@@ -171,7 +171,7 @@ func manageRouter(s expenses.Service, p auth.Principal) *sienna.Router {
 		api.Put("/expenses/{id}/plan", expenses.SetPlan(s))
 		api.Delete("/expenses/{id}/plan", expenses.DeletePlan(s))
 		api.Patch("/expenses/{id}/plan/installments/{n}", expenses.SetInstallment(s))
-		api.Get("/obligations", expenses.Obligations(s))
+		api.Get("/obligations", expenses.Obligations(s, fakeSubscriptions{}))
 	})
 
 	return r

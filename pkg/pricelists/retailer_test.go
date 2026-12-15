@@ -44,7 +44,7 @@ func TestRegistry(t *testing.T) {
 func TestLoadRetailersRefuses(t *testing.T) {
 	for name, js := range map[string]string{
 		"duplicate key":     `[{"key":"a","dataset":"1","format":"csv","layout":"single-category","columns":{"name":"N"},"code":1},{"key":"a","dataset":"2","format":"csv","layout":"single-category","columns":{"name":"N"},"code":1}]`,
-		"invalid code":      `[{"key":"a","dataset":"1","format":"csv","layout":"single-category","columns":{"name":"N"},"code":39}]`,
+		"invalid code":      `[{"key":"a","dataset":"1","format":"csv","layout":"single-category","columns":{"name":"N"},"code":40}]`,
 		"bad category code": `[{"key":"a","dataset":"1","format":"csv","layout":"own-categories","columns":{"name":"N","category":"C"},"categories":{"X":0}}]`,
 		"dataset and org":   `[{"key":"a","dataset":"1","organization":"2","format":"csv","layout":"government"}]`,
 		"unknown field":     `[{"key":"a","dataset":"1","format":"csv","layout":"government","extra":1}]`,

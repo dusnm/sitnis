@@ -101,6 +101,11 @@ func Serve(res container.Resources, version string, _ []string) int {
 	// 09:00 Belgrade, and soon after a start later in the day).
 	c.ChequeRemindersScheduler().Start()
 
+	// Make subscriptions' charges into expenses (daily, 06:00 Belgrade,
+	// and soon after a start later in the day), and fetch their icons.
+	c.SubscriptionScheduler().Start()
+	c.SubscriptionIcons().Start()
+
 	// Send queued email (verification links, notifications).
 	if c.Config.SMTP.Enabled() {
 		c.EmailWorker().Start()

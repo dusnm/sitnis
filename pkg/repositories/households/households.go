@@ -334,6 +334,12 @@ func move(ctx context.Context, tx pgx.Tx, userID, from, to pgtype.UUID) error {
 		return err
 	}
 
+	// Their subscriptions go with them, and charge into to from now on.
+	if _, err := tx.Exec(ctx, `
+		UPDATE subscriptions SET household_id = $3 WHERE owner_id = $1 AND household_id = $2`, userID, from, to); err != nil {
+		return err
+	}
+
 	if len(olds) > 0 {
 		if _, err := tx.Exec(ctx, `
 			UPDATE expense_items i SET category_id = m.new

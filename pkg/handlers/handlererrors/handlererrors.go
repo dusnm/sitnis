@@ -24,6 +24,7 @@ import (
 	ratesvc "sitnis/pkg/services/rates"
 	"sitnis/pkg/services/receipts"
 	"sitnis/pkg/services/reports"
+	"sitnis/pkg/services/subscriptions"
 	"sitnis/pkg/services/users"
 )
 
@@ -103,6 +104,13 @@ var rules = []rule{
 	{expenses.ErrSplitNotAllowed, http.StatusUnprocessableEntity, "A refund can't be split.", "split_not_allowed"},
 	{expenses.ErrPlanInvalid, http.StatusUnprocessableEntity, "Give 1 to 36 installments, with amounts that add up to the total or none.", "plan_invalid"},
 	{expenses.ErrPlanNotAllowed, http.StatusUnprocessableEntity, "A refund can't be paid in installments.", "plan_not_allowed"},
+	{subscriptions.ErrNotFound, http.StatusNotFound, "The subscription was not found.", "subscription_not_found"},
+	{subscriptions.ErrNoIcon, http.StatusNotFound, "The subscription has no icon.", "no_icon"},
+	{subscriptions.ErrInvalid, http.StatusUnprocessableEntity, "Give the subscription a name, a positive amount, a display currency and a period.", "validation_error"},
+	{subscriptions.ErrPastDate, http.StatusUnprocessableEntity, "The next charge must be today or later.", "past_date"},
+	{subscriptions.ErrOwnerNotMember, http.StatusUnprocessableEntity, "The subscription's owner must be a member of your household.", "owner_not_member"},
+	{subscriptions.ErrCancelled, http.StatusConflict, "The subscription is cancelled; resume it first.", "subscription_cancelled"},
+	{subscriptions.ErrNotCancelled, http.StatusConflict, "The subscription isn't cancelled.", "subscription_active"},
 	{auth.ErrConfirmationRequired, http.StatusUnprocessableEntity, "To delete the account, type the confirmation phrase exactly.", "confirmation_required"},
 	{auth.ErrExportPending, http.StatusConflict, "Your data is still being prepared; you can delete the account once it's ready.", "export_pending"},
 	{auth.ErrGiveToNotMember, http.StatusUnprocessableEntity, "Expenses can only be given to another member of your household.", "owner_not_member"},

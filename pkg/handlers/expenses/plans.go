@@ -22,6 +22,13 @@ type Planner interface {
 	Obligations(ctx context.Context, s models.Scope, owner pgtype.UUID) ([]models.Obligation, []models.ObligationSum, error)
 }
 
+// Subscriptions adds subscriptions to the obligations;
+// *services/subscriptions.Service implements it.
+type Subscriptions interface {
+	Obligations(ctx context.Context, sc models.Scope, owner pgtype.UUID, sums []models.ObligationSum) (
+		[]models.Subscription, []models.ObligationSum, error)
+}
+
 // SetPlan handles PUT /api/v1/expenses/{id}/plan.
 //
 //	@Summary		Pay an expense in installments
@@ -144,7 +151,7 @@ func SetInstallment(svc Planner) sienna.HandlerFunc {
 // Obligations handles GET /api/v1/obligations.
 //
 //	@Summary		List what's left to pay
-//	@Description	The household's open installments of payment plans, soonest first: due today or later, and cheques marked as not cashed yet. Each names its expense, which installment of how many it is, its date, amount and fee, and when its plan ends. sums are what's left to pay by currency, in all and this month (Belgrade), fees included. With owner_id, only plans of expenses that member has a part of, with their part of each installment.
+//	@Description	The household's open installments of payment plans, soonest first: due today or later, and cheques marked as not cashed yet. Each names its expense, which installment of how many it is, its date, amount and fee, and when its plan ends. subscriptions are the household's subscriptions, active and cancelled (see GET /api/v1/subscriptions). sums are what's left to pay by currency: remaining of the installments, fees included; this_month what falls due this month (Belgrade), the active subscriptions' charges included; subscriptions_monthly what the subscriptions cost a month. With owner_id, only plans of expenses that member has a part of, with their part of each installment, and that member's subscriptions.
 //	@Tags			expenses
 //	@Produce		json
 //	@Security		BearerAuth
@@ -153,7 +160,7 @@ func SetInstallment(svc Planner) sienna.HandlerFunc {
 //	@Failure		401			{object}	apidoc.Problem	"Not signed in"
 //	@Failure		422			{object}	apidoc.Problem	"Invalid owner_id (code validation_error)"
 //	@Router			/api/v1/obligations [get]
-func Obligations(svc Planner) sienna.HandlerFunc {
+func Obligations(svc Planner, subs Subscriptions) sienna.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) error {
 		sc, err := scope(r)
 		if err != nil {
@@ -170,6 +177,11 @@ func Obligations(svc Planner) sienna.HandlerFunc {
 			return handlererrors.Map(err)
 		}
 
-		return sienna.OK(w, dtoexpenses.FromObligations(list, sums))
+		subscribed, sums, err := subs.Obligations(r.Context(), sc, owner, sums)
+		if err != nil {
+			return handlererrors.Map(err)
+		}
+
+		return sienna.OK(w, dtoexpenses.FromObligations(list, subscribed, sums))
 	}
 }

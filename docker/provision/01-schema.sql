@@ -225,10 +225,10 @@ CREATE TABLE categories (
     household_id  uuid NOT NULL REFERENCES households (id) ON DELETE CASCADE,
     name          text NOT NULL,
     -- The taxonomy category (pkg/taxonomy: 1-25 the retail price lists'
-    -- government categories, 26-38 sitnis's own) this category stands
+    -- government categories, 26-39 sitnis's own) this category stands
     -- for, kept when it is renamed: items automatically categorized with
     -- that code land here. NULL for the household's own.
-    code          smallint CHECK (code BETWEEN 1 AND 38),
+    code          smallint CHECK (code BETWEEN 1 AND 39),
     -- The group it is counted in for statistics, of the same household.
     -- Checked at the end of the transaction, so a household move can
     -- remap groups and categories together.
@@ -241,6 +241,51 @@ CREATE TABLE categories (
         DEFERRABLE INITIALLY DEFERRED
 );
 CREATE INDEX categories_group_idx ON categories (group_id);
+
+-- A recurring payment that never ends by itself (Netflix, a gym, an
+-- insurance policy): every period it becomes an expense of its owner, by
+-- the daily charge job (pkg/services/subscriptions), until it is
+-- cancelled. period is 'weekly', 'monthly', 'months' (every `months`
+-- months, 2 to 24) or 'yearly'. Charges are counted from anchor_on, so a
+-- monthly one from 31 January falls on 28 February, then 31 March;
+-- next_due_on is the next charge, a date in Belgrade. A cancelled
+-- subscription (cancelled_at) is no longer charged but stays listed,
+-- until it is resumed or deleted. website is the service's address;
+-- icon_key the stored icon fetched from it (pkg/favicon) and icon_status
+-- how fetching it went, NULL exactly when there is no website. It moves
+-- with its owner between households. Server-only, not synced.
+CREATE TABLE subscriptions (
+    id              uuid PRIMARY KEY DEFAULT uuidv7(),
+    household_id    uuid NOT NULL REFERENCES households (id) ON DELETE CASCADE,
+    owner_id        uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    added_by        uuid REFERENCES users (id) ON DELETE SET NULL,
+    name            text NOT NULL CHECK (length(btrim(name)) BETWEEN 1 AND 100),
+    amount          bigint NOT NULL CHECK (amount > 0),
+    currency        char(3) NOT NULL DEFAULT 'RSD' CHECK (currency ~ '^[A-Z]{3}$'),
+    period          text NOT NULL CHECK (period IN ('weekly', 'monthly', 'months', 'yearly')),
+    months          smallint CHECK (months BETWEEN 2 AND 24),
+    anchor_on       date NOT NULL,
+    next_due_on     date NOT NULL,
+    cancelled_at    timestamptz,
+    website         text CHECK (website ~ '^https?://' AND length(website) <= 2048),
+    icon_key        text,
+    icon_status     text CHECK (icon_status IN ('pending', 'ready', 'failed')),
+    icon_fetched_at timestamptz,
+    created_at      timestamptz NOT NULL DEFAULT now(),
+    CHECK ((period = 'months') = (months IS NOT NULL)),
+    CHECK ((website IS NULL) = (icon_status IS NULL)),
+    CHECK (icon_key IS NULL OR icon_status = 'ready'),
+    -- Target for expenses' same-household foreign key.
+    UNIQUE (id, household_id),
+    -- The owner is a member of the household; checked at the end of the
+    -- transaction, so a household move can update both.
+    FOREIGN KEY (owner_id, household_id) REFERENCES household_members (user_id, household_id)
+        DEFERRABLE INITIALLY DEFERRED
+);
+CREATE INDEX subscriptions_household_idx ON subscriptions (household_id);
+CREATE INDEX subscriptions_owner_idx ON subscriptions (owner_id);
+CREATE INDEX subscriptions_due_idx ON subscriptions (next_due_on) WHERE cancelled_at IS NULL;
+CREATE INDEX subscriptions_icon_pending_idx ON subscriptions (id) WHERE icon_status = 'pending';
 
 CREATE TABLE expenses (
     id              uuid PRIMARY KEY DEFAULT uuidv7(),
@@ -285,6 +330,12 @@ CREATE TABLE expenses (
     -- doesn't say, and for manual entries.
     payment_methods text[] CHECK (payment_methods <@
         ARRAY['card', 'cheque', 'cash', 'instant', 'transfer', 'voucher', 'other']),
+    -- The subscription this expense is a charge of, and the date it fell
+    -- due; NULL for every other expense, and once the subscription is
+    -- deleted. A charge is made once per date.
+    subscription_id     uuid REFERENCES subscriptions (id) ON DELETE SET NULL,
+    subscription_due_on date,
+    UNIQUE (subscription_id, subscription_due_on),
     -- Unique per owner, so joining a household never conflicts; imports
     -- also refuse an invoice the household already has.
     UNIQUE (owner_id, invoice_number),
@@ -427,7 +478,7 @@ CREATE TABLE price_list_products (
     -- productname.Normalize(name).Key
     name_key  text NOT NULL CHECK (name_key <> ''),
     -- pkg/taxonomy code.
-    code      smallint NOT NULL CHECK (code BETWEEN 1 AND 38),
+    code      smallint NOT NULL CHECK (code BETWEEN 1 AND 39),
     UNIQUE NULLS NOT DISTINCT (source, gtin, name_key, code)
 );
 CREATE INDEX price_list_products_gtin_idx ON price_list_products (gtin) WHERE gtin IS NOT NULL;

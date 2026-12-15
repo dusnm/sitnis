@@ -187,6 +187,63 @@ definitions:
     - merchant
     - total
     type: object
+  CreateSubscriptionRequest:
+    properties:
+      amount:
+        description: 'Amount is one charge, in minor units: para for dinars.'
+        example: 119900
+        type: integer
+      currency:
+        default: RSD
+        description: Currency is one of the display currencies; RSD when absent.
+        enum:
+        - RSD
+        - EUR
+        - USD
+        - CHF
+        - GBP
+        example: RSD
+        type: string
+      months:
+        description: 'Months is N for period "months": every N months, 2 to 24.'
+        example: 3
+        type: integer
+      name:
+        example: Netflix
+        type: string
+      next_due_on:
+        description: |-
+          NextDueOn is the first charge, today or later (in Belgrade);
+          charges already paid aren't made.
+        example: "2027-01-15"
+        format: date
+        type: string
+      owner_id:
+        description: |-
+          OwnerID is the member whose expenses its charges become; the
+          signed-in user when absent.
+        format: uuid
+        type: string
+      period:
+        enum:
+        - weekly
+        - monthly
+        - months
+        - yearly
+        example: monthly
+        type: string
+      website:
+        description: |-
+          Website is the service's address ("netflix.com" is read as
+          https://netflix.com); its icon is fetched in the background.
+        example: netflix.com
+        type: string
+    required:
+    - amount
+    - name
+    - next_due_on
+    - period
+    type: object
   DataExport:
     properties:
       expires_at:
@@ -389,6 +446,12 @@ definitions:
         description: |-
           Split is how the bill is divided among household members; absent
           when it isn't.
+      subscription_id:
+        description: |-
+          SubscriptionID is the subscription this expense is a charge of;
+          absent for any other expense, and once it is deleted.
+        format: uuid
+        type: string
       tax_id:
         type: string
       total:
@@ -940,9 +1003,16 @@ definitions:
         type: string
       remaining:
         description: |-
-          Remaining is all of it, ThisMonth what falls due this month in
-          Belgrade (cheques not cashed yet included), in minor units.
+          Remaining is all that is left of the installments, ThisMonth what
+          falls due this month in Belgrade (cheques not cashed yet and the
+          active subscriptions' charges included), in minor units.
         example: 4545000
+        type: integer
+      subscriptions_monthly:
+        description: |-
+          SubscriptionsMonthly is what the active subscriptions cost a month;
+          they have no end, so they aren't in Remaining.
+        example: 119900
         type: integer
       this_month:
         example: 505000
@@ -954,6 +1024,14 @@ definitions:
         description: Installments are the open installments, soonest first.
         items:
           $ref: '#/definitions/Obligation'
+        type: array
+      subscriptions:
+        description: |-
+          Subscriptions are the household's subscriptions (see GET
+          /api/v1/subscriptions): active, soonest charge first, then
+          cancelled.
+        items:
+          $ref: '#/definitions/Subscription'
         type: array
       sums:
         description: Sums are by currency, the largest first.
@@ -1268,6 +1346,18 @@ definitions:
     required:
     - password
     - token
+    type: object
+  ResumeSubscriptionRequest:
+    properties:
+      next_due_on:
+        description: |-
+          NextDueOn is the next charge, today or later; the schedule counts
+          from it.
+        example: "2027-01-15"
+        format: date
+        type: string
+    required:
+    - next_due_on
     type: object
   Session:
     properties:
@@ -1736,6 +1826,84 @@ definitions:
           $ref: '#/definitions/StatsRateUsed'
         type: array
     type: object
+  Subscription:
+    properties:
+      added_by:
+        description: AddedBy is who added it; absent once they deleted their account.
+        format: uuid
+        type: string
+      amount:
+        description: Amount is one charge, in minor units of Currency.
+        example: 119900
+        type: integer
+      cancelled_at:
+        description: CancelledAt is when it was cancelled; absent while it is charged.
+        format: date-time
+        type: string
+      created_at:
+        format: date-time
+        type: string
+      currency:
+        example: RSD
+        type: string
+      icon_status:
+        description: |-
+          IconStatus says how fetching its icon from Website went: pending
+          while it is fetched, ready when GET /api/v1/subscriptions/{id}/icon
+          has it, failed when it couldn't be (clients show a globe). Absent
+          without a website.
+        enum:
+        - pending
+        - ready
+        - failed
+        type: string
+      icon_version:
+        description: |-
+          IconVersion, when the icon is ready, changes when it does: ask for
+          the icon with ?v=<icon_version> to let the browser keep it.
+        type: string
+      id:
+        format: uuid
+        type: string
+      monthly_amount:
+        description: |-
+          MonthlyAmount is what it costs a month, in minor units: a twelfth
+          of a yearly one, 52/12 of a weekly one.
+        example: 119900
+        type: integer
+      months:
+        example: 3
+        type: integer
+      name:
+        description: Name is the service, and the merchant of its charges' expenses.
+        example: Netflix
+        type: string
+      next_due_on:
+        description: |-
+          NextDueOn is the next charge (a date in Belgrade); for a cancelled
+          subscription, the one it would have had.
+        example: "2027-01-15"
+        format: date
+        type: string
+      owner_id:
+        format: uuid
+        type: string
+      period:
+        description: |-
+          Period is how often it is charged; months is N for "months" (every
+          N months, 2 to 24), absent otherwise.
+        enum:
+        - weekly
+        - monthly
+        - months
+        - yearly
+        example: monthly
+        type: string
+      website:
+        description: Website is the service's address; absent when none was given.
+        example: https://www.netflix.com
+        type: string
+    type: object
   Sum:
     properties:
       count:
@@ -1885,6 +2053,48 @@ definitions:
     - issued_at
     - merchant
     - total
+    type: object
+  UpdateSubscriptionRequest:
+    properties:
+      amount:
+        description: Amount is what the next charges will be.
+        example: 129900
+        type: integer
+      currency:
+        enum:
+        - RSD
+        - EUR
+        - USD
+        - CHF
+        - GBP
+        type: string
+      months:
+        type: integer
+      name:
+        example: Netflix
+        type: string
+      next_due_on:
+        description: |-
+          NextDueOn moves the next charge, today or later; the schedule then
+          counts from it.
+        format: date
+        type: string
+      owner_id:
+        format: uuid
+        type: string
+      period:
+        description: |-
+          Period, with months for "months", changes how often it is charged,
+          counting from the next charge.
+        enum:
+        - weekly
+        - monthly
+        - months
+        - yearly
+        type: string
+      website:
+        description: Website "" removes it; a new one fetches its icon again.
+        type: string
     type: object
   UserAgentInfo:
     properties:
@@ -2761,7 +2971,7 @@ paths:
   /api/v1/categories:
     get:
       description: 'Your household''s categories, shared by its members, with how
-        many items each has: the coded ones (code 1-38) in code order, then the household''s
+        many items each has: the coded ones (code 1-39) in code order, then the household''s
         own by name.'
       produces:
       - application/json
@@ -4621,9 +4831,13 @@ paths:
       description: 'The household''s open installments of payment plans, soonest first:
         due today or later, and cheques marked as not cashed yet. Each names its expense,
         which installment of how many it is, its date, amount and fee, and when its
-        plan ends. sums are what''s left to pay by currency, in all and this month
-        (Belgrade), fees included. With owner_id, only plans of expenses that member
-        has a part of, with their part of each installment.'
+        plan ends. subscriptions are the household''s subscriptions, active and cancelled
+        (see GET /api/v1/subscriptions). sums are what''s left to pay by currency:
+        remaining of the installments, fees included; this_month what falls due this
+        month (Belgrade), the active subscriptions'' charges included; subscriptions_monthly
+        what the subscriptions cost a month. With owner_id, only plans of expenses
+        that member has a part of, with their part of each installment, and that member''s
+        subscriptions.'
       parameters:
       - description: Only this member's part
         format: uuid
@@ -5175,6 +5389,334 @@ paths:
       summary: Spending report
       tags:
       - stats
+  /api/v1/subscriptions:
+    get:
+      description: 'The household''s subscriptions: the active ones, soonest charge
+        first, then the cancelled ones, the latest cancelled first. With owner_id,
+        only that member''s.'
+      parameters:
+      - description: Only this member's
+        format: uuid
+        in: query
+        name: owner_id
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/Envelope'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/Subscription'
+                  type: array
+              type: object
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "422":
+          description: Invalid owner_id (code validation_error)
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: List subscriptions
+      tags:
+      - subscriptions
+    post:
+      consumes:
+      - application/json
+      description: 'Adds a recurring payment to your household: every week, month,
+        N months (2 to 24) or year, from next_due_on (today or later, in Belgrade),
+        a charge becomes an expense of its owner (you, or the member owner_id names),
+        with one item ("Pretplata 12/2026", "Pretplata 12/2026–02/2027", "Pretplata
+        2026" or "Pretplata 51. nedelja 2026") in the household''s Pretplate category.
+        Charges are made daily at 06:00; one due today is made at once. Charges already
+        paid aren''t made. With a website, its icon is fetched in the background:
+        icon_status is pending until it is ready or failed.'
+      parameters:
+      - description: Subscription
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/CreateSubscriptionRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/Subscription'
+              type: object
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "422":
+          description: Invalid body (code validation_error), a next charge in the
+            past (code past_date), or an owner who isn't a member (code owner_not_member)
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: Add a subscription
+      tags:
+      - subscriptions
+  /api/v1/subscriptions/{id}:
+    delete:
+      description: Deletes it, active or cancelled, with its icon. The expenses it
+        made stay, no longer linked to it.
+      parameters:
+      - description: Subscription ID
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "404":
+          description: No such subscription (code subscription_not_found)
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: Delete a subscription
+      tags:
+      - subscriptions
+    get:
+      parameters:
+      - description: Subscription ID
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/Subscription'
+              type: object
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "404":
+          description: No such subscription (code subscription_not_found)
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: Get a subscription
+      tags:
+      - subscriptions
+    patch:
+      consumes:
+      - application/json
+      description: 'Changes an active subscription''s name, amount, currency, period,
+        next charge, website or owner; absent fields stay. The expenses already charged
+        stay as they are: a new amount applies from the next charge. A new period
+        or next charge (today or later) makes the schedule count from the next charge;
+        one due today is charged at once. A new website fetches its icon again; ""
+        removes it.'
+      parameters:
+      - description: Subscription ID
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Changes
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/UpdateSubscriptionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/Subscription'
+              type: object
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "404":
+          description: No such subscription (code subscription_not_found)
+          schema:
+            $ref: '#/definitions/Problem'
+        "409":
+          description: It is cancelled; resume it first (code subscription_cancelled)
+          schema:
+            $ref: '#/definitions/Problem'
+        "422":
+          description: Invalid body (code validation_error), a next charge in the
+            past (code past_date), or an owner who isn't a member (code owner_not_member)
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: Change a subscription
+      tags:
+      - subscriptions
+  /api/v1/subscriptions/{id}/cancel:
+    post:
+      description: Stops charging it. It stays listed (cancelled_at), with the expenses
+        it made, until it is resumed or deleted.
+      parameters:
+      - description: Subscription ID
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/Subscription'
+              type: object
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "404":
+          description: No such subscription (code subscription_not_found)
+          schema:
+            $ref: '#/definitions/Problem'
+        "409":
+          description: Already cancelled (code subscription_cancelled)
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: Cancel a subscription
+      tags:
+      - subscriptions
+  /api/v1/subscriptions/{id}/icon:
+    get:
+      description: 'The service''s icon, fetched from its website: a 64×64 PNG. The
+        ETag is icon_version; send If-None-Match to get 304 while it is current. Ask
+        for ?v=<icon_version> to let the browser keep that version for good.'
+      parameters:
+      - description: Subscription ID
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The icon_version asked for
+        in: query
+        name: v
+        type: string
+      produces:
+      - image/png
+      responses:
+        "200":
+          description: OK
+        "304":
+          description: Not Modified
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "404":
+          description: No such subscription (code subscription_not_found), or no icon
+            (yet) (code no_icon)
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: Get a subscription's icon
+      tags:
+      - subscriptions
+  /api/v1/subscriptions/{id}/resume:
+    post:
+      consumes:
+      - application/json
+      description: Charges a cancelled subscription again, from next_due_on (today
+        or later); the schedule counts from it. One due today is charged at once.
+      parameters:
+      - description: Subscription ID
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Next charge
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/ResumeSubscriptionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/Subscription'
+              type: object
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "404":
+          description: No such subscription (code subscription_not_found)
+          schema:
+            $ref: '#/definitions/Problem'
+        "409":
+          description: It isn't cancelled (code subscription_active)
+          schema:
+            $ref: '#/definitions/Problem'
+        "422":
+          description: Invalid body (code validation_error), or a date in the past
+            (code past_date)
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: Resume a subscription
+      tags:
+      - subscriptions
   /api/v1/users/{id}/photo:
     get:
       description: 'Your own, or a member of your household''s: a 512×512 JPEG. The

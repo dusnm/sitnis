@@ -245,6 +245,9 @@ type Expense struct {
 	// Plan is how the expense is paid over time; absent when it was paid
 	// at once.
 	Plan *Plan `json:"plan,omitempty"`
+	// SubscriptionID is the subscription this expense is a charge of;
+	// absent for any other expense, and once it is deleted.
+	SubscriptionID string `json:"subscription_id,omitempty" format:"uuid"`
 } //	@name	Expense
 
 // Split is a bill divided among household members; each one's part
@@ -359,6 +362,7 @@ func FromModel(e models.Expense) Expense {
 		Items:           make([]Item, 0, len(e.Items)),
 		CategoryGroupID: dto.FormatID(e.GroupID),
 		PaymentMethods:  e.PaymentMethods,
+		SubscriptionID:  dto.FormatID(e.SubscriptionID),
 	}
 
 	if e.InvoiceType != nil {

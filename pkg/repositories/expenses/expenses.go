@@ -154,7 +154,7 @@ func (r *Repository) Insert(ctx context.Context, s models.Scope, e models.Expens
 // columns selects an expense row; optional text columns read as "".
 const columns = `e.id, e.owner_id, e.added_by, e.household_id, COALESCE(e.invoice_number, ''), e.issued_at, e.total, e.currency,
 	COALESCE(e.tax_id, ''), e.merchant, COALESCE(e.location, ''), COALESCE(e.url, ''), e.category_group_id,
-	COALESCE(e.split_mode, ''), e.invoice_type, e.payment_methods`
+	COALESCE(e.split_mode, ''), e.invoice_type, e.payment_methods, e.subscription_id`
 
 // scanExpense reads columns, then any further columns into extra.
 func scanExpense(row pgx.Row, extra ...any) (models.Expense, error) {
@@ -162,7 +162,7 @@ func scanExpense(row pgx.Row, extra ...any) (models.Expense, error) {
 	var mode string
 	var invoiceType pgtype.Int2
 	err := row.Scan(append([]any{&e.ID, &e.OwnerID, &e.AddedBy, &e.HouseholdID, &e.InvoiceNumber, &e.IssuedAt, &e.Total, &e.Currency,
-		&e.TaxID, &e.Merchant, &e.Location, &e.URL, &e.GroupID, &mode, &invoiceType, &e.PaymentMethods}, extra...)...)
+		&e.TaxID, &e.Merchant, &e.Location, &e.URL, &e.GroupID, &mode, &invoiceType, &e.PaymentMethods, &e.SubscriptionID}, extra...)...)
 	if mode != "" {
 		e.Split = &models.Split{Mode: mode}
 	}

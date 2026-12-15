@@ -22,7 +22,7 @@ func TestAll(t *testing.T) {
 
 	// Pinned to the rulebook's codebook and the confirmed own categories.
 	for code, want := range map[int]string{1: "Mleko, mlečni i mešoviti proizvodi, jaja", 24: "Alkoholna pića", 25: "Stvari za kućne ljubimce",
-		26: "Odeća i obuća", 36: "Prevoz", 37: "Telefon i internet", 38: "Komunalije i režije"} {
+		26: "Odeća i obuća", 36: "Prevoz", 37: "Telefon i internet", 38: "Komunalije i režije", 39: "Pretplate"} {
 		if name(code) != want {
 			t.Errorf("Name(%d) = %q, want %q", code, name(code), want)
 		}

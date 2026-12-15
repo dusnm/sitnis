@@ -21,12 +21,12 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"strings"
 	"syscall"
 	"time"
 
+	"sitnis/pkg/netguard"
 	"sitnis/pkg/pricelists"
 	"sitnis/pkg/services/httpclient"
 )
@@ -403,29 +403,14 @@ func checkURL(u *url.URL) error {
 }
 
 // refusePrivate is a dialer Control that refuses addresses inside the
-// server's own networks, checked after DNS resolution.
-func refusePrivate(_, address string, _ syscall.RawConn) error {
-	host, _, err := net.SplitHostPort(address)
-	if err != nil {
-		return err
-	}
-
-	ip, err := netip.ParseAddr(host)
-	if err != nil {
-		return fmt.Errorf("%w: %q is not an IP address", ErrRefused, host)
-	}
-
-	ip = ip.Unmap()
-	if !ip.IsGlobalUnicast() || ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() ||
-		cgnat.Contains(ip) {
-		return fmt.Errorf("%w: %s is not a public address", ErrRefused, ip)
+// server's own networks (see netguard), checked after DNS resolution.
+func refusePrivate(network, address string, c syscall.RawConn) error {
+	if err := netguard.RefusePrivate(network, address, c); err != nil {
+		return fmt.Errorf("%w: %w", ErrRefused, err)
 	}
 
 	return nil
 }
-
-// cgnat is the carrier-grade NAT range, not public either.
-var cgnat = netip.MustParsePrefix("100.64.0.0/10")
 
 // capped closes over a body and fails once more than left bytes are read.
 type capped struct {

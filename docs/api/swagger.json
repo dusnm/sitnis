@@ -1026,7 +1026,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Your household's categories, shared by its members, with how many items each has: the coded ones (code 1-38) in code order, then the household's own by name.",
+                "description": "Your household's categories, shared by its members, with how many items each has: the coded ones (code 1-39) in code order, then the household's own by name.",
                 "produces": [
                     "application/json"
                 ],
@@ -3844,7 +3844,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "The household's open installments of payment plans, soonest first: due today or later, and cheques marked as not cashed yet. Each names its expense, which installment of how many it is, its date, amount and fee, and when its plan ends. sums are what's left to pay by currency, in all and this month (Belgrade), fees included. With owner_id, only plans of expenses that member has a part of, with their part of each installment.",
+                "description": "The household's open installments of payment plans, soonest first: due today or later, and cheques marked as not cashed yet. Each names its expense, which installment of how many it is, its date, amount and fee, and when its plan ends. subscriptions are the household's subscriptions, active and cancelled (see GET /api/v1/subscriptions). sums are what's left to pay by currency: remaining of the installments, fees included; this_month what falls due this month (Belgrade), the active subscriptions' charges included; subscriptions_monthly what the subscriptions cost a month. With owner_id, only plans of expenses that member has a part of, with their part of each installment, and that member's subscriptions.",
                 "produces": [
                     "application/json"
                 ],
@@ -4668,6 +4668,507 @@
                 }
             }
         },
+        "/api/v1/subscriptions": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The household's subscriptions: the active ones, soonest charge first, then the cancelled ones, the latest cancelled first. With owner_id, only that member's.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "subscriptions"
+                ],
+                "summary": "List subscriptions",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Only this member's",
+                        "name": "owner_id",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/Subscription"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid owner_id (code validation_error)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Adds a recurring payment to your household: every week, month, N months (2 to 24) or year, from next_due_on (today or later, in Belgrade), a charge becomes an expense of its owner (you, or the member owner_id names), with one item (\"Pretplata 12/2026\", \"Pretplata 12/2026–02/2027\", \"Pretplata 2026\" or \"Pretplata 51. nedelja 2026\") in the household's Pretplate category. Charges are made daily at 06:00; one due today is made at once. Charges already paid aren't made. With a website, its icon is fetched in the background: icon_status is pending until it is ready or failed.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "subscriptions"
+                ],
+                "summary": "Add a subscription",
+                "parameters": [
+                    {
+                        "description": "Subscription",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/CreateSubscriptionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/Subscription"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid body (code validation_error), a next charge in the past (code past_date), or an owner who isn't a member (code owner_not_member)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/subscriptions/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "subscriptions"
+                ],
+                "summary": "Get a subscription",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Subscription ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/Subscription"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "404": {
+                        "description": "No such subscription (code subscription_not_found)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Deletes it, active or cancelled, with its icon. The expenses it made stay, no longer linked to it.",
+                "tags": [
+                    "subscriptions"
+                ],
+                "summary": "Delete a subscription",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Subscription ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "404": {
+                        "description": "No such subscription (code subscription_not_found)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Changes an active subscription's name, amount, currency, period, next charge, website or owner; absent fields stay. The expenses already charged stay as they are: a new amount applies from the next charge. A new period or next charge (today or later) makes the schedule count from the next charge; one due today is charged at once. A new website fetches its icon again; \"\" removes it.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "subscriptions"
+                ],
+                "summary": "Change a subscription",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Subscription ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Changes",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/UpdateSubscriptionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/Subscription"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "404": {
+                        "description": "No such subscription (code subscription_not_found)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "409": {
+                        "description": "It is cancelled; resume it first (code subscription_cancelled)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid body (code validation_error), a next charge in the past (code past_date), or an owner who isn't a member (code owner_not_member)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/subscriptions/{id}/cancel": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Stops charging it. It stays listed (cancelled_at), with the expenses it made, until it is resumed or deleted.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "subscriptions"
+                ],
+                "summary": "Cancel a subscription",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Subscription ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/Subscription"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "404": {
+                        "description": "No such subscription (code subscription_not_found)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "409": {
+                        "description": "Already cancelled (code subscription_cancelled)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/subscriptions/{id}/icon": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The service's icon, fetched from its website: a 64×64 PNG. The ETag is icon_version; send If-None-Match to get 304 while it is current. Ask for ?v=\u003cicon_version\u003e to let the browser keep that version for good.",
+                "produces": [
+                    "image/png"
+                ],
+                "tags": [
+                    "subscriptions"
+                ],
+                "summary": "Get a subscription's icon",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Subscription ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The icon_version asked for",
+                        "name": "v",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "304": {
+                        "description": "Not Modified"
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "404": {
+                        "description": "No such subscription (code subscription_not_found), or no icon (yet) (code no_icon)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/subscriptions/{id}/resume": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Charges a cancelled subscription again, from next_due_on (today or later); the schedule counts from it. One due today is charged at once.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "subscriptions"
+                ],
+                "summary": "Resume a subscription",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Subscription ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Next charge",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/ResumeSubscriptionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/Subscription"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "404": {
+                        "description": "No such subscription (code subscription_not_found)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "409": {
+                        "description": "It isn't cancelled (code subscription_active)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid body (code validation_error), or a date in the past (code past_date)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/users/{id}/photo": {
             "get": {
                 "security": [
@@ -4991,6 +5492,70 @@
                 }
             }
         },
+        "CreateSubscriptionRequest": {
+            "type": "object",
+            "required": [
+                "amount",
+                "name",
+                "next_due_on",
+                "period"
+            ],
+            "properties": {
+                "amount": {
+                    "description": "Amount is one charge, in minor units: para for dinars.",
+                    "type": "integer",
+                    "example": 119900
+                },
+                "currency": {
+                    "description": "Currency is one of the display currencies; RSD when absent.",
+                    "type": "string",
+                    "default": "RSD",
+                    "enum": [
+                        "RSD",
+                        "EUR",
+                        "USD",
+                        "CHF",
+                        "GBP"
+                    ],
+                    "example": "RSD"
+                },
+                "months": {
+                    "description": "Months is N for period \"months\": every N months, 2 to 24.",
+                    "type": "integer",
+                    "example": 3
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Netflix"
+                },
+                "next_due_on": {
+                    "description": "NextDueOn is the first charge, today or later (in Belgrade);\ncharges already paid aren't made.",
+                    "type": "string",
+                    "format": "date",
+                    "example": "2027-01-15"
+                },
+                "owner_id": {
+                    "description": "OwnerID is the member whose expenses its charges become; the\nsigned-in user when absent.",
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "period": {
+                    "type": "string",
+                    "enum": [
+                        "weekly",
+                        "monthly",
+                        "months",
+                        "yearly"
+                    ],
+                    "example": "monthly"
+                },
+                "website": {
+                    "description": "Website is the service's address (\"netflix.com\" is read as\nhttps://netflix.com); its icon is fetched in the background.",
+                    "type": "string",
+                    "example": "netflix.com"
+                }
+            }
+        },
         "DataExport": {
             "type": "object",
             "properties": {
@@ -5236,6 +5801,11 @@
                             "$ref": "#/definitions/ExpenseSplit"
                         }
                     ]
+                },
+                "subscription_id": {
+                    "description": "SubscriptionID is the subscription this expense is a charge of;\nabsent for any other expense, and once it is deleted.",
+                    "type": "string",
+                    "format": "uuid"
                 },
                 "tax_id": {
                     "type": "string"
@@ -5941,9 +6511,14 @@
                     "example": "RSD"
                 },
                 "remaining": {
-                    "description": "Remaining is all of it, ThisMonth what falls due this month in\nBelgrade (cheques not cashed yet included), in minor units.",
+                    "description": "Remaining is all that is left of the installments, ThisMonth what\nfalls due this month in Belgrade (cheques not cashed yet and the\nactive subscriptions' charges included), in minor units.",
                     "type": "integer",
                     "example": 4545000
+                },
+                "subscriptions_monthly": {
+                    "description": "SubscriptionsMonthly is what the active subscriptions cost a month;\nthey have no end, so they aren't in Remaining.",
+                    "type": "integer",
+                    "example": 119900
                 },
                 "this_month": {
                     "type": "integer",
@@ -5959,6 +6534,13 @@
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/Obligation"
+                    }
+                },
+                "subscriptions": {
+                    "description": "Subscriptions are the household's subscriptions (see GET\n/api/v1/subscriptions): active, soonest charge first, then\ncancelled.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/Subscription"
                     }
                 },
                 "sums": {
@@ -6364,6 +6946,20 @@
                     "description": "TOTPCode is required when two-factor is on (code totp_required).",
                     "type": "string",
                     "example": "123456"
+                }
+            }
+        },
+        "ResumeSubscriptionRequest": {
+            "type": "object",
+            "required": [
+                "next_due_on"
+            ],
+            "properties": {
+                "next_due_on": {
+                    "description": "NextDueOn is the next charge, today or later; the schedule counts\nfrom it.",
+                    "type": "string",
+                    "format": "date",
+                    "example": "2027-01-15"
                 }
             }
         },
@@ -6979,6 +7575,91 @@
                 }
             }
         },
+        "Subscription": {
+            "type": "object",
+            "properties": {
+                "added_by": {
+                    "description": "AddedBy is who added it; absent once they deleted their account.",
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "amount": {
+                    "description": "Amount is one charge, in minor units of Currency.",
+                    "type": "integer",
+                    "example": 119900
+                },
+                "cancelled_at": {
+                    "description": "CancelledAt is when it was cancelled; absent while it is charged.",
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "created_at": {
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "currency": {
+                    "type": "string",
+                    "example": "RSD"
+                },
+                "icon_status": {
+                    "description": "IconStatus says how fetching its icon from Website went: pending\nwhile it is fetched, ready when GET /api/v1/subscriptions/{id}/icon\nhas it, failed when it couldn't be (clients show a globe). Absent\nwithout a website.",
+                    "type": "string",
+                    "enum": [
+                        "pending",
+                        "ready",
+                        "failed"
+                    ]
+                },
+                "icon_version": {
+                    "description": "IconVersion, when the icon is ready, changes when it does: ask for\nthe icon with ?v=\u003cicon_version\u003e to let the browser keep it.",
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "monthly_amount": {
+                    "description": "MonthlyAmount is what it costs a month, in minor units: a twelfth\nof a yearly one, 52/12 of a weekly one.",
+                    "type": "integer",
+                    "example": 119900
+                },
+                "months": {
+                    "type": "integer",
+                    "example": 3
+                },
+                "name": {
+                    "description": "Name is the service, and the merchant of its charges' expenses.",
+                    "type": "string",
+                    "example": "Netflix"
+                },
+                "next_due_on": {
+                    "description": "NextDueOn is the next charge (a date in Belgrade); for a cancelled\nsubscription, the one it would have had.",
+                    "type": "string",
+                    "format": "date",
+                    "example": "2027-01-15"
+                },
+                "owner_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "period": {
+                    "description": "Period is how often it is charged; months is N for \"months\" (every\nN months, 2 to 24), absent otherwise.",
+                    "type": "string",
+                    "enum": [
+                        "weekly",
+                        "monthly",
+                        "months",
+                        "yearly"
+                    ],
+                    "example": "monthly"
+                },
+                "website": {
+                    "description": "Website is the service's address; absent when none was given.",
+                    "type": "string",
+                    "example": "https://www.netflix.com"
+                }
+            }
+        },
         "Sum": {
             "type": "object",
             "properties": {
@@ -7179,6 +7860,56 @@
                 "total": {
                     "type": "integer",
                     "example": 45000
+                }
+            }
+        },
+        "UpdateSubscriptionRequest": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "description": "Amount is what the next charges will be.",
+                    "type": "integer",
+                    "example": 129900
+                },
+                "currency": {
+                    "type": "string",
+                    "enum": [
+                        "RSD",
+                        "EUR",
+                        "USD",
+                        "CHF",
+                        "GBP"
+                    ]
+                },
+                "months": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Netflix"
+                },
+                "next_due_on": {
+                    "description": "NextDueOn moves the next charge, today or later; the schedule then\ncounts from it.",
+                    "type": "string",
+                    "format": "date"
+                },
+                "owner_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "period": {
+                    "description": "Period, with months for \"months\", changes how often it is charged,\ncounting from the next charge.",
+                    "type": "string",
+                    "enum": [
+                        "weekly",
+                        "monthly",
+                        "months",
+                        "yearly"
+                    ]
+                },
+                "website": {
+                    "description": "Website \"\" removes it; a new one fetches its icon again.",
+                    "type": "string"
                 }
             }
         },

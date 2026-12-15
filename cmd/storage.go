@@ -20,7 +20,8 @@ const referencedKeys = `
 	SELECT photo_key FROM users WHERE photo_key IS NOT NULL
 	UNION SELECT storage_key FROM monthly_reports
 	UNION SELECT storage_key FROM data_exports WHERE storage_key IS NOT NULL
-	UNION SELECT attachment_key FROM email_outbox WHERE attachment_key IS NOT NULL`
+	UNION SELECT attachment_key FROM email_outbox WHERE attachment_key IS NOT NULL
+	UNION SELECT icon_key FROM subscriptions WHERE icon_key IS NOT NULL`
 
 // StorageCheck lists stored files no row refers to (left behind by a
 // crash between deleting a row and its file, or by a write that never

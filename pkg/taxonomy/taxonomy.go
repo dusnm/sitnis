@@ -35,8 +35,11 @@ const (
 	// MaxGovernment is the last government code; they start at 1.
 	MaxGovernment = 25
 	// MaxCode is the last code.
-	MaxCode = 38
+	MaxCode = 39
 )
+
+// Subscriptions is Pretplate, the category subscriptions' charges go in.
+const Subscriptions = 39
 
 // All lists every category in code order; All[i].Code == i+1.
 var All = []Category{
@@ -81,6 +84,8 @@ var All = []Category{
 	{36, "Prevoz", Sitnis},
 	{37, "Telefon i internet", Sitnis},
 	{38, "Komunalije i režije", Sitnis},
+	// Subscriptions' charges (pkg/subscription) are put here.
+	{39, "Pretplate", Sitnis},
 }
 
 // Valid reports whether code is a category of the taxonomy.

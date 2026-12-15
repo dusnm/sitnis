@@ -18,6 +18,7 @@ import (
 	"sitnis/pkg/repositories/sessions"
 	"sitnis/pkg/repositories/settings"
 	"sitnis/pkg/repositories/stats"
+	"sitnis/pkg/repositories/subscriptions"
 	"sitnis/pkg/repositories/users"
 )
 
@@ -40,6 +41,12 @@ type repositoryGetters struct {
 	reports     lazy[*monthlyreports.Repository]
 	dataExports lazy[*dataexports.Repository]
 	notices     lazy[*notifications.Repository]
+	subs        lazy[*subscriptions.Repository]
+}
+
+// SubscriptionsRepository stores subscriptions and charges them.
+func (c *Container) SubscriptionsRepository() *subscriptions.Repository {
+	return c.repos.subs.get(func() *subscriptions.Repository { return subscriptions.New(c.dbtx()) })
 }
 
 // MonthlyReportsRepository stores the monthly reports made for users.

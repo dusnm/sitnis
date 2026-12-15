@@ -5,6 +5,7 @@ import (
 
 	"context"
 
+	"sitnis/pkg/favicon"
 	"sitnis/pkg/models"
 	"sitnis/pkg/pricelists/fetch"
 	"sitnis/pkg/rates/nbs"
@@ -12,6 +13,7 @@ import (
 	reportsrepo "sitnis/pkg/repositories/monthlyreports"
 	noticesrepo "sitnis/pkg/repositories/notifications"
 	"sitnis/pkg/repositories/pricedownloads"
+	subsrepo "sitnis/pkg/repositories/subscriptions"
 	"sitnis/pkg/services/auth"
 	categorysvc "sitnis/pkg/services/categories"
 	"sitnis/pkg/services/categorize"
@@ -28,6 +30,7 @@ import (
 	ratesvc "sitnis/pkg/services/rates"
 	"sitnis/pkg/services/receipts"
 	"sitnis/pkg/services/reports"
+	"sitnis/pkg/services/subscriptions"
 	"sitnis/pkg/services/users"
 	"sitnis/pkg/shops"
 	"sitnis/pkg/storage"
@@ -62,6 +65,61 @@ type serviceGetters struct {
 	reportScheduler  lazy[*monthlyreports.Scheduler]
 	chequeReminders  lazy[*chequereminders.Service]
 	chequeScheduler  lazy[*chequereminders.Scheduler]
+	subscriptions    lazy[*subscriptions.Service]
+	subCharger       lazy[*subscriptions.Charger]
+	subScheduler     lazy[*subscriptions.Scheduler]
+	subIcons         lazy[*subscriptions.Icons]
+}
+
+// SubscriptionsService manages households' subscriptions.
+func (c *Container) SubscriptionsService() *subscriptions.Service {
+	return c.services.subscriptions.get(func() *subscriptions.Service {
+		s := subscriptions.New(c.SubscriptionsRepository(), c.Files(), subscriptions.Belgrade(), c.Logger())
+		s.Icons = c.SubscriptionIcons()
+
+		return s
+	})
+}
+
+// SubscriptionCharger makes subscriptions' due charges into expenses.
+func (c *Container) SubscriptionCharger() *subscriptions.Charger {
+	return c.services.subCharger.get(func() *subscriptions.Charger {
+		return subscriptions.NewCharger(c.SubscriptionsRepository(), c.subscriptionsLocker(), subscriptions.Belgrade(), c.Logger())
+	})
+}
+
+// SubscriptionScheduler charges the subscriptions daily; serve starts it
+// and it stops when the container closes.
+func (c *Container) SubscriptionScheduler() *subscriptions.Scheduler {
+	return c.services.subScheduler.get(func() *subscriptions.Scheduler {
+		s := subscriptions.NewScheduler(c.SubscriptionCharger(), subscriptions.DefaultSchedule(), c.Logger())
+		c.OnClose(s)
+
+		return s
+	})
+}
+
+// SubscriptionIcons fetches subscriptions' icons from their websites in
+// the background; serve starts it and it stops when the container
+// closes. Until it is started, pending icons just wait.
+func (c *Container) SubscriptionIcons() *subscriptions.Icons {
+	return c.services.subIcons.get(func() *subscriptions.Icons {
+		w := subscriptions.NewIcons(c.SubscriptionsRepository(), c.Files(), favicon.New(favicon.DefaultConfig()), c.Logger())
+		c.OnClose(w)
+
+		return w
+	})
+}
+
+// subscriptionsLocker holds the charge job's lock, or fails when there is
+// no database.
+func (c *Container) subscriptionsLocker() subscriptions.Locker {
+	pool, err := c.DB()
+	if err != nil {
+		return failingLocker{err: err}
+	}
+
+	return repositories.NewAdvisoryLock(pool, subsrepo.LockKey)
 }
 
 // NotificationsService is the users' inbox, and Web Push when VAPID keys

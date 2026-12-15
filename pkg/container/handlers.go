@@ -15,6 +15,7 @@ import (
 	"sitnis/pkg/handlers/receipts"
 	"sitnis/pkg/handlers/settings"
 	"sitnis/pkg/handlers/stats"
+	"sitnis/pkg/handlers/subscriptions"
 )
 
 // Handlers are cheap closures, built when routes are registered.
@@ -102,7 +103,47 @@ func (c *Container) SetExpenseInstallmentHandler() sienna.HandlerFunc {
 
 // ObligationsHandler handles GET /api/v1/obligations.
 func (c *Container) ObligationsHandler() sienna.HandlerFunc {
-	return expenses.Obligations(c.ExpensesService())
+	return expenses.Obligations(c.ExpensesService(), c.SubscriptionsService())
+}
+
+// SubscriptionsHandler handles GET /api/v1/subscriptions.
+func (c *Container) SubscriptionsHandler() sienna.HandlerFunc {
+	return subscriptions.List(c.SubscriptionsService())
+}
+
+// SubscriptionHandler handles GET /api/v1/subscriptions/{id}.
+func (c *Container) SubscriptionHandler() sienna.HandlerFunc {
+	return subscriptions.Get(c.SubscriptionsService())
+}
+
+// CreateSubscriptionHandler handles POST /api/v1/subscriptions.
+func (c *Container) CreateSubscriptionHandler() sienna.HandlerFunc {
+	return subscriptions.Create(c.SubscriptionsService())
+}
+
+// UpdateSubscriptionHandler handles PATCH /api/v1/subscriptions/{id}.
+func (c *Container) UpdateSubscriptionHandler() sienna.HandlerFunc {
+	return subscriptions.Update(c.SubscriptionsService())
+}
+
+// CancelSubscriptionHandler handles POST /api/v1/subscriptions/{id}/cancel.
+func (c *Container) CancelSubscriptionHandler() sienna.HandlerFunc {
+	return subscriptions.Cancel(c.SubscriptionsService())
+}
+
+// ResumeSubscriptionHandler handles POST /api/v1/subscriptions/{id}/resume.
+func (c *Container) ResumeSubscriptionHandler() sienna.HandlerFunc {
+	return subscriptions.Resume(c.SubscriptionsService())
+}
+
+// DeleteSubscriptionHandler handles DELETE /api/v1/subscriptions/{id}.
+func (c *Container) DeleteSubscriptionHandler() sienna.HandlerFunc {
+	return subscriptions.Delete(c.SubscriptionsService())
+}
+
+// SubscriptionIconHandler handles GET /api/v1/subscriptions/{id}/icon.
+func (c *Container) SubscriptionIconHandler() sienna.HandlerFunc {
+	return subscriptions.Icon(c.SubscriptionsService())
 }
 
 // SetItemCategoryHandler handles PUT /api/v1/items/{id}/category.

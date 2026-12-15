@@ -30,7 +30,7 @@ var Groups = []Group{
 	{6, "Odeća i obuća", []int{26}},
 	{7, "Dom i tehnika", []int{27, 28}},
 	{8, "Zdravlje", []int{29}},
-	{9, "Obrazovanje i slobodno vreme", []int{30, 34}},
+	{9, "Obrazovanje i slobodno vreme", []int{30, 34, 39}},
 	{10, "Prevoz", []int{31, 36}},
 	{11, "Kafići i restorani", []int{33}},
 	{12, "Računi i komunalije", []int{37, 38}},

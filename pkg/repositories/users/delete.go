@@ -35,8 +35,8 @@ type DeletedAccount struct {
 
 // Delete deletes the user's account in one transaction. With a valid
 // giveTo, which must be another member of the user's household
-// (ErrNotMember otherwise), the user's expenses become giveTo's, items
-// included; a receipt giveTo already has is deleted rather than
+// (ErrNotMember otherwise), the user's expenses and subscriptions become
+// giveTo's, items included; a receipt giveTo already has is deleted rather than
 // duplicated. Without one they are deleted. A household the user is the
 // last member of is deleted with its categories and invites. Expenses the
 // user entered for others stay theirs (added_by becomes NULL). While a
@@ -109,6 +109,22 @@ func (r *Repository) Delete(ctx context.Context, userID, giveTo pgtype.UUID) (De
 			}
 		}
 
+		// Icons of the subscriptions deleted with the user: all of theirs
+		// unless handed over, and the household's when it goes too.
+		rows, err = tx.Query(ctx, `
+			SELECT icon_key FROM subscriptions
+			WHERE icon_key IS NOT NULL AND (owner_id = $1 OR ($2 AND household_id = $3))`, userID, last, household)
+		if err != nil {
+			return err
+		}
+
+		icons, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return err
+		}
+
+		d.Files = append(d.Files, icons...)
+
 		if last {
 			if _, err := tx.Exec(ctx, `DELETE FROM households WHERE id = $1`, household); err != nil {
 				return err
@@ -132,9 +148,9 @@ func (r *Repository) Delete(ctx context.Context, userID, giveTo pgtype.UUID) (De
 	return d, err
 }
 
-// handOver gives the user's expenses in household to giveTo, another
-// member of it whose display name it stores in name. Items follow by ON
-// UPDATE CASCADE. A receipt giveTo already has (expenses are unique per
+// handOver gives the user's expenses and subscriptions in household to
+// giveTo, another member of it whose display name it stores in name.
+// Items follow by ON UPDATE CASCADE. A receipt giveTo already has (expenses are unique per
 // owner and invoice number, and joining a household can bring the same
 // receipt twice) is deleted instead.
 func handOver(ctx context.Context, tx pgx.Tx, userID, giveTo, household pgtype.UUID, name *string) error {
@@ -163,7 +179,12 @@ func handOver(ctx context.Context, tx pgx.Tx, userID, giveTo, household pgtype.U
 		return err
 	}
 
-	_, err = tx.Exec(ctx, `UPDATE expenses SET owner_id = $2 WHERE owner_id = $1 AND household_id = $3`, userID, giveTo, household)
+	if _, err := tx.Exec(ctx, `UPDATE expenses SET owner_id = $2 WHERE owner_id = $1 AND household_id = $3`, userID, giveTo, household); err != nil {
+		return err
+	}
+
+	// Subscriptions too: the household keeps paying for them.
+	_, err = tx.Exec(ctx, `UPDATE subscriptions SET owner_id = $2 WHERE owner_id = $1 AND household_id = $3`, userID, giveTo, household)
 
 	return err
 }
