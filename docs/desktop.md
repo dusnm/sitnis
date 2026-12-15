@@ -141,7 +141,8 @@ rustup default stable
 task desktop:dev      # run from source; connect to http://localhost:18095
 task desktop:test     # cargo fmt --check, clippy -D warnings, cargo test
 task desktop:build    # .deb and .rpm in desktop/src-tauri/target/release/bundle
-task desktop:release  # on a release tag: build the .deb and .rpm, attach them to the release
+task desktop:package  # on a release tag: the .deb and .rpm, built in Ubuntu 22.04, in dist/desktop
+task desktop:release  # the same, then attach them to the GitHub release
 task desktop:icons    # regenerate the icons from ui/static/logo.svg
 ```
 
@@ -188,12 +189,15 @@ builds them. The app's version comes from the tag, so it is always the
 server's version for the same release.
 
 - **Linux:** with the release tag checked out and a clean tree,
-  `task desktop:release` builds the .deb and .rpm, names them
+  `task desktop:release` builds the .deb and .rpm in an Ubuntu 22.04
+  container (`packaging/linux/Dockerfile`), names them
   `sitnis-desktop_X.Y.Z_linux_amd64.deb` and `…_linux_x86_64.rpm` (the AUR
   package downloads the .deb by that name), and uploads them with a
-  `.sha256` file. The packages need the glibc of the machine they were
-  built on or newer, so a .deb built on a rolling distribution may not run
-  on Debian or Ubuntu.
+  `.sha256` file. `task desktop:package` stops before the upload, leaving
+  them in `dist/desktop/X.Y.Z/`. The container is for glibc: a package
+  needs the glibc it was built against or newer, and 22.04's runs on
+  Debian 12, Ubuntu 22.04 and later. Cargo's cache and the target folder
+  are in `~/.cache/sitnis-desktop-build`.
 - **Windows:** on a Windows machine, `npx tauri build --bundles msi,nsis
   --config '{"version":"X.Y.Z"}'` in `desktop/`, then upload the installers
   as `sitnis-desktop_X.Y.Z_windows_x64-setup.exe` and `…_x64.msi`.
