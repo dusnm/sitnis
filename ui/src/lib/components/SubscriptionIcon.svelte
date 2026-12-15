@@ -29,6 +29,7 @@
 	style:width="{size}px"
 	style:height="{size}px"
 	style:font-size="{Math.round(size * 0.42)}px"
+	style:padding={src && !broken ? `${Math.round(size * 0.12)}px` : undefined}
 	aria-hidden="true"
 >
 	{#if src && !broken}
@@ -45,6 +46,7 @@
 		display: inline-grid;
 		place-items: center;
 		flex: none;
+		box-sizing: border-box;
 		overflow: hidden;
 		border-radius: 25%;
 		background: var(--accent-soft);
@@ -56,8 +58,11 @@
 		color: var(--muted);
 	}
 
+	/* Favicons are drawn for a light page: a light tile keeps a dark one
+	   (GitHub's) visible in the dark theme too. */
 	.image {
-		background: var(--surface-2);
+		background: #f4f5f4;
+		box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.08);
 	}
 
 	img {

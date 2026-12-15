@@ -181,13 +181,15 @@
 				{#if subSums.length}
 					<section class="card sums">
 						{#each subSums as s (s.currency)}
-							<div>
-								<span class="small muted">Ovog meseca</span>
-								<div class="num big"><Money amount={s.thisMonth} currency={s.currency} /></div>
-							</div>
-							<div>
-								<span class="small muted">Mesečno ukupno</span>
-								<div class="num big"><Money amount={s.monthly} currency={s.currency} /></div>
+							<div class="sum-row">
+								<div>
+									<span class="small muted">Ovog meseca{subSums.length > 1 ? ` · ${s.currency}` : ''}</span>
+									<div class="num big"><Money amount={s.thisMonth} currency={s.currency} /></div>
+								</div>
+								<div>
+									<span class="small muted">Mesečno ukupno{subSums.length > 1 ? ` · ${s.currency}` : ''}</span>
+									<div class="num big"><Money amount={s.monthly} currency={s.currency} /></div>
+								</div>
 							</div>
 						{/each}
 					</section>
@@ -243,13 +245,15 @@
 				{#if sums.length}
 					<section class="card sums">
 						{#each sums as s (s.currency)}
-							<div>
-								<span class="small muted">Ovog meseca</span>
-								<div class="num big"><Money amount={s.thisMonth} currency={s.currency} /></div>
-							</div>
-							<div>
-								<span class="small muted">Ukupno preostalo</span>
-								<div class="num big"><Money amount={s.remaining} currency={s.currency} /></div>
+							<div class="sum-row">
+								<div>
+									<span class="small muted">Ovog meseca{sums.length > 1 ? ` · ${s.currency}` : ''}</span>
+									<div class="num big"><Money amount={s.thisMonth} currency={s.currency} /></div>
+								</div>
+								<div>
+									<span class="small muted">Ukupno preostalo{sums.length > 1 ? ` · ${s.currency}` : ''}</span>
+									<div class="num big"><Money amount={s.remaining} currency={s.currency} /></div>
+								</div>
 							</div>
 						{/each}
 					</section>
@@ -385,14 +389,25 @@
 		transition: opacity 0.15s;
 	}
 
-	/* Side by side while both amounts fit, else one under the other. */
+	/* A row per currency; in a row, the two amounts side by side while
+	   both fit, else one under the other. */
 	.sums {
+		display: grid;
+		gap: 12px;
+	}
+
+	.sum-row {
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
 		gap: 12px;
 	}
 
-	.sums > * {
+	.sum-row + .sum-row {
+		padding-top: 12px;
+		border-top: 1px solid var(--border);
+	}
+
+	.sum-row > * {
 		min-width: 0;
 	}
 
