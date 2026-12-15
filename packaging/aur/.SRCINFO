@@ -14,6 +14,8 @@ pkgbase = sitnis-desktop-bin
 	optdepends = libayatana-appindicator: tray icon, to keep running with the window closed
 	provides = sitnis-desktop
 	conflicts = sitnis-desktop
+	options = !debug
+	options = !strip
 	source = https://github.com/dusnm/sitnis/releases/download/v1.4.0/sitnis-desktop_1.4.0_linux_amd64.deb
 	sha256sums = 083ba44a788d11d8f08530c39d115846564f587e2ed87f02c54c1c90c5b52d8b
 
