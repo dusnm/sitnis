@@ -143,6 +143,28 @@
 		input.select();
 	}
 
+	// The guide's examples, shown while the field is empty; a click tries one.
+	const byAmount = [
+		['>3000', 'preko 3.000'],
+		['>=3000', '3.000 i više'],
+		['<3000', 'ispod 3.000'],
+		['<=3000', 'do 3.000'],
+		['=3000', 'tačno 3.000'],
+		['~3000', 'oko 3.000 (±10%)'],
+		['1000-3000', 'od 1.000 do 3.000']
+	] as const;
+	const together = [
+		['maxi >3000', 'računi iz Maxija preko 3.000'],
+		['kafa ~500', 'kafa oko 500'],
+		['>1000 <3000', 'između 1.000 i 3.000']
+	] as const;
+
+	function example(text: string) {
+		q = text;
+		open = true;
+		input?.focus();
+	}
+
 	function outside(e: PointerEvent) {
 		if (open && box && !box.contains(e.target as Node)) open = false;
 	}
@@ -159,6 +181,7 @@
 		type="search"
 		placeholder="Pretražite prodavce, stavke, iznose…"
 		aria-label="Pretraga"
+		aria-describedby={open && !q.trim() ? 'search-guide' : undefined}
 		autocomplete="off"
 		spellcheck="false"
 		maxlength={MAX_SEARCH}
@@ -175,7 +198,33 @@
 		<kbd aria-hidden="true">{mac ? '⌘K' : 'Ctrl K'}</kbd>
 	{/if}
 
-	{#if open && searchable(q)}
+	{#if open && !q.trim()}
+		<div class="panel card guide" id="search-guide" aria-label="Kako se pretražuje">
+			<p class="section">Po nazivu</p>
+			<p class="hint">
+				Deo imena prodavca, stavke ili kategorije, npr. <button type="button" class="ex" onpointerdown={(e) => e.preventDefault()} onclick={() => example('čokolada')}><code>čokolada</code></button>. Velika slova i kvačice nisu važni: <code>c</code> nalazi i č i ć, <code>dj</code> nalazi đ.
+			</p>
+
+			<p class="section">Po iznosu, u {viewCurrency()}</p>
+			<dl class="two">
+				{#each byAmount as [code, meaning] (code)}
+					<dt><button type="button" class="ex" onpointerdown={(e) => e.preventDefault()} onclick={() => example(code)}><code>{code}</code></button></dt>
+					<dd>{meaning}</dd>
+				{/each}
+			</dl>
+			<p class="hint">Iznos može i kao 3.000 ili 3.000,50. Računi u drugim valutama se preračunavaju po današnjem kursu NBS.</p>
+
+			<p class="section">Zajedno</p>
+			<dl>
+				{#each together as [code, meaning] (code)}
+					<dt><button type="button" class="ex" onpointerdown={(e) => e.preventDefault()} onclick={() => example(code)}><code>{code}</code></button></dt>
+					<dd>{meaning}</dd>
+				{/each}
+			</dl>
+
+			<p class="keys"><kbd>↑</kbd><kbd>↓</kbd> biranje · <kbd>Enter</kbd> otvaranje · <kbd>Esc</kbd> zatvaranje</p>
+		</div>
+	{:else if open && searchable(q)}
 		<div class="panel card">
 			{#if list.length}
 				<ul id="search-list" role="listbox" aria-label="Predlozi">
@@ -352,6 +401,88 @@
 	.detail {
 		color: var(--muted);
 		font-size: 0.85rem;
+	}
+
+	.guide {
+		padding: 6px 8px 10px;
+	}
+
+	.guide .hint {
+		margin: 0;
+		padding: 2px 10px 6px;
+		color: var(--muted);
+		font-size: 0.875rem;
+		line-height: 1.5;
+	}
+
+	.guide dl {
+		display: grid;
+		grid-template-columns: max-content 1fr;
+		align-items: center;
+		gap: 2px 14px;
+		margin: 0;
+		padding: 2px 10px 6px;
+		font-size: 0.875rem;
+	}
+
+	.guide dl.two {
+		grid-template-columns: max-content 1fr max-content 1fr;
+	}
+
+	.guide dd {
+		margin: 0;
+		color: var(--muted);
+	}
+
+	.ex {
+		padding: 0;
+		border: 0;
+		background: none;
+		font: inherit;
+		color: inherit;
+		cursor: pointer;
+	}
+
+	.guide code {
+		display: inline-block;
+		padding: 1px 6px;
+		border-radius: 6px;
+		background: var(--surface-2);
+		color: var(--text);
+		font-size: 0.8125rem;
+	}
+
+	.ex:hover code,
+	.ex:focus-visible code {
+		background: var(--accent-soft);
+		color: var(--accent);
+	}
+
+	.ex:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+		border-radius: 6px;
+	}
+
+	.guide .keys {
+		margin: 6px 0 0;
+		padding: 8px 10px 0;
+		border-top: 1px solid var(--border);
+		color: var(--muted);
+		font-size: 0.8125rem;
+	}
+
+	.guide .keys kbd {
+		position: static;
+		transform: none;
+		display: inline-block;
+		margin-right: 3px;
+		padding: 0 5px;
+		border: 1px solid var(--border);
+		border-radius: 5px;
+		color: var(--text);
+		font: inherit;
+		font-size: 0.75rem;
 	}
 
 	.note {
