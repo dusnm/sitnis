@@ -28,7 +28,7 @@ describe('suggestions', () => {
 		expect(suggestions('maxi', empty)).toEqual([]);
 	});
 
-	it('starts with every item, then merchants, items and categories', () => {
+	it('starts with whole lists, then merchants, items and categories', () => {
 		const got = suggestions(' mleko ', {
 			merchants: [{ name: 'MAXI DOO', count: 12, last_at: '2026-12-10T10:00:00Z' }],
 			items: [{ name: 'MLEKO 2,8% 1L', count: 1, last_at: '2026-12-02T10:00:00Z' }],
@@ -37,16 +37,36 @@ describe('suggestions', () => {
 		});
 
 		expect(got.map((s) => [s.kind, s.section, s.href])).toEqual([
+			['merchants', '', '/expenses?merchant=mleko'],
 			['all', '', '/items?q=mleko'],
 			['merchant', 'Prodavci', '/expenses?merchant=MAXI+DOO'],
 			['item', 'Stavke', '/items?q=MLEKO+2%2C8%25+1L'],
 			['group', 'Kategorije', '/items?category=group%3Ag2'],
 			['category', 'Kategorije', '/items?category=c1']
 		]);
-		expect(got[0].label).toBe('Sve stavke sa „mleko“');
-		expect(got[1].detail).toBe('12 računa · poslednji 10. decembar 2026.');
-		expect(got[2].detail).toBe('1 put · poslednji 2. decembar 2026.');
-		expect(got[4].detail).toBe('Namirnice');
+		expect(got[0].label).toBe('Svi računi prodavaca sa „mleko“');
+		expect(got[1].label).toBe('Sve stavke sa „mleko“');
+		expect(got[2].detail).toBe('12 računa · poslednji 10. decembar 2026.');
+		expect(got[3].detail).toBe('1 put · poslednji 2. decembar 2026.');
+		expect(got[5].detail).toBe('Namirnice');
+	});
+
+	it('opens the likelier list first', () => {
+		const name = (n: string, count: number) => ({ name: n, count, last_at: '2026-12-10T10:00:00Z' });
+		const r = { merchants: [], items: [], categories: [], groups: [] };
+		const first = (q: string, x: Partial<SearchResults>) => suggestions(q, { ...r, ...x }).map((s) => s.kind);
+
+		// A seller only: its receipts, so Enter doesn't search items for it.
+		expect(first('maxi', { merchants: [name('MAXI DOO', 3)] })).toEqual(['merchants', 'all', 'merchant']);
+		// Items bought more often than from the seller: items first.
+		expect(first('kafa', { merchants: [name('KAFETERIJA', 1)], items: [name('Kafa', 9)] })).toEqual([
+			'all',
+			'merchants',
+			'merchant',
+			'item'
+		]);
+		// No seller: no seller row.
+		expect(first('mleko', { items: [name('Mleko', 2)] })).toEqual(['all', 'item']);
 	});
 });
 
@@ -138,6 +158,7 @@ describe('amounts', () => {
 		expect(s[1].section).toBe('Računi');
 
 		const w = suggestions('kafa <100', { ...r, price: { currency: 'RSD', max: 10000, max_exclusive: true, max_total: 9999 } });
-		expect(w[0]).toMatchObject({ label: 'Sve stavke sa „kafa“', href: '/items?q=kafa&max=99%2C99' });
+		expect(w.find((x) => x.kind === 'all')).toMatchObject({ label: 'Sve stavke sa „kafa“', href: '/items?q=kafa&max=99%2C99' });
+		expect(w.find((x) => x.kind === 'merchants')).toMatchObject({ href: '/expenses?merchant=kafa&max=99%2C99' });
 	});
 });

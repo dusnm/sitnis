@@ -50,7 +50,7 @@ export interface SearchPrice {
 	max_total?: number;
 }
 
-export type SuggestionKind = 'all' | 'merchant' | 'item' | 'expense' | 'category' | 'group';
+export type SuggestionKind = 'all' | 'merchants' | 'merchant' | 'item' | 'expense' | 'category' | 'group';
 
 export interface Suggestion {
 	kind: SuggestionKind;
@@ -141,14 +141,34 @@ export function suggestions(q: string, r: SearchResults | null): Suggestion[] {
 	const amount = bounds(p);
 	const text = p ? words(s) : s;
 	const said = p ? describePrice(p) : '';
-	const all: Suggestion = !p
-		? { kind: 'all', label: `Sve stavke sa „${s}“`, detail: '', href: link('/items', { q: s }), section: '' }
-		: text
-			? { kind: 'all', label: `Sve stavke sa „${text}“`, detail: said, href: link('/items', { q: text, ...amount }), section: '' }
-			: { kind: 'all', label: 'Svi računi', detail: said, href: link('/expenses', amount), section: '' };
+	// The first rows open a whole list: items with the words in their name,
+	// and receipts from merchants with them in theirs. Whichever was found
+	// more often comes first, so Enter opens the likelier one.
+	let top: Suggestion[];
+	if (!text) {
+		top = [{ kind: 'all', label: 'Svi računi', detail: said, href: link('/expenses', amount), section: '' }];
+	} else {
+		const items: Suggestion = {
+			kind: 'all',
+			label: `Sve stavke sa „${text}“`,
+			detail: said,
+			href: link('/items', { q: text, ...amount }),
+			section: ''
+		};
+		const shops: Suggestion = {
+			kind: 'merchants',
+			label: `Svi računi prodavaca sa „${text}“`,
+			detail: said,
+			href: link('/expenses', { merchant: text, ...amount }),
+			section: ''
+		};
+		const m = r.merchants[0]?.count ?? 0;
+		const i = r.items[0]?.count ?? 0;
+		top = !m ? [items] : m >= i ? [shops, items] : [items, shops];
+	}
 
 	return [
-		all,
+		...top,
 		...expenses.map((e): Suggestion => ({
 			kind: 'expense',
 			label: e.merchant,

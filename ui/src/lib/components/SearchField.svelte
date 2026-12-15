@@ -25,6 +25,7 @@
 
 	const icons: Record<SuggestionKind, typeof Search> = {
 		all: Search,
+		merchants: Store,
 		merchant: Store,
 		item: Package,
 		expense: Receipt,
