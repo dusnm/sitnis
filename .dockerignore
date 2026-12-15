@@ -14,3 +14,7 @@ ui/node_modules
 ui/build
 ui/.svelte-kit
 **/__debug_bin*
+# The desktop app and its packages are no part of the server image
+# (desktop/src-tauri/target alone runs to tens of GB).
+desktop
+packaging
