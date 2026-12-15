@@ -16,8 +16,7 @@ optdepends=('gst-plugins-good: camera for scanning receipts'
             'libayatana-appindicator: tray icon, to keep running with the window closed')
 provides=('sitnis-desktop')
 conflicts=('sitnis-desktop')
-# The release's .deb, as CI names it (the linux job in
-# .github/workflows/desktop.yml).
+# The release's .deb, as `task desktop:release` names it.
 source=("https://github.com/dusnm/sitnis/releases/download/v${pkgver}/sitnis-desktop_${pkgver}_linux_amd64.deb")
 sha256sums=('SKIP')
 package() {

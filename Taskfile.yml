@@ -138,6 +138,26 @@ tasks:
     cmds:
       - npm ci --no-audit --no-fund
       - npx tauri build --bundles deb,rpm --config '{"version":"{{.DESKTOP_VERSION}}"}'
+  desktop:release:
+    desc: Build the checked-out release tag's Linux packages (.deb, .rpm) and attach them to its GitHub release under the names the AUR package expects
+    vars:
+      TAG:
+        sh: git describe --tags --exact-match 2>/dev/null | sed 's/^v//'
+    preconditions:
+      - sh: test -n "{{.TAG}}" && test -z "$(git status --porcelain)"
+        msg: Check out a release tag (vX.Y.Z) with a clean tree first.
+    dir: desktop
+    cmds:
+      - npm ci --no-audit --no-fund
+      - npx tauri build --bundles deb,rpm --config '{"version":"{{.TAG}}"}'
+      - cmd: |
+          out=$(mktemp -d)
+          bundle=src-tauri/target/release/bundle
+          cp "$bundle"/deb/*_{{.TAG}}_amd64.deb "$out/sitnis-desktop_{{.TAG}}_linux_amd64.deb"
+          cp "$bundle"/rpm/*-{{.TAG}}-1.x86_64.rpm "$out/sitnis-desktop_{{.TAG}}_linux_x86_64.rpm"
+          (cd "$out" && sha256sum -- * > sitnis-desktop_{{.TAG}}_linux.sha256)
+          gh release upload v{{.TAG}} "$out"/* --clobber
+          rm -r "$out"
   desktop:icons:
     desc: Regenerate the desktop app's icons from ui/static/logo.svg
     dir: desktop

@@ -12,8 +12,8 @@ Every release (`vX.Y.Z` on GitHub) carries the app:
 
 | System | File | Updates |
 |---|---|---|
-| Windows 10/11 | `sitnis-desktop_X.Y.Z_windows_x64-setup.exe` or `.msi` | the app offers them itself |
-| macOS 11+ | `sitnis-desktop_X.Y.Z_darwin_universal.dmg` | the app offers them itself |
+| Windows 10/11 | `sitnis-desktop_X.Y.Z_windows_x64-setup.exe` or `.msi` | install the next release's installer |
+| macOS 11+ | `sitnis-desktop_X.Y.Z_darwin_universal.dmg` | install the next release's .dmg |
 | Debian, Ubuntu | `sitnis-desktop_X.Y.Z_linux_amd64.deb` | install the next release's .deb |
 | Fedora, openSUSE | `sitnis-desktop_X.Y.Z_linux_x86_64.rpm` | install the next release's .rpm |
 | Arch Linux | AUR: `sitnis-desktop-bin` | your AUR helper |
@@ -141,6 +141,7 @@ rustup default stable
 task desktop:dev      # run from source; connect to http://localhost:18095
 task desktop:test     # cargo fmt --check, clippy -D warnings, cargo test
 task desktop:build    # .deb and .rpm in desktop/src-tauri/target/release/bundle
+task desktop:release  # on a release tag: build the .deb and .rpm, attach them to the release
 task desktop:icons    # regenerate the icons from ui/static/logo.svg
 ```
 
@@ -182,31 +183,29 @@ server (`notify::page_path`). To see one sent on Linux:
 
 ## Releasing
 
-Publishing a `vX.Y.Z` release on GitHub runs
-`.github/workflows/desktop.yml`, which builds Linux (.deb, .rpm), Windows
-(.msi, .exe) and macOS (universal .dmg) from its tag and attaches them,
-with `latest.json` for the updater, to that release; its name and notes
-are left alone. It takes about 15 minutes. To build a release again, run
-the workflow by hand from the Actions tab with the tag. A release made by
-another workflow with the default `GITHUB_TOKEN` doesn't start it (GitHub's
-rule); one made on the website or with `gh release create` does. The
-app's version comes from the tag, so it is always the server's version
-for the same release; in the app, Settings shows the version the server
-serves.
+The packages are built by hand and attached to the GitHub release; no CI
+builds them. The app's version comes from the tag, so it is always the
+server's version for the same release.
 
-Once, before the first release: create the updater key and give it to
-GitHub (Settings → Secrets and variables → Actions):
+- **Linux:** with the release tag checked out and a clean tree,
+  `task desktop:release` builds the .deb and .rpm, names them
+  `sitnis-desktop_X.Y.Z_linux_amd64.deb` and `…_linux_x86_64.rpm` (the AUR
+  package downloads the .deb by that name), and uploads them with a
+  `.sha256` file. The packages need the glibc of the machine they were
+  built on or newer, so a .deb built on a rolling distribution may not run
+  on Debian or Ubuntu.
+- **Windows:** on a Windows machine, `npx tauri build --bundles msi,nsis
+  --config '{"version":"X.Y.Z"}'` in `desktop/`, then upload the installers
+  as `sitnis-desktop_X.Y.Z_windows_x64-setup.exe` and `…_x64.msi`.
+- **macOS:** on a Mac with both Rust targets (`rustup target add
+  aarch64-apple-darwin x86_64-apple-darwin`), `npx tauri build --target
+  universal-apple-darwin --bundles app,dmg --config '{"version":"X.Y.Z"}'`,
+  then upload the .dmg as `sitnis-desktop_X.Y.Z_darwin_universal.dmg`.
 
-```sh
-cd desktop && npx tauri signer generate -w ~/.tauri/sitnis.key
-```
-
-- secret `TAURI_SIGNING_PRIVATE_KEY`: the contents of `~/.tauri/sitnis.key`
-- secret `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`: its password
-- variable `TAURI_UPDATER_PUBKEY`: the contents of `~/.tauri/sitnis.key.pub`
-
-Keep the key safe: without it, installed apps can't be updated to new
-releases.
+These builds have no updater: the Windows and macOS apps only update
+themselves when the build's config has `plugins.updater` (with
+`bundle.createUpdaterArtifacts`), and the release then needs a signed
+`latest.json` beside the installers.
 
 After each release:
 

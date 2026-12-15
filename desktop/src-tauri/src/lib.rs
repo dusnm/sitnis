@@ -677,7 +677,7 @@ fn mac_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
 }
 
 /// Windows and macOS update themselves from the GitHub releases, when the
-/// build has an updater key (release builds do).
+/// build's config has the updater plugin (see docs/desktop.md, Releasing).
 #[cfg(not(target_os = "linux"))]
 fn start_updater(app: &AppHandle) -> tauri::Result<()> {
 	if !app.config().plugins.0.contains_key("updater") {
