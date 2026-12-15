@@ -36,38 +36,39 @@
  * every background; Visok kontrast passes AAA (7:1).
  */
 
-/* Sitniš: the original, cool sage grey. Also the default. */
+/* Sitniš: the original, sage green-grey. Also the default. */
 :root,
 [data-theme='sitnis'] {
-	--bg: light-dark(#f6f7f5, #111412);
-	--surface: light-dark(#ffffff, #1a1e1b);
-	--surface-2: light-dark(#f0f2ef, #232825);
-	--text: light-dark(#1c211e, #e7ebe8);
-	--muted: light-dark(#66706a, #9aa49e);
-	--border: light-dark(#e2e6e1, #2e3430);
+	--bg: light-dark(#eaf0e8, #0e1712);
+	--surface: light-dark(#fafcf9, #16231b);
+	--surface-2: light-dark(#e0e8dc, #1f3026);
+	--text: light-dark(#18231b, #e3ede6);
+	--muted: light-dark(#56665b, #93a89a);
+	--border: light-dark(#cfdbc9, #2a3d31);
 	/* Deeper than the red accent, so destructive actions stand apart. */
 	--danger: light-dark(#9b1c2c, #ff9aa5);
 	--danger-soft: light-dark(#f9e3e6, #3a1a20);
 }
 
-/* Račun: warm thermal paper and brown-black ink; sepia charcoal at night. */
+/* Račun: yellowed thermal paper and brown-black ink; espresso at night. */
 [data-theme='racun'] {
-	--bg: light-dark(#f7f3ea, #17140f);
-	--surface: light-dark(#fffdf7, #211d17);
-	--surface-2: light-dark(#f0eadc, #2b261e);
-	--text: light-dark(#231d16, #ede6d8);
-	--muted: light-dark(#6b6152, #a89e8c);
-	--border: light-dark(#e4dccb, #3a342a);
+	--bg: light-dark(#f2e8d2, #1c150e);
+	--surface: light-dark(#fffaee, #2a2017);
+	--surface-2: light-dark(#eadcbf, #362a1e);
+	--text: light-dark(#2b2015, #f2e7d2);
+	--muted: light-dark(#6b5a40, #b4a286);
+	--border: light-dark(#d9c8a6, #4b3b2a);
 }
 
-/* Grafit: plain grey without a tint; true black at night, for OLED. */
+/* Grafit: plain grey without a tint, white cards on a grey page; true
+   black at night, for OLED. */
 [data-theme='grafit'] {
-	--bg: light-dark(#f4f4f4, #000000);
-	--surface: light-dark(#ffffff, #121212);
-	--surface-2: light-dark(#ebebeb, #1e1e1e);
-	--text: light-dark(#1a1a1a, #ededed);
-	--muted: light-dark(#616161, #a3a3a3);
-	--border: light-dark(#dedede, #2c2c2c);
+	--bg: light-dark(#e4e4e4, #000000);
+	--surface: light-dark(#ffffff, #141414);
+	--surface-2: light-dark(#f0f0f0, #222222);
+	--text: light-dark(#111111, #f2f2f2);
+	--muted: light-dark(#575757, #a6a6a6);
+	--border: light-dark(#cccccc, #333333);
 }
 
 /* Ponoć: cool blue-grey by day, deep navy at night. */

@@ -67,8 +67,8 @@ describe('barColor', () => {
 	});
 
 	it('is a deep tint of it in dark mode', () => {
-		// 14% of #ee7a7c over #111412.
-		expect(barColor(red, true)).toBe(mixHex('#ee7a7c', '#111412', 0.14));
+		// 14% of #ee7a7c over Sitniš's dark page.
+		expect(barColor(red, true)).toBe(mixHex('#ee7a7c', '#0e1712', 0.14));
 		expect(mixHex('#ffffff', '#000000', 0.5)).toBe('#808080');
 	});
 

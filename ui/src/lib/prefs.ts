@@ -55,20 +55,20 @@ export const THEMES: Theme[] = [
 	{
 		name: 'sitnis',
 		label: 'Sitniš',
-		light: { bg: '#f6f7f5', surface: '#ffffff', surface2: '#f0f2ef', text: '#1c211e', muted: '#66706a', border: '#e2e6e1' },
-		dark: { bg: '#111412', surface: '#1a1e1b', surface2: '#232825', text: '#e7ebe8', muted: '#9aa49e', border: '#2e3430' }
+		light: { bg: '#eaf0e8', surface: '#fafcf9', surface2: '#e0e8dc', text: '#18231b', muted: '#56665b', border: '#cfdbc9' },
+		dark: { bg: '#0e1712', surface: '#16231b', surface2: '#1f3026', text: '#e3ede6', muted: '#93a89a', border: '#2a3d31' }
 	},
 	{
 		name: 'racun',
 		label: 'Račun',
-		light: { bg: '#f7f3ea', surface: '#fffdf7', surface2: '#f0eadc', text: '#231d16', muted: '#6b6152', border: '#e4dccb' },
-		dark: { bg: '#17140f', surface: '#211d17', surface2: '#2b261e', text: '#ede6d8', muted: '#a89e8c', border: '#3a342a' }
+		light: { bg: '#f2e8d2', surface: '#fffaee', surface2: '#eadcbf', text: '#2b2015', muted: '#6b5a40', border: '#d9c8a6' },
+		dark: { bg: '#1c150e', surface: '#2a2017', surface2: '#362a1e', text: '#f2e7d2', muted: '#b4a286', border: '#4b3b2a' }
 	},
 	{
 		name: 'grafit',
 		label: 'Grafit',
-		light: { bg: '#f4f4f4', surface: '#ffffff', surface2: '#ebebeb', text: '#1a1a1a', muted: '#616161', border: '#dedede' },
-		dark: { bg: '#000000', surface: '#121212', surface2: '#1e1e1e', text: '#ededed', muted: '#a3a3a3', border: '#2c2c2c' }
+		light: { bg: '#e4e4e4', surface: '#ffffff', surface2: '#f0f0f0', text: '#111111', muted: '#575757', border: '#cccccc' },
+		dark: { bg: '#000000', surface: '#141414', surface2: '#222222', text: '#f2f2f2', muted: '#a6a6a6', border: '#333333' }
 	},
 	{
 		name: 'ponoc',
