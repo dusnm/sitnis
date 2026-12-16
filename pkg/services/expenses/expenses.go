@@ -5,12 +5,14 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"sitnis/pkg/models"
 	"sitnis/pkg/repositories"
 	expensesrepo "sitnis/pkg/repositories/expenses"
+	ratesvc "sitnis/pkg/services/rates"
 )
 
 var (
@@ -130,6 +132,20 @@ type Service struct {
 	// Rates, when set, converts amounts searched for in another
 	// currency; without it they're read in dinars.
 	Rates Rates
+	// DayRates and Users, when both set, convert lists' sums to the
+	// user's currencies (see convertSums).
+	DayRates DayRates
+	Users    Users
+	// Waker, when set, is woken by an expense dated before today, to
+	// fetch that day's exchange rate list if missing.
+	Waker interface{ Wake() }
+}
+
+// wake wakes Waker for an expense issued before today (in Belgrade).
+func (s *Service) wake(e models.Expense) {
+	if s.Waker != nil && ratesvc.Day(e.IssuedAt).Before(ratesvc.Day(time.Now())) {
+		s.Waker.Wake()
+	}
 }
 
 // New creates the service.
@@ -153,6 +169,7 @@ func (s *Service) Create(ctx context.Context, sc models.Scope, e models.Expense)
 	if err := s.store.Insert(ctx, sc, e); err != nil {
 		return models.Expense{}, translate(err)
 	}
+	s.wake(e)
 
 	stored, err := s.Get(ctx, sc, e.ID)
 	if err != nil {
@@ -177,7 +194,12 @@ func (s *Service) Get(ctx context.Context, sc models.Scope, id pgtype.UUID) (mod
 // List returns a page of the household's expenses, newest first, and how
 // many match in all.
 func (s *Service) List(ctx context.Context, sc models.Scope, f models.ExpenseFilter) ([]models.Expense, models.Totals, error) {
-	return s.store.List(ctx, sc.HouseholdID, f)
+	list, totals, err := s.store.List(ctx, sc.HouseholdID, f)
+	if err != nil {
+		return nil, models.Totals{}, err
+	}
+
+	return list, totals, s.convertSums(ctx, sc, &totals)
 }
 
 // Update replaces an expense entered by hand, whoever added it: its time,
@@ -202,6 +224,7 @@ func (s *Service) Update(ctx context.Context, sc models.Scope, e models.Expense)
 	if err := s.store.Update(ctx, sc.HouseholdID, e); err != nil {
 		return models.Expense{}, translate(err)
 	}
+	s.wake(e)
 
 	stored, err := s.Get(ctx, sc, e.ID)
 	if err != nil {
@@ -393,7 +416,12 @@ func (s *Service) Delete(ctx context.Context, sc models.Scope, id pgtype.UUID) e
 // ListItems returns one page of the household's items matching f, with
 // their expense's date, currency and merchant, and how many match in all.
 func (s *Service) ListItems(ctx context.Context, sc models.Scope, f models.ItemFilter, limit, offset int) ([]models.ListedItem, models.Totals, error) {
-	return s.store.ListItems(ctx, sc.HouseholdID, f, limit, offset)
+	list, totals, err := s.store.ListItems(ctx, sc.HouseholdID, f, limit, offset)
+	if err != nil {
+		return nil, models.Totals{}, err
+	}
+
+	return list, totals, s.convertSums(ctx, sc, &totals)
 }
 
 // GetItem returns one of the household's items with its expense's

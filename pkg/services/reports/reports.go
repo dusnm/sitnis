@@ -1,6 +1,7 @@
 // Package reports summarizes a household's spending over a period, in
-// one currency: amounts in others are converted at today's NBS official
-// middle rate. Amounts that can't be converted (no rate) are reported
+// one currency: an amount in another currency keeps its dinar value at
+// the NBS official middle rate of the day it counts, shown in a currency
+// other than dinars at today's rate (see services/rates.Converter). Amounts that can't be converted (no rate) are reported
 // apart, never dropped silently. When the currency asked for has no rate
 // itself, the report is in dinars (Report.Requested says so).
 package reports
@@ -8,7 +9,7 @@ package reports
 import (
 	"cmp"
 	"context"
-	"errors"
+	"math/big"
 	"slices"
 	"time"
 
@@ -37,10 +38,10 @@ type Store interface {
 	MemberCount(ctx context.Context, householdID pgtype.UUID) (int, error)
 }
 
-// Rates gives today's exchange rate list; *services/rates.Service
-// implements it.
+// Rates gives the exchange rate list in effect on a day;
+// *services/rates.Service implements it.
 type Rates interface {
-	Latest(ctx context.Context) (models.RateList, error)
+	On(ctx context.Context, day time.Time) (models.RateList, error)
 }
 
 // Users gives the user's currency; *repositories/users.Repository
@@ -70,9 +71,11 @@ type Report struct {
 	// Requested is the currency asked for when the report is in RSD
 	// instead, because there was no rate for it; empty otherwise.
 	Requested string
-	// Rates is the list conversions used; nil when nothing needed one or
-	// no list is available.
-	Rates *models.RateList
+	// Rates is the newest list conversions used, and FirstRates the
+	// oldest (the same one when they used one); nil when nothing needed
+	// one or no list is available. An amount's dinar value is at its own
+	// day's list; in another currency, at today's.
+	Rates, FirstRates *models.RateList
 	// RatesUsed are the currencies converted.
 	RatesUsed []string
 
@@ -156,36 +159,25 @@ func New(store Store, rates Rates, users Users, loc *time.Location) *Service {
 	return &Service{store: store, rates: rates, users: users, loc: loc, now: time.Now}
 }
 
-// converter converts to one currency with one list, recording what it
-// used and what it couldn't convert.
-type converter struct {
-	to   string
-	list *models.RateList
-	used map[string]bool
+// exact adds up converted amounts exactly (see ratesvc.Converter.Exact).
+type exact struct{ big.Rat }
+
+func (e *exact) add(v *big.Rat) { e.Add(&e.Rat, v) }
+
+// round is the sum rounded half away from zero; 0 for nil.
+func (e *exact) round() int64 {
+	if e == nil {
+		return 0
+	}
+	return rates.Round(&e.Rat)
 }
 
-func (c *converter) convert(amount int64, from string) (int64, bool) {
-	if from == c.to {
-		return amount, true
+// sumOf is m's sum for k, added when missing.
+func sumOf[K comparable](m map[K]*exact, k K) *exact {
+	if m[k] == nil {
+		m[k] = &exact{}
 	}
-
-	if c.list == nil {
-		return 0, false
-	}
-
-	v, err := rates.Convert(*c.list, amount, from, c.to)
-	if err != nil {
-		return 0, false
-	}
-
-	// Every rate the conversion went through; RSD has none.
-	for _, cur := range []string{from, c.to} {
-		if cur != models.DefaultCurrency {
-			c.used[cur] = true
-		}
-	}
-
-	return v, true
+	return m[k]
 }
 
 // Report builds the report for the caller's household.
@@ -204,20 +196,15 @@ func (s *Service) Report(ctx context.Context, sc models.Scope, q Query) (Report,
 		to = cmp.Or(u.Currency, models.DefaultCurrency)
 	}
 
-	conv := &converter{to: to, used: map[string]bool{}}
-	if list, err := s.rates.Latest(ctx); err == nil {
-		conv.list = &list
-	} else if !errors.Is(err, ratesvc.ErrNoRates) {
-		return Report{}, err
-	}
+	book := ratesvc.NewBook(ctx, s.rates.On)
 
-	// Without a rate for the currency asked for, nothing else could be
-	// converted to it: report in dinars instead.
+	// Without a rate today for the currency asked for, report in dinars
+	// instead (as the app shows amounts).
 	var requested string
-	if to != models.DefaultCurrency && (conv.list == nil || !hasRate(*conv.list, to)) {
+	if today := book.On(ratesvc.Day(s.now())); to != models.DefaultCurrency && (today == nil || !hasRate(*today, to)) {
 		requested, to = to, models.DefaultCurrency
-		conv.to = to
 	}
+	conv := book.Converter(to, ratesvc.Day(s.now()))
 
 	basis := q.Basis
 	if basis != stats.Bought {
@@ -237,18 +224,39 @@ func (s *Service) Report(ctx context.Context, sc models.Scope, q Query) (Report,
 		return Report{}, err
 	}
 
+	// Per currency, what converted and what didn't (a day without a rate
+	// for it): totals come per currency and day, in currency order.
+	line := func(lines *[]CurrencyLine, cur string) *CurrencyLine {
+		if n := len(*lines); n > 0 && (*lines)[n-1].Currency == cur {
+			return &(*lines)[n-1]
+		}
+		*lines = append(*lines, CurrencyLine{Currency: cur})
+		return &(*lines)[len(*lines)-1]
+	}
+
+	// Converted amounts add up exactly, each sum rounded once.
+	var total exact
+	byCur := map[string]*exact{}
 	for _, t := range totals {
-		v, ok := conv.convert(t.Total, t.Currency)
 		r.Count += t.Count
-		line := CurrencyLine{Currency: t.Currency, Original: t.Total, Count: t.Count}
+		v, ok := conv.Exact(t.Total, t.Currency, t.Day)
 		if !ok {
-			r.Unconverted = append(r.Unconverted, line)
+			l := line(&r.Unconverted, t.Currency)
+			l.Original += t.Total
+			l.Count += t.Count
 			continue
 		}
 
-		r.Total += v
-		line.Converted = v
-		r.ByCurrency = append(r.ByCurrency, line)
+		total.add(v)
+		l := line(&r.ByCurrency, t.Currency)
+		l.Original += t.Total
+		l.Count += t.Count
+		sumOf(byCur, t.Currency).add(v)
+	}
+
+	r.Total = total.round()
+	for i := range r.ByCurrency {
+		r.ByCurrency[i].Converted = byCur[r.ByCurrency[i].Currency].round()
 	}
 
 	prevTotals, err := s.store.Totals(ctx, pf)
@@ -256,11 +264,13 @@ func (s *Service) Report(ctx context.Context, sc models.Scope, q Query) (Report,
 		return Report{}, err
 	}
 
+	var before exact
 	for _, t := range prevTotals {
-		if v, ok := conv.convert(t.Total, t.Currency); ok {
-			r.PreviousTotal += v
+		if v, ok := conv.Exact(t.Total, t.Currency, t.Day); ok {
+			before.add(v)
 		}
 	}
+	r.PreviousTotal = before.round()
 
 	// Categories, now and before.
 	type catKey struct {
@@ -269,24 +279,34 @@ func (s *Service) Report(ctx context.Context, sc models.Scope, q Query) (Report,
 		whole, fees bool
 	}
 
-	cats, groups := map[catKey]*CategoryLine{}, map[catKey]*CategoryLine{}
-	add := func(m map[catKey]*CategoryLine, k catKey, v int64, previous bool) {
-		line := m[k]
-		if line == nil {
-			line = &CategoryLine{ID: k.id, Name: k.name, WholeBill: k.whole, Fees: k.fees}
-			m[k] = line
+	type catSums struct{ now, before exact }
+	cats, groups := map[catKey]*catSums{}, map[catKey]*catSums{}
+	add := func(m map[catKey]*catSums, k catKey, v *big.Rat, previous bool) {
+		sums := m[k]
+		if sums == nil {
+			sums = &catSums{}
+			m[k] = sums
 		}
 
 		if previous {
-			line.Previous += v
+			sums.before.add(v)
 		} else {
-			line.Total += v
+			sums.now.add(v)
 		}
+	}
+	lines := func(m map[catKey]*catSums) map[catKey]*CategoryLine {
+		out := map[catKey]*CategoryLine{}
+		for k, sums := range m {
+			out[k] = &CategoryLine{
+				ID: k.id, Name: k.name, WholeBill: k.whole, Fees: k.fees, Total: sums.now.round(), Previous: sums.before.round(),
+			}
+		}
+		return out
 	}
 
 	addCats := func(rows []stats.CategoryTotal, previous bool) {
 		for _, c := range rows {
-			v, ok := conv.convert(c.Total, c.Currency)
+			v, ok := conv.Exact(c.Total, c.Currency, c.Day)
 			if !ok {
 				continue
 			}
@@ -320,7 +340,7 @@ func (s *Service) Report(ctx context.Context, sc models.Scope, q Query) (Report,
 	}
 	addCats(rows, true)
 
-	r.Categories, r.Groups = categoryLines(cats), categoryLines(groups)
+	r.Categories, r.Groups = categoryLines(lines(cats)), categoryLines(lines(groups))
 
 	// Over time, every bucket of the period, empty ones included.
 	buckets, err := s.store.Buckets(ctx, f, string(r.Bucket), s.loc.String())
@@ -328,15 +348,15 @@ func (s *Service) Report(ctx context.Context, sc models.Scope, q Query) (Report,
 		return Report{}, err
 	}
 
-	byStart := map[string]int64{}
+	byStart := map[string]*exact{}
 	for _, b := range buckets {
-		if v, ok := conv.convert(b.Total, b.Currency); ok {
-			byStart[b.Start.Format(time.DateOnly)] += v
+		if v, ok := conv.Exact(b.Total, b.Currency, b.Day); ok {
+			sumOf(byStart, b.Start.Format(time.DateOnly)).add(v)
 		}
 	}
 
 	for _, start := range bucketStarts(cur, r.Bucket) {
-		r.OverTime = append(r.OverTime, Point{Start: start, Total: byStart[start.Format(time.DateOnly)]})
+		r.OverTime = append(r.OverTime, Point{Start: start, Total: sumOf(byStart, start.Format(time.DateOnly)).round()})
 	}
 
 	// Top merchants.
@@ -346,9 +366,9 @@ func (s *Service) Report(ctx context.Context, sc models.Scope, q Query) (Report,
 	}
 
 	type merchantKey struct{ taxID, name string }
-	merged := map[merchantKey]*MerchantLine{}
+	merged, mTotals := map[merchantKey]*MerchantLine{}, map[merchantKey]*exact{}
 	for _, m := range merchants {
-		v, ok := conv.convert(m.Total, m.Currency)
+		v, ok := conv.Exact(m.Total, m.Currency, m.Day)
 		if !ok {
 			continue
 		}
@@ -364,11 +384,12 @@ func (s *Service) Report(ctx context.Context, sc models.Scope, q Query) (Report,
 			merged[k] = line
 		}
 
-		line.Total += v
+		sumOf(mTotals, k).add(v)
 		line.Count += m.Count
 	}
 
-	for _, line := range merged {
+	for k, line := range merged {
+		line.Total = mTotals[k].round()
 		r.Merchants = append(r.Merchants, *line)
 	}
 
@@ -384,7 +405,7 @@ func (s *Service) Report(ctx context.Context, sc models.Scope, q Query) (Report,
 	}
 
 	for _, it := range items {
-		v, ok := conv.convert(it.Total, it.Currency)
+		v, ok := conv.Convert(it.Total, it.Currency, ratesvc.Day(it.IssuedAt))
 		if !ok {
 			continue
 		}
@@ -410,23 +431,27 @@ func (s *Service) Report(ctx context.Context, sc models.Scope, q Query) (Report,
 			return Report{}, err
 		}
 
-		byMember := map[pgtype.UUID]int64{}
+		byMember := map[pgtype.UUID]*exact{}
 		for _, m := range members {
-			if v, ok := conv.convert(m.Total, m.Currency); ok {
-				byMember[m.Owner] += v
+			if v, ok := conv.Exact(m.Total, m.Currency, m.Day); ok {
+				sumOf(byMember, m.Owner).add(v)
 			}
 		}
 
 		for id, total := range byMember {
-			r.Members = append(r.Members, MemberLine{UserID: id, Total: total})
+			r.Members = append(r.Members, MemberLine{UserID: id, Total: total.round()})
 		}
 
 		slices.SortFunc(r.Members, func(a, b MemberLine) int { return cmp.Compare(b.Total, a.Total) })
 	}
 
-	if len(conv.used) > 0 {
-		r.Rates = conv.list
-		for c := range conv.used {
+	if err := book.Err(); err != nil {
+		return Report{}, err
+	}
+
+	if len(conv.Used) > 0 {
+		r.Rates, r.FirstRates = conv.Last, conv.First
+		for c := range conv.Used {
 			r.RatesUsed = append(r.RatesUsed, c)
 		}
 		slices.Sort(r.RatesUsed)

@@ -6,11 +6,13 @@ import (
 	"io"
 	"log/slog"
 	"math/big"
+	"slices"
 	"sync"
 	"testing"
 	"time"
 
 	"sitnis/pkg/models"
+	"sitnis/pkg/rates"
 	"sitnis/pkg/repositories"
 )
 
@@ -19,16 +21,56 @@ type memStore struct {
 	lists   []models.RateList
 	fetched time.Time
 	clock   func() time.Time
+	// needed are the days with spending; asked those saved with a day.
+	needed []time.Time
+	asked  map[time.Time]time.Time
 }
 
-func (m *memStore) Save(_ context.Context, l models.RateList) error {
+func (m *memStore) Save(_ context.Context, l models.RateList, day time.Time, daily bool) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.lists = slices.DeleteFunc(m.lists, func(x models.RateList) bool { return x.Date.Equal(l.Date) })
 	m.lists = append(m.lists, l)
-	if m.clock != nil {
+	if m.clock != nil && daily {
 		m.fetched = m.clock()
 	}
+	if !day.IsZero() {
+		if m.asked == nil {
+			m.asked = map[time.Time]time.Time{}
+		}
+		m.asked[day] = l.Date
+	}
 	return nil
+}
+
+func (m *memStore) Earliest(context.Context) (models.RateList, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var best *models.RateList
+	for i := range m.lists {
+		if best == nil || m.lists[i].Date.Before(best.Date) {
+			best = &m.lists[i]
+		}
+	}
+	if best == nil {
+		return models.RateList{}, repositories.ErrNotFound
+	}
+	return *best, nil
+}
+
+func (m *memStore) Uncovered(_ context.Context, before time.Time, limit int) ([]time.Time, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []time.Time
+	for _, d := range m.needed {
+		_, asked := m.asked[d]
+		dated := slices.ContainsFunc(m.lists, func(l models.RateList) bool { return l.Date.Equal(d) })
+		if d.Before(before) && !asked && !dated {
+			out = append(out, d)
+		}
+	}
+	slices.SortFunc(out, func(a, b time.Time) int { return b.Compare(a) })
+	return out[:min(len(out), limit)], nil
 }
 
 func (m *memStore) LastFetched(context.Context) (time.Time, error) {
@@ -61,14 +103,27 @@ type fetcher struct {
 	calls int
 	date  time.Time // the list date the NBS answers with
 	err   error
+	// byDate, when set, answers each date with its own list, an earlier
+	// one on weekends (No is the day of the month, USD 100 + it).
+	byDate bool
+	asked  []time.Time
 }
 
-func (f *fetcher) Fetch(_ context.Context, _ time.Time) (models.RateList, error) {
+func (f *fetcher) Fetch(_ context.Context, date time.Time) (models.RateList, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls++
+	f.asked = append(f.asked, date)
 	if f.err != nil {
 		return models.RateList{}, f.err
+	}
+	if f.byDate {
+		for date.Weekday() == time.Saturday || date.Weekday() == time.Sunday {
+			date = date.AddDate(0, 0, -1)
+		}
+		return models.RateList{No: date.Day(), Date: date, Rates: map[string]models.Rate{
+			"USD": {Unit: 1, Middle: big.NewRat(int64(100+date.Day()), 1)},
+		}}, nil
 	}
 	return models.RateList{No: 1, Date: f.date, Rates: map[string]models.Rate{"EUR": {Unit: 1, Middle: big.NewRat(11765, 100)}}}, nil
 }
@@ -128,7 +183,7 @@ func TestLatestAndConvert(t *testing.T) {
 	}
 
 	// A list dated tomorrow isn't in effect yet.
-	_ = store.Save(context.Background(), models.RateList{No: 2, Date: f.date.AddDate(0, 0, 1)})
+	_ = store.Save(context.Background(), models.RateList{No: 2, Date: f.date.AddDate(0, 0, 1)}, time.Time{}, true)
 	s.cached = nil
 	if l, _ := s.Latest(context.Background()); l.No != 1 {
 		t.Fatalf("tomorrow's list used: %d", l.No)
@@ -178,5 +233,130 @@ func TestStart(t *testing.T) {
 
 	if n := fetches(t, store, at(6, 10)); n != 0 {
 		t.Fatalf("after today's fetch: %d fetches", n)
+	}
+}
+
+func date(m time.Month, d int) time.Time { return time.Date(2026, m, d, 0, 0, 0, 0, time.UTC) }
+
+// A past day keeps converting at its own list after newer ones come; a
+// day still to come converts at today's; one before every list at the
+// earliest.
+func TestOn(t *testing.T) {
+	ctx := context.Background()
+	store := &memStore{}
+	f := &fetcher{byDate: true}
+	s := newService(store, f, time.Date(2026, 12, 16, 10, 0, 0, 0, time.UTC))
+
+	if _, err := s.On(ctx, date(12, 1)); !errors.Is(err, ErrNoRates) {
+		t.Fatalf("no lists: %v", err)
+	}
+
+	for _, d := range []int{2, 4} {
+		if _, err := s.Refresh(ctx, date(12, d)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// A USD expense on Thursday the 3rd: the 2nd's list, 102 RSD per USD.
+	conv := func(day time.Time) int64 {
+		t.Helper()
+		list, err := s.On(ctx, day)
+		if err != nil {
+			t.Fatal(err)
+		}
+		v, err := rates.Convert(list, 1000, "USD", "RSD")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+
+	if v := conv(date(12, 3)); v != 102000 {
+		t.Fatalf("10 USD on the 3rd = %d, want 1020.00 RSD", v)
+	}
+
+	// Newer lists arrive: the 3rd keeps its value (cached or not).
+	for _, d := range []int{15, 16} {
+		if _, err := s.Refresh(ctx, date(12, d)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if v := conv(date(12, 3)); v != 102000 {
+		t.Fatalf("after newer lists: %d", v)
+	}
+
+	// The backfilled list of the 3rd itself then takes over.
+	if _, err := s.Refresh(ctx, date(12, 3)); err != nil {
+		t.Fatal(err)
+	}
+	if v := conv(date(12, 3)); v != 103000 {
+		t.Fatalf("with the 3rd's own list: %d", v)
+	}
+
+	// Still to come: today's (the 16th's); before every list: the 2nd's.
+	if v := conv(date(12, 30)); v != 116000 {
+		t.Fatalf("a day to come: %d", v)
+	}
+	if v := conv(date(11, 20)); v != 102000 {
+		t.Fatalf("before every list: %d", v)
+	}
+}
+
+// Backfill asks for each past day with spending whose list isn't known,
+// once: a weekend day answered with Friday's list is recorded too.
+func TestBackfill(t *testing.T) {
+	ctx := context.Background()
+	store := &memStore{needed: []time.Time{date(12, 5), date(12, 4), date(12, 16), date(12, 1)}}
+	f := &fetcher{byDate: true}
+	s := newService(store, f, time.Date(2026, 12, 16, 10, 0, 0, 0, time.UTC))
+	s.sched.Pause = 0
+	_ = store.Save(ctx, models.RateList{No: 1, Date: date(12, 1)}, time.Time{}, true)
+
+	n, err := s.Backfill(ctx)
+	if err != nil || n != 2 {
+		t.Fatalf("Backfill = %d, %v", n, err)
+	}
+
+	// Today waits for the daily fetch; the 1st has its list.
+	if want := []time.Time{date(12, 5), date(12, 4)}; !slices.Equal(f.asked, want) {
+		t.Fatalf("asked for %v, want %v", f.asked, want)
+	}
+
+	if got := store.asked[date(12, 5)]; !got.Equal(date(12, 4)) {
+		t.Fatalf("Saturday the 5th recorded with %v", got)
+	}
+
+	if n, err := s.Backfill(ctx); err != nil || n != 0 || len(f.asked) != 2 {
+		t.Fatalf("again: %d, %v, %d fetches", n, err, len(f.asked))
+	}
+
+	// Failures stop it after a few in a row; the days are asked again.
+	store.needed = append(store.needed, date(11, 2), date(11, 3), date(11, 4), date(11, 5))
+	f.err = errors.New("down")
+	if n, err := s.Backfill(ctx); err == nil || n != 0 || len(f.asked) != 2+backfillFailures {
+		t.Fatalf("failing: %d, %v, %d fetches", n, err, len(f.asked))
+	}
+}
+
+// Today's own list may come later in the day: asking for today before it
+// does isn't recorded.
+func TestRefreshRecordsDay(t *testing.T) {
+	ctx := context.Background()
+	store := &memStore{}
+	f := &fetcher{date: date(12, 15)}
+	s := newService(store, f, time.Date(2026, 12, 16, 6, 0, 0, 0, time.UTC))
+
+	if _, err := s.Refresh(ctx, date(12, 16)); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := store.asked[date(12, 16)]; ok {
+		t.Fatal("today recorded with yesterday's list")
+	}
+
+	if _, err := s.Refresh(ctx, date(12, 14)); err != nil {
+		t.Fatal(err)
+	}
+	if got := store.asked[date(12, 14)]; !got.Equal(date(12, 15)) {
+		t.Fatalf("the 14th: %v", got)
 	}
 }

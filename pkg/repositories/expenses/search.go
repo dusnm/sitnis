@@ -3,6 +3,7 @@ package expenses
 import (
 	"context"
 	"fmt"
+	"math/big"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -47,12 +48,80 @@ func amountIn(c *conditions, column string, f models.SearchFilter) {
 		or = append(or, "("+strings.Join(one.parts, " AND ")+")")
 	}
 
+	for _, r := range f.Converted {
+		one := &conditions{args: c.args}
+		convertedIn(one, column, r)
+		c.args = one.args
+		or = append(or, "("+strings.Join(one.parts, " AND ")+")")
+	}
+
 	if len(or) == 0 {
 		c.add("FALSE")
 		return
 	}
 
 	c.add("(" + strings.Join(or, " OR ") + ")")
+}
+
+// listOn is the SQL for the id of the NBS list in effect on the Belgrade
+// day of timestamp t: the latest dated on or before it, else the
+// earliest (as services/rates.Service.On).
+func listOn(t string) string {
+	day := `(` + t + ` AT TIME ZONE 'Europe/Belgrade')::date`
+	return `COALESCE(
+		(SELECT l.id FROM exchange_rate_lists l WHERE l.list_date <= ` + day + ` ORDER BY l.list_date DESC LIMIT 1),
+		(SELECT l.id FROM exchange_rate_lists l ORDER BY l.list_date LIMIT 1))`
+}
+
+// code reports whether s is a currency code: three capital letters.
+func code(s string) bool {
+	return len(s) == 3 && strings.Trim(s, "ABCDEFGHIJKLMNOPQRSTUVWXYZ") == ""
+}
+
+// convertedIn adds the conditions that column, in minor units of
+// r.Currency, is in r: its dinar value, at the list of e's day, between
+// r's bounds. With middle dinars per unit of the currency on that list
+// and m its minor units, an amount t is worth t × middle / (unit × 10^m)
+// dinars, so it compares to a bound num/den as t × middle × den to
+// num × 10^m × unit, exactly; without a rate, NULL leaves e out.
+func convertedIn(c *conditions, column string, r models.ConvertedRange) {
+	// Codes are three capital letters, so they're safe inline; the bounds
+	// go as parameters.
+	if !code(r.Currency) {
+		c.add("FALSE")
+		return
+	}
+
+	scale := "1" + strings.Repeat("0", models.MinorUnits(r.Currency))
+
+	c.add("e.currency = ?", r.Currency)
+	cmp := func(op string, b *big.Rat) {
+		if r.Currency == models.DefaultCurrency {
+			c.add(column+` * ?::numeric `+op+` ?::numeric * `+scale, b.Denom().String(), b.Num().String())
+			return
+		}
+
+		// p is middle / unit; multiplied out, as numeric division rounds.
+		c.add(`(SELECT `+column+` * x.middle * ?::numeric `+op+` ?::numeric * `+scale+` * x.unit
+			FROM exchange_rates x WHERE x.list_id = `+listOn("e.issued_at")+` AND x.currency = '`+r.Currency+`')`,
+			b.Denom().String(), b.Num().String())
+	}
+
+	if r.Lo != nil {
+		op := ">="
+		if r.LoOpen {
+			op = ">"
+		}
+		cmp(op, r.Lo)
+	}
+
+	if r.Hi != nil {
+		op := "<="
+		if r.HiOpen {
+			op = "<"
+		}
+		cmp(op, r.Hi)
+	}
 }
 
 // Search finds up to limit of each kind of the household's names that

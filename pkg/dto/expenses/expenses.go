@@ -557,7 +557,21 @@ type Sum struct {
 	// Portion, on a list filtered by owner_id, is the sum of that
 	// member's parts of the rows (see Expense.Portion).
 	Portion *int64 `json:"portion,omitempty" example:"4012300"`
+	// In are these sums converted to the currencies the user may show
+	// amounts in (dinars, theirs and their second one): each row's dinar
+	// value at the NBS middle rate in effect on its expense's day, shown in
+	// another currency at today's, rounded once. A currency is left out
+	// when a rate it needs is missing.
+	In []SumIn `json:"in,omitempty"`
 } //	@name	Sum
+
+// SumIn is a Sum converted to Currency.
+type SumIn struct {
+	Currency     string `json:"currency" example:"EUR"`
+	Total        int64  `json:"total" example:"38445"`
+	MatchedTotal *int64 `json:"matched_total,omitempty" example:"6904"`
+	Portion      *int64 `json:"portion,omitempty" example:"34101"`
+} //	@name	SumIn
 
 // ListMeta is what the expense and item lists add to their page's meta:
 // the sums of all matching rows by currency, the largest first.
@@ -589,8 +603,23 @@ func FromTotals(t models.Totals) ListMeta {
 			sum.Portion = &p
 		}
 
+		for _, c := range s.In {
+			sum.In = append(sum.In, SumIn{Currency: c.Currency, Total: int64(c.Total), MatchedTotal: optional(c.Matched), Portion: optional(c.Portion)})
+		}
+
 		out.Sums = append(out.Sums, sum)
 	}
 
 	return out
+}
+
+// optional is a as minor units, nil staying nil.
+func optional(a *models.Amount) *int64 {
+	if a == nil {
+		return nil
+	}
+
+	v := int64(*a)
+
+	return &v
 }

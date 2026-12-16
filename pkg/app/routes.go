@@ -99,6 +99,7 @@ func New(c *container.Container) (*sienna.Router, error) {
 		api.Put("/settings", c.PutSettingsHandler(), auth.Require())
 		api.Get("/stats", c.StatsHandler(), auth.Require())
 		api.Get("/exchange-rates", c.ExchangeRatesHandler(), auth.Require())
+		api.Get("/exchange-rates/days", c.ExchangeRatesOnHandler(), auth.Require())
 		api.Get("/profile", c.ProfileHandler(), auth.Require())
 		api.Put("/profile", c.PutProfileHandler(), auth.Require())
 		api.Put("/profile/photo", c.PutPhotoHandler(), auth.Require(), limited)

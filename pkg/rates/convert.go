@@ -85,3 +85,66 @@ func Round(x *big.Rat) int64 {
 
 	return q.Int64()
 }
+
+// Dinars is amount (minor units of from) in dinars, exactly, at list's
+// rate; list may be nil for dinars themselves.
+func Dinars(list *models.RateList, amount int64, from string) (*big.Rat, error) {
+	x := new(big.Rat).Quo(big.NewRat(amount, 1), pow10(models.MinorUnits(from)))
+	if from == models.DefaultCurrency {
+		return x, nil
+	}
+
+	if list == nil {
+		return nil, fmt.Errorf("%w for %s", ErrNoRate, from)
+	}
+
+	f, err := perUnit(*list, from)
+	if err != nil {
+		return nil, err
+	}
+
+	return x.Mul(x, f), nil
+}
+
+// FromDinars is dinars in minor units of to at list's rate, exactly (not
+// rounded); list may be nil for dinars themselves.
+func FromDinars(list *models.RateList, dinars *big.Rat, to string) (*big.Rat, error) {
+	x := new(big.Rat).Mul(dinars, pow10(models.MinorUnits(to)))
+	if to == models.DefaultCurrency {
+		return x, nil
+	}
+
+	if list == nil {
+		return nil, fmt.Errorf("%w for %s", ErrNoRate, to)
+	}
+
+	t, err := perUnit(*list, to)
+	if err != nil {
+		return nil, err
+	}
+
+	return x.Quo(x, t), nil
+}
+
+// ConvertOn converts amount (minor units of from), spent on some day, to
+// minor units of to: its dinar value is fixed at day's list, and shown in
+// another currency at today's. An amount already in to stays as it is;
+// day isn't needed for dinars, nor today to show dinars (either may be
+// nil then). Rounded once, half away from zero.
+func ConvertOn(day, today *models.RateList, amount int64, from, to string) (int64, error) {
+	if from == to {
+		return amount, nil
+	}
+
+	d, err := Dinars(day, amount, from)
+	if err != nil {
+		return 0, err
+	}
+
+	v, err := FromDinars(today, d, to)
+	if err != nil {
+		return 0, err
+	}
+
+	return Round(v), nil
+}

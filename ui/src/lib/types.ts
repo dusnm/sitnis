@@ -300,6 +300,12 @@ export interface Sum {
 	matched_total?: number;
 	/** A list filtered by member: the sum of their parts. */
 	portion?: number;
+	/**
+	 * These sums converted by the server to the currencies the user may
+	 * show amounts in, each row at the NBS rate of its expense's day; one
+	 * is missing when some day had no rate for it.
+	 */
+	in?: { currency: string; total: number; matched_total?: number; portion?: number }[];
 }
 
 export interface ClientInfo {
@@ -352,7 +358,17 @@ export interface Stats {
 	currency: string;
 	/** The currency asked for, when the report is in RSD because it had no rate. */
 	requested_currency?: string;
-	rates?: { list_date: string; nbs_no: number; used: { currency: string; unit: number; middle: string }[] };
+	/**
+	 * The NBS lists conversions used, each amount at its own day's: the
+	 * newest (its rates in used), and first_list_date the oldest when more
+	 * than one was.
+	 */
+	rates?: {
+		list_date: string;
+		nbs_no: number;
+		first_list_date?: string;
+		used: { currency: string; unit: number; middle: string }[];
+	};
 	total: number;
 	previous_total: number;
 	count: number;

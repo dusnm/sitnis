@@ -336,6 +336,27 @@ type CurrencySum struct {
 	// Portion, on a list filtered by member, is the sum of that member's
 	// parts of the rows (see Expense.Portion); nil otherwise.
 	Portion *Amount
+	// Days are the sums per day (in Belgrade) of the rows' expenses, to
+	// convert each at its day's list.
+	Days []DaySum
+	// In are the sums converted to other currencies, each row at the NBS
+	// list of its expense's day; a currency is left out when a day had no
+	// rate for it.
+	In []ConvertedSum
+}
+
+// DaySum is a CurrencySum's part on one Day.
+type DaySum struct {
+	Day              time.Time
+	Total            Amount
+	Matched, Portion *Amount
+}
+
+// ConvertedSum is a CurrencySum converted to Currency.
+type ConvertedSum struct {
+	Currency         string
+	Total            Amount
+	Matched, Portion *Amount
 }
 
 // ItemFilters reports whether f filters by items.
@@ -490,13 +511,24 @@ type AmountRange struct {
 	Min, Max *int64
 }
 
+// ConvertedRange bounds amounts in Currency by their dinar value, each at
+// the NBS list in effect on its receipt's day. Lo and Hi are in dinars,
+// exact; open when nil, inclusive unless LoOpen or HiOpen.
+type ConvertedRange struct {
+	Currency       string
+	Lo, Hi         *big.Rat
+	LoOpen, HiOpen bool
+}
+
 // SearchFilter is what to search a household for: names containing
 // Text (any name when empty), and with Priced, only receipts and items
-// whose amount is in one of Amounts (none: nothing matches).
+// whose amount is in one of Amounts or Converted (none: nothing
+// matches).
 type SearchFilter struct {
-	Text    string
-	Priced  bool
-	Amounts []AmountRange
+	Text      string
+	Priced    bool
+	Amounts   []AmountRange
+	Converted []ConvertedRange
 }
 
 // SearchExpense is a receipt found by its amount.

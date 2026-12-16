@@ -363,6 +363,20 @@ definitions:
         example: Narodna banka Srbije
         type: string
     type: object
+  ExchangeRatesOnDays:
+    properties:
+      days:
+        additionalProperties:
+          type: string
+        description: |-
+          Days maps each day asked for (YYYY-MM-DD) to the date of the list
+          in effect on it, one of Lists.
+        type: object
+      lists:
+        items:
+          $ref: '#/definitions/ExchangeRates'
+        type: array
+    type: object
   Expense:
     properties:
       added_by:
@@ -1816,6 +1830,9 @@ definitions:
     type: object
   StatsRates:
     properties:
+      first_list_date:
+        format: date
+        type: string
       list_date:
         format: date
         type: string
@@ -1913,6 +1930,16 @@ definitions:
       currency:
         example: RSD
         type: string
+      in:
+        description: |-
+          In are these sums converted to the currencies the user may show
+          amounts in (dinars, theirs and their second one): each row's dinar
+          value at the NBS middle rate in effect on its expense's day, shown in
+          another currency at today's, rounded once. A currency is left out
+          when a rate it needs is missing.
+        items:
+          $ref: '#/definitions/SumIn'
+        type: array
       matched_total:
         description: |-
           MatchedTotal, on expenses filtered by items, is the sum of the
@@ -1928,6 +1955,21 @@ definitions:
       total:
         description: Total is their sum, in minor units of Currency.
         example: 4523097
+        type: integer
+    type: object
+  SumIn:
+    properties:
+      currency:
+        example: EUR
+        type: string
+      matched_total:
+        example: 6904
+        type: integer
+      portion:
+        example: 34101
+        type: integer
+      total:
+        example: 38445
         type: integer
     type: object
   SummedPageMeta:
@@ -3282,6 +3324,49 @@ paths:
       security:
       - BearerAuth: []
       summary: Today's exchange rates
+      tags:
+      - stats
+  /api/v1/exchange-rates/days:
+    get:
+      description: 'The National Bank of Serbia''s official middle rate lists in effect
+        on the days asked for, as the server fixes an expense''s dinar value with
+        the list of its own day (in Belgrade; shown in another currency, at today''s):
+        the latest list dated on or before the day (weekends and holidays keep the
+        last one), today''s for a day still to come, and for a day before every list
+        the server has, the earliest one. days maps each day to its list''s date;
+        a day is left out when the server has no list at all.'
+      parameters:
+      - collectionFormat: multi
+        description: Days, YYYY-MM-DD (repeat the parameter, at most 100)
+        in: query
+        items:
+          type: string
+        name: day
+        required: true
+        type: array
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/ExchangeRatesOnDays'
+              type: object
+        "400":
+          description: No day, too many, or one not YYYY-MM-DD
+          schema:
+            $ref: '#/definitions/Problem'
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: Exchange rates of past days
       tags:
       - stats
   /api/v1/expenses:
@@ -5291,14 +5376,15 @@ paths:
   /api/v1/stats:
     get:
       description: 'Your household''s spending in a period, in your currency (see
-        the profile): amounts in other currencies are converted at today''s official
-        middle rate of the National Bank of Serbia (rates says which list; unconverted
-        lists what had no rate). Periods are whole days in Belgrade time. Totals,
-        per category (from item lines; what items don''t account for is uncategorized),
-        over time (per day up to a month, per week up to 3 months, else per month),
-        the 10 top merchants, the 5 most expensive item lines, per member in a shared
-        household, and the same-length previous period (for a calendar week, month
-        or year still in progress, only up to the same date).'
+        the profile): an amount in another currency keeps its dinar value at the National
+        Bank of Serbia''s official middle rate in effect on the day it counts, and
+        is shown in a currency other than dinars at today''s rate (rates says which
+        lists; unconverted lists what had no rate). Periods are whole days in Belgrade
+        time. Totals, per category (from item lines; what items don''t account for
+        is uncategorized), over time (per day up to a month, per week up to 3 months,
+        else per month), the 10 top merchants, the 5 most expensive item lines, per
+        member in a shared household, and the same-length previous period (for a calendar
+        week, month or year still in progress, only up to the same date).'
       parameters:
       - default: calendar_month
         description: 'week: last 7 days; calendar_week: Monday–Sunday; month: last

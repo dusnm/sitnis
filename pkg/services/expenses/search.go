@@ -24,8 +24,9 @@ type Rates interface {
 // groups containing q's words, up to SearchLimit of each. With an amount,
 // only receipts and items of that amount count, and the receipts
 // themselves are listed: the amount is in q.Currency (dinars when empty,
-// or without today's rate for it), converted at today's NBS rates to
-// each receipt's own currency.
+// or without today's rate for it), and a receipt in another currency
+// matches by its dinar value at the NBS list of its own day, against the
+// amount's in dinars at today's.
 func (s *Service) Search(ctx context.Context, sc models.Scope, q models.SearchQuery) (models.SearchResults, error) {
 	f := models.SearchFilter{Text: q.Text}
 	if q.Price == nil {
@@ -61,9 +62,26 @@ func (s *Service) Search(ctx context.Context, sc models.Scope, q models.SearchQu
 		return models.SearchResults{}, err
 	}
 
+	// The bounds in dinars (exact; for =, what rounds to the amount).
+	toDinars, err := factor(list, cur, models.DefaultCurrency)
+	if err != nil {
+		return models.SearchResults{}, err
+	}
+	toDinars.Quo(toDinars, big.NewRat(100, 1))
+	dinars := func(x *big.Rat) *big.Rat {
+		if x == nil {
+			return nil
+		}
+		return new(big.Rat).Mul(x, toDinars)
+	}
+
 	f.Priced = true
 	for _, c := range currencies {
-		if r, ok := b.in(list, cur, c); ok {
+		if c != cur {
+			f.Converted = append(f.Converted, models.ConvertedRange{
+				Currency: c, Lo: dinars(b.lo), Hi: dinars(b.hi), LoOpen: b.loOpen, HiOpen: b.hiOpen,
+			})
+		} else if r, ok := b.in(list, cur, c); ok {
 			f.Amounts = append(f.Amounts, r)
 		}
 	}

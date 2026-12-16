@@ -13,7 +13,7 @@
 	import FilterPanel from '#lib/components/FilterPanel.svelte';
 	import ListTotal from '#lib/components/ListTotal.svelte';
 	import { activeCount, filterQuery, filterSearch, readFilters, type Filters } from '#lib/filters.ts';
-	import { rates, sumIn } from '#lib/rates.svelte.ts';
+	import { rateNote, sumOn } from '#lib/rates.svelte.ts';
 	import { viewCurrency } from '#lib/view.svelte.ts';
 	import { count, monthKey, monthLabel } from '#lib/format.ts';
 	import { message } from '#lib/messages.ts';
@@ -67,21 +67,23 @@
 	const pages = $derived(Math.max(1, Math.ceil(total / PAGE)));
 	const current = $derived(Math.floor(offset / PAGE) + 1);
 
-	// Months in the list's order, each with its expenses and totals per
-	// currency; one group without a name when sorted by amount. A month
-	// cut by the page's edge has no total: it would be part of one.
+	// Months in the list's order, each with its expenses and their amounts
+	// (currency, amount, day); one group without a name when sorted by
+	// amount. A month cut by the page's edge has no total: it would be part
+	// of one.
 	const months = $derived.by(() => {
-		const out: { key: string; label: string; expenses: Expense[]; totals: Map<string, number>; partial: boolean }[] = [];
+		const out: { key: string; label: string; expenses: Expense[]; totals: [string, number, string][]; partial: boolean }[] =
+			[];
 		for (const e of expenses) {
 			const key = byTime ? monthKey(e.issued_at) : 'all';
 			let m = out.at(-1);
 			if (!m || m.key !== key) {
-				m = { key, label: byTime ? monthLabel(e.issued_at) : '', expenses: [], totals: new Map(), partial: false };
+				m = { key, label: byTime ? monthLabel(e.issued_at) : '', expenses: [], totals: [], partial: false };
 				out.push(m);
 			}
 
 			m.expenses.push(e);
-			m.totals.set(e.currency, (m.totals.get(e.currency) ?? 0) + (e.portion ?? e.total));
+			m.totals.push([e.currency, e.portion ?? e.total, e.issued_at]);
 		}
 
 		if (out.length && offset > 0) out[0].partial = true;
@@ -90,9 +92,9 @@
 		return out;
 	});
 
-	// A month's total in the user's currency; amounts without a rate follow
-	// in their own currency.
-	const monthTotal = (totals: Map<string, number>) => sumIn(rates.list, totals, viewCurrency());
+	// A month's total in the user's currency, each expense converted at its
+	// own day's rate; amounts without a rate follow in their own currency.
+	const monthTotal = (totals: [string, number, string][]) => sumOn(totals, viewCurrency());
 
 	const shared = $derived((session.household?.members.length ?? 0) > 1);
 </script>
@@ -138,12 +140,12 @@
 						{@const t = monthTotal(m.totals)}
 						<span
 							class="num muted"
-							title={m.totals.size > 1 || !m.totals.has(viewCurrency())
-								? '* Iznosi u stranim valutama preračunati su po srednjem kursu NBS.'
+							title={m.totals.some(([c]) => c !== viewCurrency())
+								? rateNote(viewCurrency())
 								: undefined}
 						>
 							<span class="small">kupljeno</span>
-							{#if t.main}<BigMoney amount={t.main.amount} currency={t.main.currency} suffix={t.main.converted ? ' *' : ''} />{/if}{#if t.rest.length}{t.main ? ' · ' : ''}{t.rest.join(' · ')}{/if}
+							{#if t.loading}<span class="spinner"></span>{:else if t.main}<BigMoney amount={t.main.amount} currency={t.main.currency} suffix={t.main.converted ? ' *' : ''} />{/if}{#if !t.loading && t.rest.length}{t.main ? ' · ' : ''}{t.rest.join(' · ')}{/if}
 						</span>
 					{/if}
 				</div>

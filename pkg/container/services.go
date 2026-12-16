@@ -147,6 +147,7 @@ func (c *Container) MonthlyReportsService() *monthlyreports.Service {
 			Plans:      c.StatsRepository(),
 			Households: c.HouseholdsRepository(),
 			Groups:     c.CategoriesRepository(),
+			Rates:      c.RatesService(),
 			Files:      c.Files(),
 			Pusher:     c.NotificationsService(),
 			Mailer:     c.EmailService(),
@@ -283,6 +284,9 @@ func (c *Container) ExpensesService() *expenses.Service {
 		svc.Learner = c.Classifier()
 		svc.Notifier = c.NotificationsService()
 		svc.Rates = c.RatesService()
+		svc.DayRates = c.RatesService()
+		svc.Users = c.UsersRepository()
+		svc.Waker = c.RatesService()
 
 		return svc
 	})

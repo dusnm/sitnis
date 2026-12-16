@@ -37,13 +37,16 @@ func rsd(t *testing.T, ctx context.Context, st *stats.Repository, f stats.Filter
 		t.Fatal(err)
 	}
 
+	// Totals come per day; the count with the first.
+	var total int64
+	var n int
 	for _, x := range ts {
 		if x.Currency == "RSD" {
-			return x.Total, x.Count
+			total, n = total+x.Total, n+x.Count
 		}
 	}
 
-	return 0, 0
+	return total, n
 }
 
 // Spending on a payment plan counts when each installment is paid, its
@@ -268,7 +271,16 @@ func TestStatsPlans(t *testing.T) {
 			t.Fatalf("top items bought %+v", top)
 		}
 
-		if bs, _ := st.Buckets(ctx, bought, "month", "Europe/Belgrade"); len(bs) != 1 || bs[0].Total != 6080000 {
+		// One bucket, March, its days apart (to convert each at its rate).
+		bs, _ := st.Buckets(ctx, bought, "month", "Europe/Belgrade")
+		var inMarch int64
+		for _, b := range bs {
+			if b.Start.Format("2006-01") != "2026-03" {
+				t.Fatalf("buckets bought %+v", bs)
+			}
+			inMarch += b.Total
+		}
+		if inMarch != 6080000 {
 			t.Fatalf("buckets bought %+v", bs)
 		}
 	})
@@ -364,11 +376,15 @@ func TestStatsPlanScale(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			byMember := map[pgtype.UUID]int64{}
 			for _, m := range ms {
+				byMember[m.Owner] += m.Total
+			}
+			for owner, sum := range byMember {
 				f := whole
-				f.Owner = m.Owner
-				if total, _ := rsd(t, ctx, st, f); total != m.Total {
-					t.Errorf("case %d: member %v %d, totals %d", k, m.Owner, m.Total, total)
+				f.Owner = owner
+				if total, _ := rsd(t, ctx, st, f); total != sum {
+					t.Errorf("case %d: member %v %d, totals %d", k, owner, sum, total)
 				}
 			}
 

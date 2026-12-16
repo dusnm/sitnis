@@ -205,7 +205,7 @@
 					</div>
 				{/if}
 			</div>
-			<div class="total num"><Money amount={expense.total} currency={expense.currency} big /></div>
+			<div class="total num"><Money amount={expense.total} currency={expense.currency} on={expense.issued_at} big /></div>
 		</div>
 
 		{#if expense.subscription_id}
@@ -228,7 +228,7 @@
 						<li>
 							<Avatar userID={p.user_id} version={photoOf(p.user_id)} {name} size={24} />
 							<span class="who">{name}{p.user_id === session.userID ? ' (vi)' : ''}</span>
-							<span class="num"><Money amount={p.amount} currency={expense.currency} /></span>
+							<span class="num"><Money amount={p.amount} currency={expense.currency} on={expense.issued_at} /></span>
 						</li>
 					{/each}
 				</ul>
@@ -270,7 +270,7 @@
 								</label>
 							{/if}
 							<span class="num"
-								><Money amount={i.amount + i.fee} currency={expense.currency} />{#if i.fee}<span class="small muted fee"
+								><Money amount={i.amount + i.fee} currency={expense.currency} on={i.due_on} />{#if i.fee}<span class="small muted fee"
 										>sa naknadom {money(i.fee, expense.currency)}</span
 									>{/if}</span
 							>
@@ -359,7 +359,7 @@
 						disabled={saving === it.id}
 						onchange={(c) => setCategory(it.id, c)}
 					/>
-					<div class="num amount"><Money amount={it.total} currency={expense.currency} /></div>
+					<div class="num amount"><Money amount={it.total} currency={expense.currency} on={expense.issued_at} /></div>
 				</li>
 			{/each}
 		</ul>

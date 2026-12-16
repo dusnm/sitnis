@@ -63,7 +63,7 @@ func (fakeUsers) GetByID(_ context.Context, id pgtype.UUID) (models.User, error)
 
 type fakeRates struct{ none bool }
 
-func (f fakeRates) Latest(context.Context) (models.RateList, error) {
+func (f fakeRates) On(context.Context, time.Time) (models.RateList, error) {
 	if f.none {
 		return models.RateList{}, ratesvc.ErrNoRates
 	}

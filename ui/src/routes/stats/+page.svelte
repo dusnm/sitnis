@@ -272,8 +272,18 @@
 		{#if stats.rates && foreign.length}
 			<section class="note small muted">
 				<p>
-					Iznosi u stranim valutama preračunati su po zvaničnom srednjem kursu NBS na dan {date(stats.rates.list_date)}
-					(kursna lista br. {stats.rates.nbs_no}). Izvor: Narodna banka Srbije.
+					{#if stats.rates.first_list_date}
+						{cur === 'RSD'
+							? 'Iznosi u stranim valutama preračunati su'
+							: `Iznosi su preračunati u dinare`} po zvaničnom srednjem kursu NBS na dan svakog troška{cur === 'RSD'
+							? ''
+							: `, a u ${cur} po današnjem`} (kursne liste od {date(stats.rates.first_list_date)} do {date(
+							stats.rates.list_date
+						)}). Izvor: Narodna banka Srbije.
+					{:else}
+						Iznosi u stranim valutama preračunati su po zvaničnom srednjem kursu NBS na dan {date(stats.rates.list_date)}
+						(kursna lista br. {stats.rates.nbs_no}). Izvor: Narodna banka Srbije.
+					{/if}
 				</p>
 				<ul>
 					{#each foreign as c (c.currency)}
@@ -281,7 +291,11 @@
 					{/each}
 				</ul>
 				{#if stats.rates.used.length}
-					<p>Kurs: {stats.rates.used.map((r) => `${r.unit} ${r.currency} = ${rateText(r.middle)} RSD`).join(' · ')}</p>
+					<p>
+						{stats.rates.first_list_date ? `Poslednji kurs (${date(stats.rates.list_date)})` : 'Kurs'}: {stats.rates.used
+							.map((r) => `${r.unit} ${r.currency} = ${rateText(r.middle)} RSD`)
+							.join(' · ')}
+					</p>
 				{/if}
 			</section>
 		{/if}

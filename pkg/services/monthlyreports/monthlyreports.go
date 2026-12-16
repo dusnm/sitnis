@@ -25,12 +25,12 @@ import (
 	"sitnis/pkg/mailer"
 	"sitnis/pkg/models"
 	"sitnis/pkg/pdfreport"
-	"sitnis/pkg/rates"
 	"sitnis/pkg/repositories"
 	repo "sitnis/pkg/repositories/monthlyreports"
 	"sitnis/pkg/repositories/stats"
 	"sitnis/pkg/services/email"
 	"sitnis/pkg/services/notifications"
+	ratesvc "sitnis/pkg/services/rates"
 	"sitnis/pkg/services/reports"
 	"sitnis/pkg/storage"
 )
@@ -83,6 +83,12 @@ type Groups interface {
 	Groups(ctx context.Context, householdID pgtype.UUID) ([]models.CategoryGroup, error)
 }
 
+// Rates gives the exchange rate list in effect on a day;
+// *services/rates.Service implements it.
+type Rates interface {
+	On(ctx context.Context, day time.Time) (models.RateList, error)
+}
+
 // Pusher pushes to a user's browsers; *services/notifications.Service
 // implements it.
 type Pusher interface {
@@ -112,9 +118,12 @@ type Deps struct {
 	Plans      Plans // nil lists no installments
 	Households Households
 	Groups     Groups
-	Files      storage.Storage
-	Pusher     Pusher
-	Locker     Locker
+	// Rates gives the list each expense converts at (its day's); nil
+	// converts none in the list of expenses.
+	Rates  Rates
+	Files  storage.Storage
+	Pusher Pusher
+	Locker Locker
 	// Mailer emails each new report to its user (who wants it), with
 	// Users to read them; nil, or not Enabled, sends none.
 	Mailer email.Enqueuer
@@ -447,7 +456,16 @@ func (s *Service) build(ctx context.Context, c repo.Candidate, month time.Time, 
 		notes = append(notes, fmt.Sprintf("Izveštaj je u dinarima: za %s nije bilo kursa.", r.Requested))
 	}
 
-	if r.Rates != nil && len(r.RatesUsed) > 0 {
+	switch {
+	case r.Rates == nil || len(r.RatesUsed) == 0:
+	case r.FirstRates != nil && !r.FirstRates.Date.Equal(r.Rates.Date):
+		how := "Iznosi u stranim valutama preračunati su u dinare po srednjem kursu NBS na dan svakog troška"
+		if r.Currency != models.DefaultCurrency {
+			how = "Iznosi su preračunati u dinare po srednjem kursu NBS na dan svakog troška, a u " + r.Currency + " po kursu na dan izveštaja"
+		}
+		notes = append(notes, fmt.Sprintf("%s, po listama od %s do %s (%s).",
+			how, pdfreport.Date(r.FirstRates.Date), pdfreport.Date(r.Rates.Date), strings.Join(r.RatesUsed, ", ")))
+	default:
 		notes = append(notes, fmt.Sprintf("Iznosi su preračunati po srednjem kursu NBS br. %d od %s (%s).",
 			r.Rates.No, pdfreport.Date(r.Rates.Date), strings.Join(r.RatesUsed, ", ")))
 	}
@@ -482,6 +500,12 @@ func (s *Service) build(ctx context.Context, c repo.Candidate, month time.Time, 
 		}
 	}
 
+	var book *ratesvc.Book
+	if s.d.Rates != nil {
+		book = ratesvc.NewBook(ctx, s.d.Rates.On)
+	}
+	conv := book.Converter(r.Currency, ratesvc.Day(s.now()))
+
 	for _, e := range list {
 		x := pdfreport.Expense{
 			IssuedAt: e.IssuedAt.In(s.d.Location), Merchant: e.Merchant, Location: e.Location,
@@ -503,8 +527,8 @@ func (s *Service) build(ctx context.Context, c repo.Candidate, month time.Time, 
 			}
 		}
 
-		if e.Currency != r.Currency && r.Rates != nil {
-			if v, err := rates.Convert(*r.Rates, int64(e.Total), e.Currency, r.Currency); err == nil {
+		if e.Currency != r.Currency {
+			if v, ok := conv.Convert(int64(e.Total), e.Currency, ratesvc.Day(e.IssuedAt)); ok {
 				x.Converted, x.HasConverted = v, true
 			}
 		}
@@ -516,6 +540,10 @@ func (s *Service) build(ctx context.Context, c repo.Candidate, month time.Time, 
 		}
 
 		d.Expenses = append(d.Expenses, x)
+	}
+
+	if err := book.Err(); err != nil {
+		return pdfreport.Data{}, false, fmt.Errorf("exchange rates: %w", err)
 	}
 
 	return d, true, nil
