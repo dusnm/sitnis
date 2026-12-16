@@ -244,7 +244,9 @@ choosing which notifications reach the inbox), and to 1.1.0 or later
 `docs/upgrade/1.1.0.sql` (splitting a bill among household members, and
 announcing each release), and to 1.2.0 or later `docs/upgrade/1.2.0.sql`
 (paying an expense in installments, with cheques or later, and cheque
-reminders), and to 1.3.0 or later `docs/upgrade/1.3.0.sql` (themes, and an icons-only menu).
+reminders), and to 1.3.0 or later `docs/upgrade/1.3.0.sql` (themes, and an icons-only menu),
+and to 1.5.0 or later `docs/upgrade/1.5.0.sql` (subscriptions, and
+converting spending at the exchange rate of its own day).
 Run the files in order, skipping those for versions you already have.
 
 ## Backups
