@@ -251,6 +251,7 @@
 		Svaka rata se računa kao trošak onog dana kada dospeva, a naknada se deli na rate. Račun je <Money
 			amount={expense.total}
 			currency={expense.currency}
+			on={expense.issued_at}
 		/>.
 	</p>
 

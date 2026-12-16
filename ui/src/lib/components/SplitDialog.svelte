@@ -218,6 +218,7 @@
 		Deo svakog člana računa se kao njegov trošak. Ukupno za domaćinstvo ostaje <Money
 			amount={expense.total}
 			currency={expense.currency}
+			on={expense.issued_at}
 		/>.
 	</p>
 
@@ -270,7 +271,7 @@
 					</span>
 				{/if}
 				<span class="num part">
-					{#if r.on && preview.has(r.id)}<Money amount={preview.get(r.id) ?? 0} currency={expense.currency} />{:else if r.on}—{/if}
+					{#if r.on && preview.has(r.id)}<Money amount={preview.get(r.id) ?? 0} currency={expense.currency} on={expense.issued_at} />{:else if r.on}—{/if}
 				</span>
 			</li>
 		{/each}

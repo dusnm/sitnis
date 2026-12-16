@@ -2,6 +2,8 @@ package repositories_test
 
 import (
 	"context"
+	"math/big"
+	"slices"
 	"testing"
 	"time"
 
@@ -10,6 +12,7 @@ import (
 
 	"sitnis/pkg/models"
 	"sitnis/pkg/repositories/expenses"
+	ratesrepo "sitnis/pkg/repositories/rates"
 )
 
 func TestSearch(t *testing.T) {
@@ -190,6 +193,74 @@ func TestSearchAmounts(t *testing.T) {
 		cur, err := repo.Currencies(ctx, u.ID)
 		if err != nil || len(cur) != 2 || cur[0] != "EUR" || cur[1] != "RSD" {
 			t.Fatalf("currencies = %v, %v", cur, err)
+		}
+	})
+}
+
+// A receipt in another currency converts at the NBS list of its own day:
+// a newer list doesn't change what it matches.
+func TestSearchConverted(t *testing.T) {
+	withTx(t, func(ctx context.Context, tx pgx.Tx) {
+		repo := expenses.New(tx)
+		rates := ratesrepo.New(tx)
+		u := newUser(t, ctx, tx, "search-conv")
+		day := func(d int) time.Time { return time.Date(2099, 1, d, 10, 0, 0, 0, time.UTC) }
+
+		list := func(d int, usd, eur int64) {
+			t.Helper()
+			l := models.RateList{No: d, Date: time.Date(2099, 1, d, 0, 0, 0, 0, time.UTC), Rates: map[string]models.Rate{
+				"USD": {Unit: 1, Middle: big.NewRat(usd, 1)}, "EUR": {Unit: 1, Middle: big.NewRat(eur, 1)},
+			}}
+			if err := rates.Save(ctx, l, time.Time{}, false); err != nil {
+				t.Fatal(err)
+			}
+		}
+		list(5, 100, 117)
+		list(8, 110, 118)
+
+		insert := func(d int) pgtype.UUID {
+			t.Helper()
+			e := models.Expense{ID: models.NewID(), IssuedAt: day(d), Currency: "USD", Merchant: "Shop", Total: 1000,
+				Items: []models.Item{{Name: "Kafa", Quantity: 1000, Total: 1000}}}
+			if err := repo.Insert(ctx, sc(u), e); err != nil {
+				t.Fatal(err)
+			}
+			return e.ID
+		}
+		older := insert(6) // 10 USD at 100: 1.000 RSD
+		newer := insert(9) // 10 USD at 110: 1.100 RSD
+
+		found := func(r models.ConvertedRange) []pgtype.UUID {
+			t.Helper()
+			res, err := repo.Search(ctx, u.ID, models.SearchFilter{Priced: true, Converted: []models.ConvertedRange{r}}, 5)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out := []pgtype.UUID{}
+			for _, e := range res.Expenses {
+				out = append(out, e.ID)
+			}
+			return out
+		}
+		rat := func(n, d int64) *big.Rat { return big.NewRat(n, d) }
+
+		// Bounds in dinars; each receipt at its own day's list.
+		for _, c := range []struct {
+			name string
+			r    models.ConvertedRange
+			want []pgtype.UUID
+		}{
+			{"rounds to 1.000 dinars", models.ConvertedRange{Currency: "USD", Lo: rat(1999, 2), Hi: rat(2001, 2), HiOpen: true}, []pgtype.UUID{older}},
+			{"rounds to 1.100 dinars", models.ConvertedRange{Currency: "USD", Lo: rat(2199, 2), Hi: rat(2201, 2), HiOpen: true}, []pgtype.UUID{newer}},
+			{"over 1.000 dinars", models.ConvertedRange{Currency: "USD", Lo: rat(1000, 1), LoOpen: true}, []pgtype.UUID{newer}},
+			{"1.000 dinars and over", models.ConvertedRange{Currency: "USD", Lo: rat(1000, 1)}, []pgtype.UUID{newer, older}},
+			{"1.000,01 dinars and over", models.ConvertedRange{Currency: "USD", Lo: rat(100001, 100)}, []pgtype.UUID{newer}},
+			{"under 1.100 dinars", models.ConvertedRange{Currency: "USD", Hi: rat(1100, 1), HiOpen: true}, []pgtype.UUID{older}},
+			{"in euros' currency: none", models.ConvertedRange{Currency: "EUR", Lo: rat(0, 1)}, []pgtype.UUID{}},
+		} {
+			if got := found(c.r); !slices.Equal(got, c.want) {
+				t.Errorf("%s: found %v, want %v", c.name, got, c.want)
+			}
 		}
 	})
 }

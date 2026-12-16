@@ -1,5 +1,6 @@
 // Package stats sums a household's spending for reports. Amounts stay in
-// their own currencies; the reports service converts them.
+// their own currencies, summed per Day too: the reports service converts
+// them at the NBS list in effect on the day they count.
 //
 // Spending counts in outlays. An expense without a payment plan is one,
 // its total when it was issued; one with a plan is one per installment,
@@ -42,9 +43,12 @@ type Filter struct {
 	Basis       Basis
 }
 
-// CurrencyTotal is spending in one currency; Count is of the expenses.
+// CurrencyTotal is spending in one currency on one Day (in Belgrade, as
+// a date); Count is of the expenses, all of the currency's on its first
+// day and 0 on the others, as one is paid on several days.
 type CurrencyTotal struct {
 	Currency string
+	Day      time.Time
 	Total    int64
 	Count    int
 }
@@ -58,6 +62,7 @@ type CategoryTotal struct {
 	Category pgtype.UUID
 	Name     string
 	Currency string
+	Day      time.Time
 	Total    int64
 	// Group is the category's group, or the receipts' for WholeBill
 	// (invalid for uncategorized spending and fees), with its name.
@@ -73,20 +78,25 @@ type CategoryTotal struct {
 type BucketTotal struct {
 	Start    time.Time // the bucket's first day, as a date
 	Currency string
+	Day      time.Time
 	Total    int64
 }
 
-// MerchantTotal is spending at one merchant: by tax ID (PIB) when known,
-// else by name.
+// MerchantTotal is spending at one merchant on one Day: by tax ID (PIB)
+// when known, else by name. Count is of the expenses, all of the
+// merchant's in the currency on its first day and 0 on the others.
 type MerchantTotal struct {
 	TaxID    string
 	Name     string
 	Currency string
+	Day      time.Time
 	Total    int64
 	Count    int
 }
 
-// ItemTotal is one item line, with what it's shown with.
+// ItemTotal is one item line, with what it's shown with. It converts at
+// the list of the day it was bought (IssuedAt), even when paid in
+// installments.
 type ItemTotal struct {
 	ID        pgtype.UUID
 	ExpenseID pgtype.UUID
@@ -98,10 +108,12 @@ type ItemTotal struct {
 	IssuedAt  time.Time
 }
 
-// MemberTotal is one member's spending: their parts of the bills.
+// MemberTotal is one member's spending on one Day: their parts of the
+// bills.
 type MemberTotal struct {
 	Owner    pgtype.UUID
 	Currency string
+	Day      time.Time
 	Total    int64
 }
 
@@ -126,6 +138,12 @@ type Repository struct {
 // New creates a repository.
 func New(db repositories.DBTX) *Repository {
 	return &Repository{db: db}
+}
+
+// day is the SQL for the date in Belgrade of timestamp t: the day whose
+// list spending at t converts at.
+func day(t string) string {
+	return `(` + t + ` AT TIME ZONE 'Europe/Belgrade')::date`
 }
 
 // dueAt is the SQL for when installment i is paid: midnight of its date
@@ -238,11 +256,18 @@ func args(f Filter) []any {
 	return []any{f.HouseholdID, f.From, f.To, owner}
 }
 
-// Totals sums spending, plans' fees included, and counts expenses, per
-// currency.
+// Totals sums spending, plans' fees included, per currency and day, and
+// counts expenses per currency.
 func (r *Repository) Totals(ctx context.Context, f Filter) ([]CurrencyTotal, error) {
-	rows, err := r.db.Query(ctx, `WITH `+scoped(f.Basis)+`
-		SELECT currency, sum(total + fee)::bigint, count(DISTINCT id)::int FROM e GROUP BY currency ORDER BY currency`, args(f)...)
+	rows, err := r.db.Query(ctx, `WITH `+scoped(f.Basis)+`,
+		t AS (
+			SELECT currency, `+day("at")+` AS day, sum(total + fee)::bigint AS total,
+				row_number() OVER (PARTITION BY currency ORDER BY `+day("at")+`) = 1 AS first
+			FROM e GROUP BY 1, 2
+		),
+		n AS (SELECT currency, count(DISTINCT id)::int AS n FROM e GROUP BY 1)
+		SELECT t.currency, t.day, t.total, CASE WHEN t.first THEN n.n ELSE 0 END
+		FROM t JOIN n USING (currency) ORDER BY 1, 2`, args(f)...)
 	if err != nil {
 		return nil, err
 	}
@@ -278,21 +303,21 @@ func (r *Repository) Categories(ctx context.Context, f Filter) ([]CategoryTotal,
 		),
 		covered AS (SELECT id, n, sum(total) AS total FROM lines GROUP BY 1, 2),
 		parts AS (
-			SELECT e.currency, l.category_id, NULL::uuid AS bill_group, l.total, false AS fees
+			SELECT e.currency, e.at, l.category_id, NULL::uuid AS bill_group, l.total, false AS fees
 			FROM e JOIN lines l ON l.id = e.id AND l.n = e.n
 			UNION ALL
-			SELECT e.currency, NULL, CASE WHEN c.total IS NULL THEN e.category_group_id END, e.total - COALESCE(c.total, 0), false
+			SELECT e.currency, e.at, NULL, CASE WHEN c.total IS NULL THEN e.category_group_id END, e.total - COALESCE(c.total, 0), false
 			FROM e LEFT JOIN covered c ON c.id = e.id AND c.n = e.n
 			WHERE e.total <> COALESCE(c.total, 0)
 			UNION ALL
-			SELECT e.currency, NULL, NULL, e.fee, true FROM e WHERE e.fee <> 0
+			SELECT e.currency, e.at, NULL, NULL, e.fee, true FROM e WHERE e.fee <> 0
 		)
-		SELECT p.category_id, COALESCE(c.name, ''), p.currency, sum(p.total)::bigint, g.id, COALESCE(g.name, ''),
+		SELECT p.category_id, COALESCE(c.name, ''), p.currency, `+day("p.at")+`, sum(p.total)::bigint, g.id, COALESCE(g.name, ''),
 			p.bill_group IS NOT NULL, p.fees
 		FROM parts p
 		LEFT JOIN categories c ON c.id = p.category_id AND c.household_id = $1
 		LEFT JOIN category_groups g ON g.id = COALESCE(c.group_id, p.bill_group) AND g.household_id = $1
-		GROUP BY 1, 2, 3, 5, 6, 7, 8
+		GROUP BY 1, 2, 3, 4, 6, 7, 8, 9
 		HAVING sum(p.total) <> 0`, args(f)...)
 	if err != nil {
 		return nil, err
@@ -311,8 +336,8 @@ func (r *Repository) Buckets(ctx context.Context, f Filter, bucket, tz string) (
 	}
 
 	rows, err := r.db.Query(ctx, `WITH `+scoped(f.Basis)+`
-		SELECT date_trunc($5, at AT TIME ZONE $6)::date AS start, currency, sum(total + fee)::bigint
-		FROM e GROUP BY 1, 2 ORDER BY 1, 2`, append(args(f), bucket, tz)...)
+		SELECT date_trunc($5, at AT TIME ZONE $6)::date AS start, currency, `+day("at")+`, sum(total + fee)::bigint
+		FROM e GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`, append(args(f), bucket, tz)...)
 	if err != nil {
 		return nil, err
 	}
@@ -323,10 +348,20 @@ func (r *Repository) Buckets(ctx context.Context, f Filter, bucket, tz string) (
 // Merchants sums spending per merchant and currency, with the number of
 // expenses; a merchant is its PIB when known, else its name ignoring case.
 func (r *Repository) Merchants(ctx context.Context, f Filter) ([]MerchantTotal, error) {
-	rows, err := r.db.Query(ctx, `WITH `+scoped(f.Basis)+`
-		SELECT COALESCE(tax_id, ''), max(merchant), currency, sum(total + fee)::bigint, count(DISTINCT id)::int
-		FROM e WHERE btrim(merchant) <> '' OR tax_id IS NOT NULL
-		GROUP BY COALESCE(tax_id, ''), CASE WHEN tax_id IS NULL THEN lower(btrim(merchant)) END, currency`, args(f)...)
+	rows, err := r.db.Query(ctx, `WITH `+scoped(f.Basis)+`,
+		m AS (
+			SELECT COALESCE(tax_id, '') AS tax_id, CASE WHEN tax_id IS NULL THEN lower(btrim(merchant)) END AS name,
+				merchant, currency, at, total + fee AS total, id
+			FROM e WHERE btrim(merchant) <> '' OR tax_id IS NOT NULL
+		),
+		n AS (
+			SELECT tax_id, name, currency, max(merchant) AS merchant, count(DISTINCT id)::int AS n, min(`+day("at")+`) AS first
+			FROM m GROUP BY 1, 2, 3
+		)
+		SELECT m.tax_id, n.merchant, m.currency, `+day("m.at")+` AS day, sum(m.total)::bigint,
+			CASE WHEN `+day("m.at")+` = n.first THEN n.n ELSE 0 END
+		FROM m JOIN n ON n.tax_id = m.tax_id AND n.name IS NOT DISTINCT FROM m.name AND n.currency = m.currency
+		GROUP BY m.tax_id, m.name, m.currency, n.merchant, n.n, n.first, 4`, args(f)...)
 	if err != nil {
 		return nil, err
 	}
@@ -336,9 +371,10 @@ func (r *Repository) Merchants(ctx context.Context, f Filter) ([]MerchantTotal, 
 
 // TopItems returns the n most expensive item lines in each currency,
 // most expensive first, by what was spent on them in the period (of a
-// planned expense, their part of its installments). Converting a
-// currency at one rate keeps its order, so the overall top n are among
-// these.
+// planned expense, their part of its installments). Each converts at its
+// own day's rate, so the overall top n are nearly always among these;
+// rates moving apart by more than the gap between two items could swap
+// one in from below.
 func (r *Repository) TopItems(ctx context.Context, f Filter, n int) ([]ItemTotal, error) {
 	rows, err := r.db.Query(ctx, `WITH `+scoped(f.Basis)+`,
 		spent AS (
@@ -383,9 +419,9 @@ func (r *Repository) Members(ctx context.Context, f Filter) ([]MemberTotal, erro
 			WHERE s.user_id <> o.owner_id
 		),
 		m AS (`+scaled(`SELECT * FROM portions`)+`)
-		SELECT user_id, currency, sum(total + fee)::bigint FROM m
+		SELECT user_id, currency, `+day("at")+`, sum(total + fee)::bigint FROM m
 		WHERE at >= $2 AND at < $3 AND ($4::uuid IS NULL OR user_id = $4)
-		GROUP BY 1, 2`, args(f)...)
+		GROUP BY 1, 2, 3`, args(f)...)
 	if err != nil {
 		return nil, err
 	}

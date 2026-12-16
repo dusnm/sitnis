@@ -213,7 +213,7 @@
 					<dd>{meaning}</dd>
 				{/each}
 			</dl>
-			<p class="hint">Iznos može i kao 3.000 ili 3.000,50. Računi u drugim valutama se preračunavaju po današnjem kursu NBS.</p>
+			<p class="hint">Iznos može i kao 3.000 ili 3.000,50. Računi u drugim valutama se porede po vrednosti u dinarima na dan računa (srednji kurs NBS).</p>
 
 			<p class="section">Zajedno</p>
 			<dl>

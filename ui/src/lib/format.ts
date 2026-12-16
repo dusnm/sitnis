@@ -105,12 +105,15 @@ const dayTime = new Intl.DateTimeFormat(LOCALE, {
 });
 const month = new Intl.DateTimeFormat(LOCALE, { month: 'long', year: 'numeric', timeZone: ZONE });
 const keyFormat = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', timeZone: ZONE });
+const dayKeyFormat = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: ZONE });
 
 export const date = (iso: string) => day.format(new Date(iso));
 export const dateTime = (iso: string) => dayTime.format(new Date(iso));
 export const monthLabel = (iso: string) => month.format(new Date(iso));
 /** "2026-11" for grouping by month in Belgrade time. */
 export const monthKey = (iso: string) => keyFormat.format(new Date(iso)).slice(0, 7);
+/** "2026-11-27": the day in Belgrade of a timestamp; a date stays as is. */
+export const dayKey = (iso: string) => (/^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso : dayKeyFormat.format(new Date(iso)));
 
 const qty = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 3 });
 /** 1500 → "1,5". */

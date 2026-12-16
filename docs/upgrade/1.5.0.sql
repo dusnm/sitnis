@@ -1,8 +1,9 @@
 -- Upgrade an existing database to 1.5.0: subscriptions (pretplate),
 -- recurring payments that become an expense every week, month, few months
 -- or year until they are cancelled, listed under Obaveze; and Pretplate,
--- a new built-in category their charges go in. Run it once, before
--- starting the 1.5.0 image:
+-- a new built-in category their charges go in; and exchange_rate_days,
+-- the days whose NBS list in effect is known, as spending now converts at
+-- the list of its own day. Run it once, before starting the 1.5.0 image:
 --
 --   docker compose -f docker/prod/docker-compose.yml exec -T db \
 --     psql -U sitnis -d sitnis -v ON_ERROR_STOP=1 < docs/upgrade/1.5.0.sql
@@ -73,5 +74,13 @@ SELECT h.id, 'Pretplate', 39, (
     LIMIT 1)
 FROM households h
 WHERE NOT EXISTS (SELECT 1 FROM categories c WHERE c.household_id = h.id AND (c.code = 39 OR c.name = 'Pretplate'));
+
+-- The days whose NBS list in effect is known; see
+-- docker/provision/01-schema.sql. The server fills in the lists of past
+-- days with spending on its own (a backfill) once started.
+CREATE TABLE exchange_rate_days (
+    day        date PRIMARY KEY,
+    list_date  date NOT NULL REFERENCES exchange_rate_lists (list_date) ON DELETE CASCADE
+);
 
 COMMIT;

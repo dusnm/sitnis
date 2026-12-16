@@ -7,9 +7,11 @@
 package expenses
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -307,8 +309,9 @@ func (r *Repository) List(ctx context.Context, householdID pgtype.UUID, f models
 		portion = repositories.Portion("e", fmt.Sprintf("$%d::uuid", len(c.args)))
 	}
 
-	totals, err := sums(ctx, r.db, `SELECT e.currency, count(*), sum(e.total)::bigint, sum(`+matched+`)::bigint, sum(`+portion+`)::bigint
-		FROM expenses e `+c.where()+` GROUP BY e.currency`, c.args)
+	totals, err := sums(ctx, r.db, `SELECT e.currency, `+issuedDay+`, count(*), sum(e.total)::bigint, sum(`+matched+`)::bigint,
+		sum(`+portion+`)::bigint
+		FROM expenses e `+c.where()+` GROUP BY 1, 2`, c.args)
 	if err != nil {
 		return nil, models.Totals{}, err
 	}
@@ -373,32 +376,61 @@ func (r *Repository) List(ctx context.Context, householdID pgtype.UUID, f models
 	return list, totals, nil
 }
 
-// sums runs a query grouped by currency (currency, count, total, matched
-// total or NULL, portion or NULL) and adds up its counts, the largest sum first.
+// issuedDay is the SQL for the Belgrade day of expense e: the day whose
+// NBS list its amounts convert at.
+const issuedDay = `(e.issued_at AT TIME ZONE 'Europe/Belgrade')::date`
+
+// sums runs a query grouped by currency and day (currency, day, count,
+// total, matched total or NULL, portion or NULL) and adds up each
+// currency's days, the largest sum first; each keeps its Days.
 func sums(ctx context.Context, db repositories.DBTX, query string, args []any) (models.Totals, error) {
-	rows, err := db.Query(ctx, query+` ORDER BY 3 DESC, 1`, args...)
+	rows, err := db.Query(ctx, query+` ORDER BY 1, 2`, args...)
 	if err != nil {
 		return models.Totals{}, err
 	}
 
-	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (models.CurrencySum, error) {
-		var s models.CurrencySum
+	defer rows.Close()
+
+	// add adds v to *sum (nil until a value comes), and returns v.
+	add := func(sum **models.Amount, v pgtype.Int8) *models.Amount {
+		if !v.Valid {
+			return nil
+		}
+		a := models.Amount(v.Int64)
+		if *sum == nil {
+			*sum = new(models.Amount)
+		}
+		**sum += a
+
+		return &a
+	}
+
+	var list []models.CurrencySum
+	for rows.Next() {
+		var cur string
+		var day pgtype.Date
+		var count int
+		var total int64
 		var m, p pgtype.Int8
-		err := row.Scan(&s.Currency, &s.Count, &s.Total, &m, &p)
-		if m.Valid {
-			a := models.Amount(m.Int64)
-			s.Matched = &a
-		}
-		if p.Valid {
-			a := models.Amount(p.Int64)
-			s.Portion = &a
+		if err := rows.Scan(&cur, &day, &count, &total, &m, &p); err != nil {
+			return models.Totals{}, err
 		}
 
-		return s, err
-	})
-	if err != nil {
+		if n := len(list); n == 0 || list[n-1].Currency != cur {
+			list = append(list, models.CurrencySum{Currency: cur})
+		}
+		s := &list[len(list)-1]
+		s.Count += count
+		s.Total += models.Amount(total)
+		s.Days = append(s.Days, models.DaySum{Day: day.Time, Total: models.Amount(total), Matched: add(&s.Matched, m), Portion: add(&s.Portion, p)})
+	}
+	if err := rows.Err(); err != nil {
 		return models.Totals{}, err
 	}
+
+	slices.SortStableFunc(list, func(a, b models.CurrencySum) int {
+		return cmp.Or(cmp.Compare(b.Total, a.Total), cmp.Compare(a.Currency, b.Currency))
+	})
 
 	t := models.Totals{Sums: list}
 	for _, s := range list {

@@ -20,7 +20,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"sitnis/pkg/models"
-	"sitnis/pkg/rates"
 	ratesvc "sitnis/pkg/services/rates"
 	"sitnis/pkg/spreadsheet"
 )
@@ -62,10 +61,10 @@ type Users interface {
 	GetByID(ctx context.Context, id pgtype.UUID) (models.User, error)
 }
 
-// Rates gives today's exchange rate list; *services/rates.Service
-// implements it.
+// Rates gives the exchange rate list in effect on a day;
+// *services/rates.Service implements it.
 type Rates interface {
-	Latest(ctx context.Context) (models.RateList, error)
+	On(ctx context.Context, day time.Time) (models.RateList, error)
 }
 
 // Service exports items.
@@ -122,15 +121,9 @@ func (s *Service) Export(ctx context.Context, sc models.Scope, f models.ItemFilt
 		return File{}, err
 	}
 
-	var list *models.RateList
-	if l, err := s.rates.Latest(ctx); err == nil {
-		list = &l
-	} else if !errors.Is(err, ratesvc.ErrNoRates) {
-		return File{}, err
-	}
-
+	book := ratesvc.NewBook(ctx, s.rates.On)
 	b := builder{
-		loc: s.loc, now: s.now(), to: to, list: list, used: map[string]bool{},
+		loc: s.loc, now: s.now(), to: to, book: book, conv: book.Converter(to, ratesvc.Day(s.now())),
 		shared:    len(household.Members) > 1,
 		byMember:  f.OwnerID.Valid,
 		household: household,
@@ -145,6 +138,9 @@ func (s *Service) Export(ctx context.Context, sc models.Scope, f models.ItemFilt
 	}
 
 	itemsSheet := b.items(items)
+	if err := b.book.Err(); err != nil {
+		return File{}, err
+	}
 	info := b.info(f, user, len(items), cats, groups)
 
 	var buf bytes.Buffer
@@ -184,11 +180,14 @@ func (s *Service) list(ctx context.Context, householdID pgtype.UUID, f models.It
 
 // builder turns items into the sheets.
 type builder struct {
-	loc    *time.Location
-	now    time.Time
-	to     string
-	list   *models.RateList
-	used   map[string]bool
+	loc *time.Location
+	now time.Time
+	to  string
+	// conv converts amounts (see services/rates.Converter); failed is
+	// whether one couldn't be.
+	book   *ratesvc.Book
+	conv   *ratesvc.Converter
+	failed bool
 	shared bool
 	// byMember: the items are one member's, with their part of each line
 	// (models.ListedItem.Portion), which differs on split bills.
@@ -258,14 +257,14 @@ func (b *builder) items(items []models.ListedItem) spreadsheet.Sheet {
 		row := []any{
 			at, at, text(it.Merchant.Name), text(it.Merchant.TaxID), text(it.Merchant.Location),
 			text(name), text(it.GTIN), quantity, unit, amount, it.Currency,
-			b.convert(int64(it.Total), it.Currency),
+			b.convert(int64(it.Total), it.Currency, it.IssuedAt),
 		}
 		if b.byMember {
 			part := it.Total
 			if it.Portion != nil {
 				part = *it.Portion
 			}
-			row = append(row, b.convert(int64(part), it.Currency))
+			row = append(row, b.convert(int64(part), it.Currency, it.IssuedAt))
 		}
 		row = append(row, text(category), text(group))
 		if b.shared {
@@ -308,22 +307,14 @@ func (b *builder) member(id pgtype.UUID) string {
 	return "Bivši član"
 }
 
-// convert gives an amount in the export's currency, nil without a rate.
-func (b *builder) convert(amount int64, from string) any {
-	if from == b.to {
-		return major(amount, from)
-	}
-
-	if b.list == nil {
+// convert gives an amount spent at at in the export's currency (see
+// services/rates.Converter), nil without a rate.
+func (b *builder) convert(amount int64, from string, at time.Time) any {
+	v, ok := b.conv.Convert(amount, from, ratesvc.Day(at))
+	if !ok {
+		b.failed = true
 		return nil
 	}
-
-	v, err := rates.Convert(*b.list, amount, from, b.to)
-	if err != nil {
-		return nil
-	}
-
-	b.used[from] = true
 
 	return major(v, b.to)
 }
@@ -347,21 +338,37 @@ func (b *builder) info(f models.ItemFilter, user models.User, count int, cats []
 	}
 
 	add("Preračunato u", b.to)
+	first, last := b.conv.First, b.conv.Last
 	switch {
-	case b.list == nil:
+	case last == nil && b.failed:
 		add("Kursna lista", "nije dostupna; iznosi u drugim valutama nisu preračunati")
+	case last == nil:
 	default:
-		add("Kursna lista", fmt.Sprintf("NBS br. %d od %s, srednji kurs", b.list.No, b.list.Date.Format("2.1.2006.")))
+		kursevi := "Kursevi"
+		if first.Date.Equal(last.Date) {
+			add("Kursna lista", fmt.Sprintf("NBS br. %d od %s, srednji kurs", last.No, last.Date.Format("2.1.2006.")))
+		} else {
+			how := "u dinarima po srednjem kursu NBS na dan kupovine svake stavke"
+			if b.to != models.DefaultCurrency {
+				how += ", a u " + b.to + " po današnjem"
+			}
+			add("Kursna lista", fmt.Sprintf("%s; liste od %s do %s", how, first.Date.Format("2.1.2006."), last.Date.Format("2.1.2006.")))
+			kursevi = fmt.Sprintf("Kursevi %s", last.Date.Format("2.1.2006."))
+		}
+
 		var used []string
-		for _, cur := range slices.Sorted(maps.Keys(b.used)) {
+		for _, cur := range slices.Sorted(maps.Keys(b.conv.Used)) {
 			for _, c := range []string{cur, b.to} {
-				if r, ok := b.list.Rates[c]; ok && c != models.DefaultCurrency {
+				if r, ok := last.Rates[c]; ok && c != models.DefaultCurrency {
 					used = append(used, fmt.Sprintf("%d %s = %s RSD", r.Unit, c, strings.Replace(r.Middle.FloatString(4), ".", ",", 1)))
 				}
 			}
 		}
 		if len(used) > 0 {
-			add("Kursevi", strings.Join(slices.Compact(used), " · "))
+			add(kursevi, strings.Join(slices.Compact(used), " · "))
+		}
+		if b.failed {
+			add("Nepreračunato", "za neke stavke nije bilo kursa; ostale su bez iznosa u "+b.to)
 		}
 	}
 	add("Napomena", "Datumi i vremena su po beogradskom vremenu. Iznosi su sa računa, bez zaokruživanja.")

@@ -86,11 +86,20 @@ func (f fakeStore) Members(context.Context, stats.Filter) ([]stats.MemberTotal, 
 
 func (f fakeStore) MemberCount(context.Context, pgtype.UUID) (int, error) { return f.members, nil }
 
-type fakeRates struct{ err error }
+// fakeRates has the 2nd of December's list, and with older that of the
+// 10th of November for the days before the 2nd.
+type fakeRates struct {
+	err   error
+	older bool
+}
 
-func (r fakeRates) Latest(context.Context) (models.RateList, error) {
+func (r fakeRates) On(_ context.Context, day time.Time) (models.RateList, error) {
 	if r.err != nil {
 		return models.RateList{}, r.err
+	}
+	if r.older && day.Before(time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC)) {
+		return models.RateList{No: 215, Date: time.Date(2026, 11, 10, 0, 0, 0, 0, time.UTC),
+			Rates: map[string]models.Rate{"EUR": {Unit: 1, Middle: big.NewRat(117, 1)}}}, nil
 	}
 	return models.RateList{No: 230, Date: time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC),
 		Rates: map[string]models.Rate{"EUR": {Unit: 1, Middle: big.NewRat(11765, 100)}}}, nil
@@ -196,7 +205,7 @@ func TestReportInEuros(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	list, _ := fakeRates{}.Latest(context.Background())
+	list, _ := fakeRates{}.On(context.Background(), time.Time{})
 	dinars, err := rates.Convert(list, 50000, "RSD", "EUR")
 	if err != nil {
 		t.Fatal(err)
@@ -302,5 +311,71 @@ func TestReportBasis(t *testing.T) {
 			groupFees == nil || groupFees.Total != 500 || len(r.Groups) != 2 {
 			t.Fatalf("%q: categories %+v, groups %+v", c.asked, r.Categories, r.Groups)
 		}
+	}
+}
+
+// perDayStore has 10 EUR spent on the 1st of December and 10 on the 2nd.
+type perDayStore struct{ fakeStore }
+
+func (perDayStore) Totals(_ context.Context, fl stats.Filter) ([]stats.CurrencyTotal, error) {
+	return []stats.CurrencyTotal{
+		{Currency: "EUR", Day: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), Total: 1000, Count: 2},
+		{Currency: "EUR", Day: time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC), Total: 1000},
+	}, nil
+}
+
+// Each amount converts at its own day's list: a newer list doesn't change
+// what was spent before it.
+func TestReportConvertsPerDay(t *testing.T) {
+	loc, _ := time.LoadLocation("Europe/Belgrade")
+	s := New(perDayStore{fakeStore{cur: time.Date(2026, 12, 1, 0, 0, 0, 0, loc), prev: time.Date(2026, 11, 1, 0, 0, 0, 0, loc)}},
+		fakeRates{older: true}, fakeUsers{}, loc)
+	s.now = func() time.Time { return time.Date(2026, 12, 2, 12, 0, 0, 0, loc) }
+
+	r, err := s.Report(context.Background(), models.Scope{}, Query{Spec: Spec{Kind: CalendarMonth}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 10 EUR at 117 on the 1st, 10 at 117.65 on the 2nd.
+	if r.Total != 117000+117650 || r.Count != 2 {
+		t.Fatalf("total %d (%d)", r.Total, r.Count)
+	}
+
+	if len(r.ByCurrency) != 1 || r.ByCurrency[0] != (CurrencyLine{Currency: "EUR", Original: 2000, Converted: 234650, Count: 2}) {
+		t.Fatalf("by currency %+v", r.ByCurrency)
+	}
+
+	if r.Rates == nil || r.FirstRates == nil || r.Rates.No != 230 || r.FirstRates.No != 215 {
+		t.Fatalf("lists %+v %+v", r.Rates, r.FirstRates)
+	}
+}
+
+type rsdDaysStore struct{ fakeStore }
+
+func (rsdDaysStore) Totals(_ context.Context, fl stats.Filter) ([]stats.CurrencyTotal, error) {
+	var out []stats.CurrencyTotal
+	for d := 1; d <= 3; d++ {
+		out = append(out, stats.CurrencyTotal{Currency: "RSD", Day: time.Date(2026, 12, d, 0, 0, 0, 0, time.UTC), Total: 50, Count: 1})
+	}
+	return out, nil
+}
+
+// Dinars shown in euros: at today's rate, whatever their day, added up
+// exactly and rounded once (three 0,50 RSD days are 1,50 RSD: one cent,
+// though each alone rounds to none).
+func TestReportRoundsOnce(t *testing.T) {
+	loc, _ := time.LoadLocation("Europe/Belgrade")
+	s := New(rsdDaysStore{fakeStore{cur: time.Date(2026, 12, 1, 0, 0, 0, 0, loc), prev: time.Date(2026, 11, 1, 0, 0, 0, 0, loc)}},
+		fakeRates{older: true}, fakeUsers{}, loc)
+	s.now = func() time.Time { return time.Date(2026, 12, 3, 12, 0, 0, 0, loc) }
+
+	r, err := s.Report(context.Background(), models.Scope{}, Query{Spec: Spec{Kind: CalendarMonth}, Currency: "EUR"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if r.Currency != "EUR" || r.Total != 1 || len(r.ByCurrency) != 1 || r.ByCurrency[0].Converted != 1 {
+		t.Fatalf("%s %d %+v", r.Currency, r.Total, r.ByCurrency)
 	}
 }

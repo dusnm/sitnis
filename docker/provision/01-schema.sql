@@ -146,6 +146,16 @@ CREATE TABLE exchange_rates (
     PRIMARY KEY (list_id, currency)
 );
 
+-- The days the NBS was asked for the list in effect on them, and the list
+-- it answered with: on a day without one of its own (a weekend, a
+-- holiday) an earlier one. Spending converts at the list in effect on its
+-- day; the server fetches the lists of days with spending that have no
+-- list dated on them and aren't here (a backfill), and records each.
+CREATE TABLE exchange_rate_days (
+    day        date PRIMARY KEY,
+    list_date  date NOT NULL REFERENCES exchange_rate_lists (list_date) ON DELETE CASCADE
+);
+
 -- Interface preferences, per user and device: font sizes and color modes
 -- suit one screen, not all of them. A session finds its row through its
 -- device_id; the row outlives sessions (signing out and back in on the

@@ -157,7 +157,11 @@ docker compose -f docker/prod/docker-compose.yml ps    # both should become heal
 - Postgres creates the schema from `docker/provision`. This happens only
   while its data volume is empty.
 - The app fetches the NBS exchange rates right away, then once a day at
-  08:05 Belgrade time.
+  08:05 Belgrade time. An amount in another currency converts at the list
+  of its own day, so the app also fetches the lists of past days with
+  spending that it doesn't have yet (about one a second; at most 500 days
+  a run, the rest the next day). `sitnis refresh-rates -backfill` does the
+  same at once, and `-from YYYY-MM-DD -to YYYY-MM-DD` fetches a range.
 - It downloads the retail price lists and the business register in the
   background. These are used for automatic categories; the first download
   takes a few minutes, and later ones run nightly.

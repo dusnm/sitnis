@@ -1514,6 +1514,68 @@
                 }
             }
         },
+        "/api/v1/exchange-rates/days": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The National Bank of Serbia's official middle rate lists in effect on the days asked for, as the server fixes an expense's dinar value with the list of its own day (in Belgrade; shown in another currency, at today's): the latest list dated on or before the day (weekends and holidays keep the last one), today's for a day still to come, and for a day before every list the server has, the earliest one. days maps each day to its list's date; a day is left out when the server has no list at all.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "stats"
+                ],
+                "summary": "Exchange rates of past days",
+                "parameters": [
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "Days, YYYY-MM-DD (repeat the parameter, at most 100)",
+                        "name": "day",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/ExchangeRatesOnDays"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "No day, too many, or one not YYYY-MM-DD",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/expenses": {
             "get": {
                 "security": [
@@ -4546,7 +4608,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Your household's spending in a period, in your currency (see the profile): amounts in other currencies are converted at today's official middle rate of the National Bank of Serbia (rates says which list; unconverted lists what had no rate). Periods are whole days in Belgrade time. Totals, per category (from item lines; what items don't account for is uncategorized), over time (per day up to a month, per week up to 3 months, else per month), the 10 top merchants, the 5 most expensive item lines, per member in a shared household, and the same-length previous period (for a calendar week, month or year still in progress, only up to the same date).",
+                "description": "Your household's spending in a period, in your currency (see the profile): an amount in another currency keeps its dinar value at the National Bank of Serbia's official middle rate in effect on the day it counts, and is shown in a currency other than dinars at today's rate (rates says which lists; unconverted lists what had no rate). Periods are whole days in Belgrade time. Totals, per category (from item lines; what items don't account for is uncategorized), over time (per day up to a month, per week up to 3 months, else per month), the 10 top merchants, the 5 most expensive item lines, per member in a shared household, and the same-length previous period (for a calendar week, month or year still in progress, only up to the same date).",
                 "produces": [
                     "application/json"
                 ],
@@ -5709,6 +5771,24 @@
                     "description": "Source must be shown with converted amounts.",
                     "type": "string",
                     "example": "Narodna banka Srbije"
+                }
+            }
+        },
+        "ExchangeRatesOnDays": {
+            "type": "object",
+            "properties": {
+                "days": {
+                    "description": "Days maps each day asked for (YYYY-MM-DD) to the date of the list\nin effect on it, one of Lists.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "lists": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ExchangeRates"
+                    }
                 }
             }
         },
@@ -7560,6 +7640,10 @@
         "StatsRates": {
             "type": "object",
             "properties": {
+                "first_list_date": {
+                    "type": "string",
+                    "format": "date"
+                },
                 "list_date": {
                     "type": "string",
                     "format": "date"
@@ -7672,6 +7756,13 @@
                     "type": "string",
                     "example": "RSD"
                 },
+                "in": {
+                    "description": "In are these sums converted to the currencies the user may show\namounts in (dinars, theirs and their second one): each row's dinar\nvalue at the NBS middle rate in effect on its expense's day, shown in\nanother currency at today's, rounded once. A currency is left out\nwhen a rate it needs is missing.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/SumIn"
+                    }
+                },
                 "matched_total": {
                     "description": "MatchedTotal, on expenses filtered by items, is the sum of the\nmatching items.",
                     "type": "integer",
@@ -7686,6 +7777,27 @@
                     "description": "Total is their sum, in minor units of Currency.",
                     "type": "integer",
                     "example": 4523097
+                }
+            }
+        },
+        "SumIn": {
+            "type": "object",
+            "properties": {
+                "currency": {
+                    "type": "string",
+                    "example": "EUR"
+                },
+                "matched_total": {
+                    "type": "integer",
+                    "example": 6904
+                },
+                "portion": {
+                    "type": "integer",
+                    "example": 34101
+                },
+                "total": {
+                    "type": "integer",
+                    "example": 38445
                 }
             }
         },

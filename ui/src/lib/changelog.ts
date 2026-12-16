@@ -20,7 +20,8 @@ export const releases: Release[] = [
 		highlights: [
 			'Pretplate: u Obavezama dodajte Netflix, teretanu, osiguranje ili bilo šta što se plaća nedeljno, mesečno, na nekoliko meseci ili godišnje. Sitniš na dan naplate sam upisuje trošak sa stavkom „Pretplata 12/2026“ u novoj kategoriji Pretplate, sve dok pretplatu ne otkažete.',
 			'Ako pretplati upišete sajt, Sitniš preuzima njenu ikonicu i prikazuje je u spisku.',
-			'Obaveze sada imaju kartice: Rate na karticu, Čekovi, Pretplate i Drugo, svaka sa svojim zbirom za ovaj mesec.'
+			'Obaveze sada imaju kartice: Rate na karticu, Čekovi, Pretplate i Drugo, svaka sa svojim zbirom za ovaj mesec.',
+			'Trošak u stranoj valuti sada se preračunava po srednjem kursu NBS na dan kada je nastao, pa zadržava svoju vrednost u dinarima i kada se kurs promeni. Kad iznose gledate u evrima ili drugoj valuti, ta dinarska vrednost se prikazuje po današnjem kursu. Iznosi koji tek dospevaju i dalje idu po današnjem kursu.'
 		]
 	},
 	{

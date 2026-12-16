@@ -28,11 +28,15 @@ type RateUsed struct {
 	Middle string `json:"middle" example:"117.65"`
 } //	@name	StatsRateUsed
 
-// RatesInfo is the NBS list conversions used.
+// RatesInfo is the NBS lists conversions used: each amount converts at
+// the list in effect on its own day. ListDate and NBSNo are the newest
+// list used, and Used its rates; FirstListDate the oldest, set only when
+// more than one list was used.
 type RatesInfo struct {
-	ListDate string     `json:"list_date" format:"date"`
-	NBSNo    int        `json:"nbs_no"`
-	Used     []RateUsed `json:"used"`
+	ListDate      string     `json:"list_date" format:"date"`
+	NBSNo         int        `json:"nbs_no"`
+	FirstListDate string     `json:"first_list_date,omitempty" format:"date"`
+	Used          []RateUsed `json:"used"`
 } //	@name	StatsRates
 
 // Category is spending in one category; CategoryID is empty for
@@ -153,6 +157,9 @@ func FromReport(r svc.Report) Stats {
 
 	if r.Rates != nil {
 		info := RatesInfo{ListDate: r.Rates.Date.Format(time.DateOnly), NBSNo: r.Rates.No, Used: []RateUsed{}}
+		if r.FirstRates != nil && !r.FirstRates.Date.Equal(r.Rates.Date) {
+			info.FirstListDate = r.FirstRates.Date.Format(time.DateOnly)
+		}
 		for _, c := range r.RatesUsed {
 			if rate, ok := r.Rates.Rates[c]; ok {
 				info.Used = append(info.Used, RateUsed{Currency: c, Unit: rate.Unit, Middle: Decimal(rate.Middle)})
@@ -232,6 +239,26 @@ type RateList struct {
 	// Source must be shown with converted amounts.
 	Source string `json:"source" example:"Narodna banka Srbije"`
 } //	@name	ExchangeRates
+
+// RatesOnDays is GET /api/v1/exchange-rates/days: the lists in effect on
+// the days asked for.
+type RatesOnDays struct {
+	// Days maps each day asked for (YYYY-MM-DD) to the date of the list
+	// in effect on it, one of Lists.
+	Days  map[string]string `json:"days"`
+	Lists []RateList        `json:"lists"`
+} //	@name	ExchangeRatesOnDays
+
+// FromRatesOn converts the lists in effect on days (day → list date),
+// lists oldest first.
+func FromRatesOn(days map[string]string, lists map[time.Time]models.RateList) RatesOnDays {
+	out := RatesOnDays{Days: days, Lists: []RateList{}}
+	for _, d := range slices.SortedFunc(maps.Keys(lists), time.Time.Compare) {
+		out.Lists = append(out.Lists, FromRateList(lists[d]))
+	}
+
+	return out
+}
 
 // FromRateList converts a list, currencies in alphabetical order.
 func FromRateList(list models.RateList) RateList {

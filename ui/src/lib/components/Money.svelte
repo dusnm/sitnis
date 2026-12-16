@@ -1,25 +1,46 @@
 <script lang="ts">
 	import ArrowLeftRight from '@lucide/svelte/icons/arrow-left-right';
 	// An amount in the user's currency. One in another currency is shown
-	// converted at today's NBS middle rate, with a chip that switches to
-	// the original amount and back.
-	import { date, money } from '#lib/format.ts';
-	import { convert, rates } from '#lib/rates.svelte.ts';
+	// converted, with a chip that switches to the original amount and back:
+	// its dinar value at the NBS middle rate of its day (on: when it was
+	// spent or falls due; today's for one still to come, or without on),
+	// shown in a currency other than dinars at today's rate. Until its day's
+	// list loads, it shows the original amount.
+	import { date, dayKey, money } from '#lib/format.ts';
+	import { convertOn, listOn, rates, today } from '#lib/rates.svelte.ts';
 	import { viewCurrency } from '#lib/view.svelte.ts';
 
 	import BigMoney from './BigMoney.svelte';
 
 	// big: a total, with the currency smaller (BigMoney).
-	let { amount, currency, big = false }: { amount: number; currency: string; big?: boolean } = $props();
+	let {
+		amount,
+		currency,
+		on,
+		big = false
+	}: { amount: number; currency: string; on?: string; big?: boolean } = $props();
 
 	const target = $derived(viewCurrency());
-	const converted = $derived(currency === target ? amount : convert(rates.list, amount, currency, target));
+	// The dinar value's list (none for dinars), and today's to show it in
+	// another currency.
+	const list = $derived(currency === target || currency === 'RSD' ? null : listOn(on));
+	const todayList = $derived(target === 'RSD' ? null : rates.list);
+	const converted = $derived(
+		currency === target ? amount : list === undefined ? null : convertOn(list, todayList, amount, currency, target)
+	);
+	const upcoming = $derived(!on || dayKey(on) >= today());
 	let original = $state(false);
 
+	const od = (l: typeof list) => (l ? ` od ${date(l.list_date)}` : '');
+	const how = $derived(
+		list && !upcoming
+			? target === 'RSD'
+				? `Preračunato po srednjem kursu NBS${od(list)}, na dan troška`
+				: `Preračunato u dinare po srednjem kursu NBS${od(list)}, na dan troška, a u ${target} po današnjem${od(todayList)}`
+			: `Preračunato po današnjem srednjem kursu NBS${od(todayList ?? list)}`
+	);
 	const label = $derived(
-		original
-			? `Originalni iznos. Prikaži preračunato u ${target}`
-			: `Preračunato po srednjem kursu NBS${rates.list ? ` od ${date(rates.list.list_date)}` : ''} – prikaži originalni iznos u ${currency}`
+		original ? `Originalni iznos. Prikaži preračunato u ${target}` : `${how} – prikaži originalni iznos u ${currency}`
 	);
 </script>
 

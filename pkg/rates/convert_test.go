@@ -54,3 +54,40 @@ func TestRound(t *testing.T) {
 		}
 	}
 }
+
+// A USD amount keeps its dinar value from its day; shown in euros, that
+// value converts at today's rate.
+func TestConvertOn(t *testing.T) {
+	day := &models.RateList{Rates: map[string]models.Rate{
+		"USD": {Unit: 1, Middle: big.NewRat(100, 1)}, "EUR": {Unit: 1, Middle: big.NewRat(116, 1)},
+	}}
+	today := &models.RateList{Rates: map[string]models.Rate{
+		"USD": {Unit: 1, Middle: big.NewRat(110, 1)}, "EUR": {Unit: 1, Middle: big.NewRat(120, 1)},
+	}}
+
+	for _, c := range []struct {
+		amount   int64
+		from, to string
+		day      *models.RateList
+		want     int64
+	}{
+		{1000, "USD", "RSD", day, 100000}, // 10 USD at the day's 100
+		{1000, "USD", "EUR", day, 833},    // 1.000 RSD at today's 120: 8,333…
+		{120000, "RSD", "EUR", nil, 1000}, // dinars need no day's list
+		{1000, "EUR", "EUR", nil, 1000},   // already in the currency shown
+		{1000, "EUR", "RSD", day, 116000}, // the day's 116, not today's 120
+		{-1000, "USD", "EUR", day, -833},  // a refund
+	} {
+		got, err := ConvertOn(c.day, today, c.amount, c.from, c.to)
+		if err != nil || got != c.want {
+			t.Errorf("%d %s→%s = %d, %v; want %d", c.amount, c.from, c.to, got, err, c.want)
+		}
+	}
+
+	if _, err := ConvertOn(nil, today, 1000, "USD", "RSD"); !errors.Is(err, ErrNoRate) {
+		t.Errorf("no day's list: %v", err)
+	}
+	if _, err := ConvertOn(day, nil, 1000, "USD", "EUR"); !errors.Is(err, ErrNoRate) {
+		t.Errorf("no list today: %v", err)
+	}
+}

@@ -78,17 +78,17 @@
 		</span>
 	</span>
 	<span class="amounts">
-		<span class="num amount" class:refund={e.total < 0}><Money amount={e.total} currency={e.currency} /></span>
+		<span class="num amount" class:refund={e.total < 0}><Money amount={e.total} currency={e.currency} on={e.issued_at} /></span>
 		{#if e.matched_total !== undefined && e.matched_total !== e.total}
 			<span class="num small muted matched" title="Stavke ovog računa koje odgovaraju filterima">
 				<span>od toga</span>
-				<Money amount={e.matched_total} currency={e.currency} />
+				<Money amount={e.matched_total} currency={e.currency} on={e.issued_at} />
 			</span>
 		{/if}
 		{#if e.portion !== undefined && e.portion !== e.total}
 			<span class="num small muted matched" title="Deo podeljenog računa">
 				<span>{member === session.userID ? 'vaš deo' : `deo: ${memberName(session.household, member)}`}</span>
-				<Money amount={e.portion} currency={e.currency} />
+				<Money amount={e.portion} currency={e.currency} on={e.issued_at} />
 			</span>
 		{/if}
 	</span>

@@ -197,6 +197,11 @@ func (c *Container) ExchangeRatesHandler() sienna.HandlerFunc {
 	return stats.ExchangeRates(c.RatesService())
 }
 
+// ExchangeRatesOnHandler handles GET /api/v1/exchange-rates/days.
+func (c *Container) ExchangeRatesOnHandler() sienna.HandlerFunc {
+	return stats.ExchangeRatesOn(c.RatesService())
+}
+
 // SettingsHandler handles GET /api/v1/settings.
 func (c *Container) SettingsHandler() sienna.HandlerFunc {
 	return settings.Get(c.UsersService())

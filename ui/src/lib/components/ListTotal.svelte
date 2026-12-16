@@ -6,7 +6,7 @@
 	// their own.
 	import BigMoney from '#lib/components/BigMoney.svelte';
 	import { money } from '#lib/format.ts';
-	import { rates, sumIn, type SumIn } from '#lib/rates.svelte.ts';
+	import { rateNote, sumConverted, type SumIn } from '#lib/rates.svelte.ts';
 	import { memberName } from '#lib/members.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import type { Sum } from '#lib/types.ts';
@@ -19,20 +19,16 @@
 		member = ''
 	}: { label: string; sums: Sum[]; loading?: boolean; member?: string } = $props();
 
-	const RATE_NOTE = '* Iznosi u stranim valutama preračunati su po srednjem kursu NBS.';
+	const RATE_NOTE = $derived(rateNote(viewCurrency()));
 
-	const total = $derived(sumIn(rates.list, sums.map((s) => [s.currency, s.total]), viewCurrency()));
-	const matched = $derived(
-		sums.some((s) => s.matched_total !== undefined)
-			? sumIn(rates.list, sums.map((s) => [s.currency, s.matched_total ?? 0]), viewCurrency())
-			: null
-	);
+	const total = $derived(sumConverted(sums, 'total', viewCurrency()));
+	const matched = $derived(sums.some((s) => s.matched_total !== undefined) ? sumConverted(sums, 'matched_total', viewCurrency()) : null);
 	// The part is worth showing only when it's less than the whole.
 	const partial = $derived(!!matched && sums.some((s) => (s.matched_total ?? 0) !== s.total));
 	// Filtered by member: their parts, when split bills make them differ.
 	const portion = $derived(
 		sums.some((s) => s.portion !== undefined && s.portion !== s.total)
-			? sumIn(rates.list, sums.map((s) => [s.currency, s.portion ?? s.total]), viewCurrency())
+			? sumConverted(sums, 'portion', viewCurrency())
 			: null
 	);
 </script>

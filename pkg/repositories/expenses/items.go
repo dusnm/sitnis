@@ -203,8 +203,8 @@ func (r *Repository) ListItems(ctx context.Context, householdID pgtype.UUID, f m
 		portion = itemPortion(fmt.Sprintf("$%d::uuid", len(c.args)))
 	}
 
-	totals, err := sums(ctx, r.db, `SELECT e.currency, count(*), sum(i.total)::bigint, NULL::bigint, sum(`+portion+`)::bigint `+
-		listedFrom+` `+c.where()+` GROUP BY e.currency`, c.args)
+	totals, err := sums(ctx, r.db, `SELECT e.currency, `+issuedDay+`, count(*), sum(i.total)::bigint, NULL::bigint,
+		sum(`+portion+`)::bigint `+listedFrom+` `+c.where()+` GROUP BY 1, 2`, c.args)
 	if err != nil {
 		return nil, models.Totals{}, err
 	}

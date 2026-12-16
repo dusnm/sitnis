@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"sitnis/pkg/models"
+	"sitnis/pkg/plan"
 	"sitnis/pkg/pricelists"
 	"sitnis/pkg/productname"
 	"sitnis/pkg/repositories"
@@ -1482,8 +1483,9 @@ func TestListItems(t *testing.T) {
 		}
 
 		for _, got := range totals.Sums {
-			if got != want[got.Currency] {
-				t.Errorf("sum %+v, want %+v", got, want[got.Currency])
+			w := want[got.Currency]
+			if got.Count != w.Count || got.Total != w.Total || got.Matched != nil || got.Portion != nil || len(got.Days) == 0 {
+				t.Errorf("sum %+v, want %+v", got, w)
 			}
 		}
 
@@ -2058,13 +2060,29 @@ func TestStats(t *testing.T) {
 		repo := stats.New(tx)
 		f := stats.Filter{HouseholdID: u.ID, From: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), To: time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)}
 
-		totals, err := repo.Totals(ctx, f)
+		days, err := repo.Totals(ctx, f)
 		if err != nil {
 			t.Fatal(err)
+		}
+		// Per currency and day (in Belgrade), the count on the first day.
+		var totals []stats.CurrencyTotal
+		for _, d := range days {
+			if n := len(totals); n > 0 && totals[n-1].Currency == d.Currency {
+				totals[n-1].Total += d.Total
+				totals[n-1].Count += d.Count
+				continue
+			}
+			if d.Count == 0 {
+				t.Fatalf("no count on the first day: %+v", days)
+			}
+			totals = append(totals, stats.CurrencyTotal{Currency: d.Currency, Total: d.Total, Count: d.Count})
 		}
 		if len(totals) != 2 || totals[0] != (stats.CurrencyTotal{Currency: "EUR", Total: 1500, Count: 1}) ||
 			totals[1] != (stats.CurrencyTotal{Currency: "RSD", Total: 50000 + 20000 + 7000 - 5000 + 99900, Count: 5}) {
 			t.Fatalf("totals %+v", totals)
+		}
+		if d := days[0].Day; !d.Equal(time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC)) {
+			t.Fatalf("EUR spent on %v", d)
 		}
 
 		cats, err := repo.Categories(ctx, f)
@@ -2114,13 +2132,21 @@ func TestStats(t *testing.T) {
 			t.Fatal("unknown bucket accepted")
 		}
 
-		merchants, err := repo.Merchants(ctx, f)
+		perDay, err := repo.Merchants(ctx, f)
 		if err != nil {
 			t.Fatal(err)
 		}
+		// Per day; added up per merchant, the count is the first day's.
 		byKey := map[string]stats.MerchantTotal{}
-		for _, m := range merchants {
-			byKey[m.TaxID+"|"+strings.ToLower(m.Name)+"|"+m.Currency] = m
+		for _, m := range perDay {
+			k := m.TaxID + "|" + strings.ToLower(m.Name) + "|" + m.Currency
+			x := byKey[k]
+			x.TaxID, x.Name, x.Currency, x.Total, x.Count = m.TaxID, m.Name, m.Currency, x.Total+m.Total, x.Count+m.Count
+			byKey[k] = x
+		}
+		var merchants []stats.MerchantTotal
+		for _, m := range byKey {
+			merchants = append(merchants, m)
 		}
 		if len(merchants) != 3 {
 			t.Fatalf("merchants %+v", merchants)
@@ -2165,7 +2191,7 @@ func TestStats(t *testing.T) {
 
 		// One member only.
 		f.Owner = mate.ID
-		if totals, _ := repo.Totals(ctx, f); len(totals) != 1 || totals[0].Total != 20000 {
+		if totals, _ := repo.Totals(ctx, f); len(totals) != 1 || totals[0].Total != 20000 || totals[0].Count != 1 {
 			t.Fatalf("owner filter %+v", totals)
 		}
 
@@ -2188,14 +2214,14 @@ func TestRates(t *testing.T) {
 			return models.RateList{No: no, Date: day(d), Rates: map[string]models.Rate{"EUR": {Unit: 1, Middle: r}, "HUF": {Unit: 100, Middle: big.NewRat(318671, 10000)}}}
 		}
 
-		if err := repo.Save(ctx, list(1, 5, "117.65")); err != nil {
+		if err := repo.Save(ctx, list(1, 5, "117.65"), time.Time{}, true); err != nil {
 			t.Fatal(err)
 		}
 		// The same date again replaces it.
-		if err := repo.Save(ctx, list(2, 5, "117.123456")); err != nil {
+		if err := repo.Save(ctx, list(2, 5, "117.123456"), time.Time{}, true); err != nil {
 			t.Fatal(err)
 		}
-		if err := repo.Save(ctx, list(3, 8, "118")); err != nil {
+		if err := repo.Save(ctx, list(3, 8, "118"), time.Time{}, true); err != nil {
 			t.Fatal(err)
 		}
 
@@ -2211,6 +2237,57 @@ func TestRates(t *testing.T) {
 		// Saving records when: a restart doesn't fetch again that day.
 		if at, err := repo.LastFetched(ctx); err != nil || time.Since(at) > time.Minute || time.Since(at) < -time.Minute {
 			t.Fatalf("LastFetched = %v, %v", at, err)
+		}
+
+		if got, err := repo.Earliest(ctx); err != nil || got.Date.After(day(5)) {
+			t.Fatalf("Earliest = %v, %v", got.Date, err)
+		}
+
+		// Days with spending whose list isn't known: an expense on the 6th
+		// and an installment due on the 10th (Belgrade days); the 8th has
+		// its own list, and today and later wait.
+		u := newUser(t, ctx, tx, "rates-days")
+		e := models.Expense{ID: models.NewID(), IssuedAt: time.Date(2099, 1, 5, 23, 30, 0, 0, time.UTC), Currency: "USD", Merchant: "x", Total: 1000}
+		xs := expenses.New(tx)
+		if err := xs.Insert(ctx, sc(u), e); err != nil {
+			t.Fatal(err)
+		}
+		if err := xs.SetPlan(ctx, u.ID, e.ID, models.Plan{Method: plan.MethodCard, Installments: installments(day(8), day(10), day(20))}); err != nil {
+			t.Fatal(err)
+		}
+
+		uncovered := func() []time.Time {
+			t.Helper()
+			all, err := repo.Uncovered(ctx, day(15), 10000)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var out []time.Time
+			for _, d := range all {
+				if d.Year() == 2099 {
+					out = append(out, d)
+				}
+			}
+			return out
+		}
+		if got := uncovered(); !slices.Equal(got, []time.Time{day(10), day(6)}) {
+			t.Fatalf("Uncovered = %v", got)
+		}
+
+		// The 10th asked for, a past day (a backfill): the NBS answered
+		// with the 8th's list. It isn't the daily fetch: LastFetched stays.
+		before, _ := repo.LastFetched(ctx)
+		if err := repo.Save(ctx, list(3, 8, "118"), day(10), false); err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.Save(ctx, list(4, 9, "119"), day(9), false); err != nil {
+			t.Fatal(err)
+		}
+		if after, err := repo.LastFetched(ctx); err != nil || !after.Equal(before) {
+			t.Fatalf("LastFetched after a backfill = %v, was %v (%v)", after, before, err)
+		}
+		if got := uncovered(); !slices.Equal(got, []time.Time{day(6)}) {
+			t.Fatalf("Uncovered after the 10th = %v", got)
 		}
 	})
 }
