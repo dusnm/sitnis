@@ -232,6 +232,7 @@ files, and releasing.
 task desktop:dev      # run it from source (needs Rust and WebKitGTK)
 task desktop:test     # cargo fmt, clippy and tests
 task desktop:build    # .deb and .rpm for this machine
+task desktop:package -- X.Y.Z  # a desktop release: .deb, .rpm, Windows .exe, winget and Homebrew
 ```
 
 ## API documentation

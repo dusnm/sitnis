@@ -1,0 +1,25 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.10.0.schema.json
+PackageIdentifier: dusnm.Sitnis
+PackageVersion: @VERSION@
+PackageLocale: en-US
+Publisher: Dušan Mitrović
+PublisherUrl: https://github.com/dusnm
+PublisherSupportUrl: https://github.com/dusnm/sitnis/issues
+Author: Dušan Mitrović
+PackageName: Sitniš
+PackageUrl: https://sitnis.rs
+License: MIT
+LicenseUrl: https://github.com/dusnm/sitnis/blob/main/LICENSE
+Copyright: © Dušan Mitrović
+ShortDescription: Desktop app for Sitniš, a self-hosted household expense tracker built on fiscal receipts.
+Description: |-
+  Sitniš za računar opens your own Sitniš server in a window of its own. On first launch it asks for the server's address. Beyond the browser it adds system notifications for the inbox, a tray icon with quick actions, starting at login, and sitnis:// links.
+Moniker: sitnis
+Tags:
+  - budget
+  - expenses
+  - receipts
+  - self-hosted
+ReleaseNotesUrl: https://github.com/dusnm/sitnis/releases/tag/desktop-v@VERSION@
+ManifestType: defaultLocale
+ManifestVersion: 1.10.0

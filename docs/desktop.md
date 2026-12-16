@@ -13,8 +13,8 @@ Every desktop release on GitHub (`desktop-vX.Y.Z`) carries the app:
 
 | System | File | Updates |
 |---|---|---|
-| Windows 10/11 | `sitnis-desktop_X.Y.Z_windows_x64-setup.exe` or `.msi` | install the next release's installer |
-| macOS 11+ | `sitnis-desktop_X.Y.Z_darwin_universal.dmg` | install the next release's .dmg |
+| Windows 10/11 | winget: `winget install dusnm.Sitnis`, or `sitnis-desktop_X.Y.Z_windows_x64-setup.exe` | `winget upgrade dusnm.Sitnis`, or the next release's installer |
+| macOS 11+ | Homebrew: `brew install --cask dusnm/sitnis/sitnis`, or `sitnis-desktop_X.Y.Z_darwin_universal.dmg` | `brew upgrade --cask sitnis`, or the next release's .dmg |
 | Debian, Ubuntu | `sitnis-desktop_X.Y.Z_linux_amd64.deb` | install the next release's .deb |
 | Fedora, openSUSE | `sitnis-desktop_X.Y.Z_linux_x86_64.rpm` | install the next release's .rpm |
 | Arch Linux | AUR: `sitnis-desktop-bin` | your AUR helper |
@@ -142,8 +142,8 @@ rustup default stable
 task desktop:dev      # run from source; connect to http://localhost:18095
 task desktop:test     # cargo fmt --check, clippy -D warnings, cargo test
 task desktop:build    # .deb and .rpm in desktop/src-tauri/target/release/bundle
-task desktop:package  # on a release tag: the .deb and .rpm, built in Ubuntu 22.04, in dist/desktop
-task desktop:release  # the same, then attach them to the GitHub release
+task desktop:package -- X.Y.Z  # every package of desktop-vX.Y.Z, in dist/desktop/X.Y.Z
+task desktop:release -- X.Y.Z  # the same, then attach them to the GitHub release
 task desktop:icons    # regenerate the icons from ui/static/logo.svg
 ```
 
@@ -206,24 +206,34 @@ The packages are built by hand; no CI builds them.
    gh release create desktop-vX.Y.Z --verify-tag --latest=false --title "Sitniš za računar X.Y.Z" --notes-file notes.md
    ```
 
-3. **Packages:**
-   - **Linux:** with the tag checked out and a clean tree,
-     `task desktop:release` builds the .deb and .rpm in an Ubuntu 22.04
-     container (`packaging/linux/Dockerfile`), names them
-     `sitnis-desktop_X.Y.Z_linux_amd64.deb` and `…_linux_x86_64.rpm` (the
-     AUR package downloads the .deb by that name), and uploads them with a
-     `.sha256` file. `task desktop:package` stops before the upload,
-     leaving them in `dist/desktop/X.Y.Z/`. The container is for glibc: a
-     package needs the glibc it was built against or newer, and 22.04's
-     runs on Debian 12, Ubuntu 22.04 and later. Cargo's cache and the
-     target folder are in `~/.cache/sitnis-desktop-build`.
-   - **Windows:** on a Windows machine, `npx tauri build --bundles
-     msi,nsis` in `desktop/`, then upload the installers as
-     `sitnis-desktop_X.Y.Z_windows_x64-setup.exe` and `…_x64.msi`.
-   - **macOS:** on a Mac with both Rust targets (`rustup target add
-     aarch64-apple-darwin x86_64-apple-darwin`), `npx tauri build --target
-     universal-apple-darwin --bundles app,dmg`, then upload the .dmg as
-     `sitnis-desktop_X.Y.Z_darwin_universal.dmg`.
+3. **Packages:** `task desktop:release -- X.Y.Z` builds them from the tag
+   (not the checkout, which may hold other work) into
+   `dist/desktop/X.Y.Z/` and uploads the ones the release doesn't have
+   yet, then a `.sha256` file for all of them. A file already on the
+   release is never replaced: builds aren't byte-for-byte reproducible,
+   and the AUR package checks the .deb's checksum.
+   `task desktop:package -- X.Y.Z` stops before the upload. It runs:
+   - `desktop:deb` and `desktop:rpm`: `sitnis-desktop_X.Y.Z_linux_amd64.deb`
+     (the AUR package downloads it by that name) and `…_linux_x86_64.rpm`;
+   - `desktop:homebrew`: the cask, `packaging/homebrew/Casks/sitnis.rb`,
+     for the .dmg. A .dmg can only be built on a Mac: with both Rust
+     targets (`rustup target add aarch64-apple-darwin
+     x86_64-apple-darwin`), `npx tauri build --target universal-apple-darwin
+     --bundles app,dmg` in `desktop/`. Put it in `dist/desktop/X.Y.Z/` as
+     `sitnis-desktop_X.Y.Z_darwin_universal.dmg` (or upload it to the
+     release); without one, this step is skipped with a note;
+   - `desktop:winget`: `sitnis-desktop_X.Y.Z_windows_x64-setup.exe`,
+     cross-compiled with `cargo-xwin` (Tauri calls building Windows
+     installers on Linux experimental; there is no .msi, which needs WiX
+     on Windows), and the winget manifests in
+     `packaging/winget/manifests/`.
+
+   They're built in an Ubuntu 22.04 container
+   (`packaging/linux/Dockerfile`), as your user. The container is for
+   glibc: a package needs the glibc it was built against or newer, and
+   22.04's runs on Debian 12, Ubuntu 22.04 and later. Cargo's downloads,
+   the target folder and the Windows SDK are cached in
+   `~/.cache/sitnis-desktop-build`.
 
 4. **AUR:** `task desktop:aur -- X.Y.Z` (it also builds and installs the
    package with `makepkg -si`, asking for your password), then commit
@@ -231,6 +241,15 @@ The packages are built by hand; no CI builds them.
 5. **Flathub:** in the `rs.sitnis.Sitnis` Flathub repository, set the
    manifest's `tag` to `desktop-vX.Y.Z` (and `task desktop:flatpak-sources`
    if `Cargo.lock` changed); Flathub builds it.
+6. **winget:** commit `packaging/winget/manifests/` here, then submit
+   them to [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs)
+   as a pull request, e.g. with [Komac](https://github.com/russellbanks/Komac):
+   `komac submit packaging/winget/manifests/d/dusnm/Sitnis/X.Y.Z`. Its
+   bots test-install the .exe from the release, so upload it first.
+7. **Homebrew:** commit the cask here, then copy it to `Casks/sitnis.rb`
+   in the [dusnm/homebrew-sitnis](https://github.com/dusnm/homebrew-sitnis)
+   tap and push. It isn't in homebrew/cask, which only takes notarized
+   apps, so macOS still asks once on first launch.
 
 These builds have no updater: the Windows and macOS apps only update
 themselves when the build's config has `plugins.updater` (with

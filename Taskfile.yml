@@ -2,6 +2,14 @@ version: "3"
 vars:
   VERSION:
     sh: git describe --tags --always --dirty --match 'v[0-9]*' 2>/dev/null || echo dev
+  DESKTOP_CACHE:
+    sh: echo "${XDG_CACHE_HOME:-$HOME/.cache}/sitnis-desktop-build"
+  # The desktop build container, as your user, with the cache mounted at /cache.
+  DESKTOP_RUN: >-
+    mkdir -p {{.DESKTOP_CACHE}} && docker run --rm --user "$(id -u):$(id -g)"
+    -e HOME=/tmp -e CARGO_HOME=/cache/cargo -e CARGO_TARGET_DIR=/cache/target
+    -e npm_config_cache=/cache/npm -e XWIN_CACHE_DIR=/cache/xwin
+    -v "{{.DESKTOP_CACHE}}:/cache"
 tasks:
   envup:
     cmds:
@@ -134,43 +142,144 @@ tasks:
     cmds:
       - npm ci --no-audit --no-fund
       - npx tauri build --bundles deb,rpm
+  # Packages for a desktop release, each from the desktop-vX.Y.Z tag's
+  # source (not the checkout) into dist/desktop/X.Y.Z, built in an Ubuntu
+  # 22.04 container (packaging/linux/Dockerfile) as your user. Cargo's
+  # downloads, the target folder and the Windows SDK are cached in
+  # ~/.cache/sitnis-desktop-build.
   desktop:package:
-    desc: Build the checked-out desktop release tag's Linux packages (.deb, .rpm) in an Ubuntu 22.04 container, into dist/desktop/X.Y.Z under the names the AUR package expects
+    desc: Build every package of a desktop release, e.g. task desktop:package -- 1.0.0 (desktop:deb, desktop:rpm, desktop:homebrew, desktop:winget)
     vars:
-      TAG:
-        sh: git describe --tags --exact-match --match 'desktop-v[0-9]*' 2>/dev/null | sed 's/^desktop-v//'
-    preconditions:
-      - sh: test -n "{{.TAG}}" && test -z "$(git status --porcelain)"
-        msg: Check out a desktop release tag (desktop-vX.Y.Z) with a clean tree first.
-      - sh: test "{{.TAG}}" = "$(jq -r .version desktop/src-tauri/tauri.conf.json)"
-        msg: The tag doesn't match the app's version in desktop/src-tauri/tauri.conf.json (task desktop:version).
+      V: '{{.V | default .CLI_ARGS}}'
     cmds:
-      - docker build -q -t sitnis-desktop-build -f packaging/linux/Dockerfile packaging/linux
-      # As your user, so nothing in the checkout ends up owned by root.
-      # Cargo's downloads and the target folder live in a cache of their
-      # own: objects built here must not mix with ones built on the host.
+      - task: desktop:deb
+        vars: { V: '{{.V}}' }
+      - task: desktop:rpm
+        vars: { V: '{{.V}}' }
+      - task: desktop:homebrew
+        vars: { V: '{{.V}}' }
+      - task: desktop:winget
+        vars: { V: '{{.V}}' }
       - cmd: |
-          cache="${XDG_CACHE_HOME:-$HOME/.cache}/sitnis-desktop-build"
-          mkdir -p "$cache"
-          docker run --rm --user "$(id -u):$(id -g)" \
-            -e HOME=/tmp -e CARGO_HOME=/cache/cargo -e CARGO_TARGET_DIR=/cache/target -e npm_config_cache=/cache/npm \
-            -v "$PWD:/src" -v "$cache:/cache" -w /src/desktop sitnis-desktop-build \
-            sh -c 'npm ci --no-audit --no-fund && npx tauri build --bundles deb,rpm'
-          out=dist/desktop/{{.TAG}}
-          rm -rf "$out" && mkdir -p "$out"
-          bundle="$cache/target/release/bundle"
-          cp "$bundle"/deb/*_{{.TAG}}_amd64.deb "$out/sitnis-desktop_{{.TAG}}_linux_amd64.deb"
-          cp "$bundle"/rpm/*-{{.TAG}}-1.x86_64.rpm "$out/sitnis-desktop_{{.TAG}}_linux_x86_64.rpm"
-          (cd "$out" && sha256sum -- *.deb *.rpm > sitnis-desktop_{{.TAG}}_linux.sha256)
-          ls -l "$out"
+          cd dist/desktop/{{.V}}
+          rm -f *.sha256
+          sha256sum -- sitnis-desktop_{{.V}}_* > sitnis-desktop_{{.V}}.sha256
+          ls -l
   desktop:release:
-    desc: Build the checked-out desktop release tag's Linux packages (task desktop:package) and attach them to its GitHub release
+    desc: Build every package of a desktop release (task desktop:package) and attach them to its GitHub release, e.g. task desktop:release -- 1.0.0
     vars:
-      TAG:
-        sh: git describe --tags --exact-match --match 'desktop-v[0-9]*' 2>/dev/null | sed 's/^desktop-v//'
+      V: '{{.V | default .CLI_ARGS}}'
     cmds:
       - task: desktop:package
-      - gh release upload desktop-v{{.TAG}} dist/desktop/{{.TAG}}/* --clobber
+        vars: { V: '{{.V}}' }
+      # Only what the release doesn't have yet: builds aren't byte-for-byte
+      # reproducible, and a published file (the .deb the AUR package checks)
+      # must not change. Then the checksums of what the release holds.
+      - cmd: |
+          tag=desktop-v{{.V}}
+          have=$(gh release view "$tag" --json assets -q '.assets[].name')
+          for f in dist/desktop/{{.V}}/sitnis-desktop_{{.V}}_*; do
+            n=$(basename "$f")
+            case "$n" in *.sha256) continue ;; esac
+            if echo "$have" | grep -qxF "$n"; then
+              echo "$n: already on the release, kept"
+            else
+              gh release upload "$tag" "$f"
+            fi
+          done
+          tmp=$(mktemp -d)
+          gh release download "$tag" -D "$tmp" -p 'sitnis-desktop_{{.V}}_*'
+          (cd "$tmp" && rm -f -- *.sha256 && sha256sum -- * > sitnis-desktop_{{.V}}.sha256 && cat sitnis-desktop_{{.V}}.sha256)
+          gh release upload "$tag" "$tmp/sitnis-desktop_{{.V}}.sha256" --clobber
+          rm -r "$tmp"
+  desktop:deb:
+    desc: Build a desktop release's .deb, e.g. task desktop:deb -- 1.0.0
+    vars:
+      V: '{{.V | default .CLI_ARGS}}'
+    cmds:
+      - task: desktop:src
+        vars: { V: '{{.V}}' }
+      - '{{.DESKTOP_RUN}} -w /cache/src/{{.V}}/desktop sitnis-desktop-build npx tauri build --bundles deb'
+      - cp {{.DESKTOP_CACHE}}/target/release/bundle/deb/*_{{.V}}_amd64.deb dist/desktop/{{.V}}/sitnis-desktop_{{.V}}_linux_amd64.deb
+  desktop:rpm:
+    desc: Build a desktop release's .rpm, e.g. task desktop:rpm -- 1.0.0
+    vars:
+      V: '{{.V | default .CLI_ARGS}}'
+    cmds:
+      - task: desktop:src
+        vars: { V: '{{.V}}' }
+      - '{{.DESKTOP_RUN}} -w /cache/src/{{.V}}/desktop sitnis-desktop-build npx tauri build --bundles rpm'
+      - cp {{.DESKTOP_CACHE}}/target/release/bundle/rpm/*-{{.V}}-1.x86_64.rpm dist/desktop/{{.V}}/sitnis-desktop_{{.V}}_linux_x86_64.rpm
+  desktop:winget:
+    desc: Cross-compile a desktop release's Windows -setup.exe and write its winget manifests (packaging/winget/manifests), e.g. task desktop:winget -- 1.0.0
+    vars:
+      V: '{{.V | default .CLI_ARGS}}'
+    cmds:
+      - task: desktop:src
+        vars: { V: '{{.V}}' }
+      # Tauri's NSIS installer; the .msi needs WiX, which only runs on
+      # Windows. Built on Ubuntu 24.04 for its newer NSIS, with a target
+      # folder of its own: build scripts linked against 24.04's glibc
+      # mustn't end up in the 22.04 image's.
+      - docker build -q --build-arg BASE=ubuntu:24.04 -t sitnis-desktop-build-windows -f packaging/linux/Dockerfile packaging/linux >/dev/null
+      - '{{.DESKTOP_RUN}} -e CARGO_TARGET_DIR=/cache/target-windows -e XWIN_ARCH=x86_64 -w /cache/src/{{.V}}/desktop sitnis-desktop-build-windows npx tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis'
+      - cp {{.DESKTOP_CACHE}}/target-windows/x86_64-pc-windows-msvc/release/bundle/nsis/*_{{.V}}_x64-setup.exe dist/desktop/{{.V}}/sitnis-desktop_{{.V}}_windows_x64-setup.exe
+      - cmd: |
+          sum=$(sha256sum dist/desktop/{{.V}}/sitnis-desktop_{{.V}}_windows_x64-setup.exe | cut -d' ' -f1)
+          date=$(git log -1 --format=%cs desktop-v{{.V}})
+          out=packaging/winget/manifests/d/dusnm/Sitnis/{{.V}}
+          rm -rf packaging/winget/manifests && mkdir -p "$out"
+          for f in packaging/winget/template/*.yaml; do
+            sed -e "s/@VERSION@/{{.V}}/g" -e "s/@SHA256@/$(echo "$sum" | tr a-f A-F)/g" -e "s/@DATE@/$date/g" "$f" > "$out/$(basename "$f")"
+          done
+          echo "winget manifests in $out; submit them to microsoft/winget-pkgs once the .exe is on the release."
+  desktop:homebrew:
+    desc: Write the Homebrew cask (packaging/homebrew/Casks/sitnis.rb) for a desktop release's .dmg, e.g. task desktop:homebrew -- 1.0.0; skips when there's no .dmg yet
+    vars:
+      V: '{{.V | default .CLI_ARGS}}'
+      DMG: dist/desktop/{{.V | default .CLI_ARGS}}/sitnis-desktop_{{.V | default .CLI_ARGS}}_darwin_universal.dmg
+    cmds:
+      - task: desktop:src
+        vars: { V: '{{.V}}', NO_BUILD: 'true' }
+      # The .dmg can only be built on a Mac: put it in dist/desktop/X.Y.Z,
+      # or upload it to the release first.
+      - cmd: |
+          if [ ! -f "{{.DMG}}" ]; then
+            gh release download desktop-v{{.V}} -p "$(basename "{{.DMG}}")" -D "$(dirname "{{.DMG}}")" 2>/dev/null || true
+          fi
+          if [ ! -f "{{.DMG}}" ]; then
+            echo "Homebrew: skipped, no $(basename "{{.DMG}}") yet. Build it on a Mac (docs/desktop.md), put it in $(dirname "{{.DMG}}") or on the release, and run task desktop:homebrew -- {{.V}}."
+            exit 0
+          fi
+          sum=$(sha256sum "{{.DMG}}" | cut -d' ' -f1)
+          mkdir -p packaging/homebrew/Casks
+          sed -e "s/@VERSION@/{{.V}}/g" -e "s/@SHA256@/$sum/g" packaging/homebrew/sitnis.rb.template > packaging/homebrew/Casks/sitnis.rb
+          echo "Homebrew cask in packaging/homebrew/Casks/sitnis.rb; copy it to the dusnm/homebrew-sitnis tap."
+  # The tag's desktop/ (and packaging/linux, for the metainfo), unpacked
+  # fresh into the cache, and the build image.
+  desktop:src:
+    internal: true
+    preconditions:
+      - sh: echo "{{.V}}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'
+        msg: Give the desktop version, e.g. task desktop:package -- 1.0.0
+      - sh: git rev-parse -q --verify "refs/tags/desktop-v{{.V}}" >/dev/null
+        msg: There's no desktop-v{{.V}} tag. Set the version (task desktop:version -- {{.V}}), commit and tag it first.
+      - sh: test "$(git show "desktop-v{{.V}}:desktop/src-tauri/tauri.conf.json" | jq -r .version)" = "{{.V}}"
+        msg: The app's version in desktop/src-tauri/tauri.conf.json at desktop-v{{.V}} isn't {{.V}}.
+    cmds:
+      - mkdir -p dist/desktop/{{.V}}
+      - cmd: |
+          src={{.DESKTOP_CACHE}}/src/{{.V}}
+          rm -rf "$src" && mkdir -p "$src"
+          git archive desktop-v{{.V}} desktop packaging/linux | tar -x -C "$src"
+        status:
+          - test "{{.NO_BUILD}}" = true
+      - cmd: docker build -q -t sitnis-desktop-build -f packaging/linux/Dockerfile packaging/linux >/dev/null
+        status:
+          - test "{{.NO_BUILD}}" = true
+      - cmd: '{{.DESKTOP_RUN}} -w /cache/src/{{.V}}/desktop sitnis-desktop-build npm ci --no-audit --no-fund'
+        status:
+          - test "{{.NO_BUILD}}" = true
   desktop:version:
     desc: Set the desktop app's version, e.g. task desktop:version -- 1.0.1; then commit it and tag the commit desktop-v1.0.1
     vars:

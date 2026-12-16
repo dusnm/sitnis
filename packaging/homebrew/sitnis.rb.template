@@ -1,0 +1,30 @@
+# Homebrew cask for the dusnm/homebrew-sitnis tap, written by
+# `task desktop:homebrew`. Not in homebrew/cask: that only takes notarized
+# apps.
+cask "sitnis" do
+  version "@VERSION@"
+  sha256 "@SHA256@"
+
+  url "https://github.com/dusnm/sitnis/releases/download/desktop-v#{version}/sitnis-desktop_#{version}_darwin_universal.dmg",
+      verified: "github.com/dusnm/sitnis/"
+  name "Sitniš"
+  desc "Desktop app for Sitniš, a self-hosted household expense tracker"
+  homepage "https://sitnis.rs/"
+
+  depends_on macos: ">= :big_sur"
+
+  app "Sitniš.app"
+
+  zap trash: [
+    "~/Library/Application Support/rs.sitnis.Sitnis",
+    "~/Library/Caches/rs.sitnis.Sitnis",
+    "~/Library/Logs/rs.sitnis.Sitnis",
+    "~/Library/WebKit/rs.sitnis.Sitnis",
+  ]
+
+  caveats <<~EOS
+    Sitniš isn't notarized by Apple yet. The first time, open it from
+    Applications with a right-click (or Control-click) and choose Open,
+    then Open again. After that it opens normally.
+  EOS
+end

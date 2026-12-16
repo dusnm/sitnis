@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.10.0.schema.json
+PackageIdentifier: dusnm.Sitnis
+PackageVersion: 1.0.0
+# Tauri's NSIS installer, which installs for the current user.
+InstallerType: nullsoft
+Scope: user
+InstallModes:
+  - interactive
+  - silent
+  - silentWithProgress
+UpgradeBehavior: install
+Protocols:
+  - sitnis
+ReleaseDate: 2026-12-16
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/dusnm/sitnis/releases/download/desktop-v1.0.0/sitnis-desktop_1.0.0_windows_x64-setup.exe
+    InstallerSha256: 7080A211C6FF107A8ABF5C9AAFFF64842854B67D9E1CFA1DC4EA8EEC1B45C210
+ManifestType: installer
+ManifestVersion: 1.10.0
