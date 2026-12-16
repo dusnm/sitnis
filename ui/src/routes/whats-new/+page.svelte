@@ -39,6 +39,7 @@
 <style>
 	.whats-new {
 		max-width: 720px;
+		margin: 0 auto;
 	}
 
 	:where(h1, h2, p, ul) {

@@ -4,9 +4,13 @@
 	// other plans, by the month each falls due; and subscriptions, charged
 	// as expenses until cancelled. Personal by default in a shared
 	// household, like Početna; the household's with ?scope=household. The
-	// tab is ?tab=.
+	// tab is ?tab=, and its page ?offset= (20 a page, as Troškovi; the rows
+	// are all here, for the totals, so the pages are cut in the browser).
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import Plus from '@lucide/svelte/icons/plus';
+	import BigMoney from '#lib/components/BigMoney.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import Money from '#lib/components/Money.svelte';
 	import Skeleton from '#lib/components/Skeleton.svelte';
@@ -17,9 +21,11 @@
 	import { dateText, money } from '#lib/format.ts';
 	import { message } from '#lib/messages.ts';
 	import { belgradeToday, byMonth, installmentLabel, obligationTabs, sumsByKind, tabOf, type ObligationTab } from '#lib/plan.ts';
+	import { rates, sumIn, type SumIn } from '#lib/rates.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import { iconsPending, subscriptionLine, subscriptionSums } from '#lib/subscriptions.ts';
 	import type { Obligations } from '#lib/types.ts';
+	import { viewCurrency } from '#lib/view.svelte.ts';
 
 	const members = $derived(session.household?.members ?? []);
 	const shared = $derived(members.length > 1);
@@ -80,13 +86,20 @@
 		return obligationTabs.find((x) => counts[x.tab] > 0)?.tab ?? 'kartica';
 	});
 
-	function go(params: { scope?: boolean; tab?: ObligationTab }) {
+	const PAGE = 20;
+	const offset = $derived(Math.max(0, Number(page.url.searchParams.get('offset')) || 0));
+
+	// A new scope or tab starts at its first page, in place of this entry;
+	// another page is a new entry, at the top (as Troškovi's).
+	function go(params: { scope?: boolean; tab?: ObligationTab; offset?: number }) {
 		const q = new URLSearchParams();
 		if (params.scope ?? household) q.set('scope', 'household');
 		const t = params.tab ?? page.url.searchParams.get('tab');
 		if (t) q.set('tab', t);
+		if (params.offset) q.set('offset', String(params.offset));
 		const s = q.toString();
-		goto(s ? `?${s}` : page.url.pathname, { replace: true, reset: false });
+		const paging = params.offset !== undefined;
+		goto(s ? `?${s}` : page.url.pathname, { replace: !paging, reset: paging && params.offset !== offset });
 	}
 
 	const setScope = (h: boolean) => go({ scope: h });
@@ -102,7 +115,16 @@
 	}
 
 	const shown = $derived(installments.filter((o) => tabOf(o.method) === tab));
-	const months = $derived(byMonth(shown));
+	const rows = $derived(tab === 'pretplate' ? active.length : shown.length);
+	const pages = $derived(Math.max(1, Math.ceil(rows / PAGE)));
+	// An offset past the end (fewer rows since) shows the last page.
+	const current = $derived(Math.min(Math.floor(offset / PAGE) + 1, pages));
+	const from = $derived((current - 1) * PAGE);
+	// The page's months; a month's total is the whole month's, on every
+	// page it spans.
+	const monthTotals = $derived(new Map(byMonth(shown).map((g) => [g.month, g.totals])));
+	const months = $derived(byMonth(shown.slice(from, from + PAGE)).map((g) => ({ ...g, totals: monthTotals.get(g.month) ?? g.totals })));
+	const activePage = $derived(active.slice(from, from + PAGE));
 	const sums = $derived(sumsByKind(shown, today));
 	const subSums = $derived(subscriptionSums(active, today));
 
@@ -111,7 +133,18 @@
 		new Intl.DateTimeFormat('sr-Latn-RS', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
 			new Date(`${key}-01T00:00:00Z`)
 		);
-	const totalsText = (totals: Map<string, number>) => [...totals].map(([c, v]) => money(v, c)).join(' + ');
+	// Amounts in several currencies as one, in the currency amounts are
+	// shown in (as Troškovi's month totals); one with no rate stays apart.
+	const inView = (amounts: Iterable<[string, number]>) => sumIn(rates.list, amounts, viewCurrency());
+	const totals = $derived({
+		thisMonth: inView(sums.map((s) => [s.currency, s.thisMonth])),
+		remaining: inView(sums.map((s) => [s.currency, s.remaining]))
+	});
+	const subTotals = $derived({
+		thisMonth: inView(subSums.map((s) => [s.currency, s.thisMonth])),
+		monthly: inView(subSums.map((s) => [s.currency, s.monthly]))
+	});
+	const convertedNote = '* Iznosi u stranim valutama preračunati su po srednjem kursu NBS.';
 
 	const intro: Record<ObligationTab, string> = {
 		kartica: 'Rate troškova plaćenih karticom na rate. Rata je plaćena kada joj prođe datum.',
@@ -140,34 +173,50 @@
 
 <p><a class="iconic" href="/home"><ArrowLeft size={16} aria-hidden="true" /> Početna</a></p>
 
+{#snippet total(t: SumIn, label: string)}
+	<div>
+		<span class="small muted">{label}</span>
+		<div class="num big" title={t.main?.converted || t.rest.length ? convertedNote : undefined}>
+			{#if t.main}<BigMoney amount={t.main.amount} currency={t.main.currency} suffix={t.main.converted ? ' *' : ''} />{/if}{#if t.rest.length}<span class="rest">{t.main ? ' · ' : ''}{t.rest.join(' · ')}</span>{/if}
+		</div>
+	</div>
+{/snippet}
+
 <div class="spread head">
 	<h1>Obaveze</h1>
-	{#if shared}
-		<div class="switch" role="group" aria-label="Čije obaveze">
-			<button type="button" class:on={!household} aria-pressed={!household} onclick={() => setScope(false)}>Lično</button>
-			<button type="button" class:on={household} aria-pressed={household} onclick={() => setScope(true)}>Domaćinstvo</button>
-		</div>
-	{/if}
+	<div class="end">
+		{#if shared}
+			<div class="switch" role="group" aria-label="Čije obaveze">
+				<button type="button" class:on={!household} aria-pressed={!household} onclick={() => setScope(false)}>Lično</button>
+				<button type="button" class:on={household} aria-pressed={household} onclick={() => setScope(true)}>Domaćinstvo</button>
+			</div>
+		{/if}
+	</div>
 </div>
 
-<div class="tabs" role="tablist" aria-label="Vrsta obaveza">
-	{#each obligationTabs as t, i (t.tab)}
-		<button
-			bind:this={tabButtons[i]}
-			type="button"
-			role="tab"
-			id="tab-{t.tab}"
-			aria-controls="panel"
-			aria-selected={tab === t.tab}
-			tabindex={tab === t.tab ? 0 : -1}
-			class:on={tab === t.tab}
-			onclick={() => go({ tab: t.tab })}
-			onkeydown={(e) => onTabKey(e, i)}
-		>
-			{t.label}
-			{#if data && counts[t.tab]}<span class="count num">{counts[t.tab]}</span>{/if}
-		</button>
-	{/each}
+<div class="bar">
+	<div class="switch big tabs" role="tablist" aria-label="Vrsta obaveza">
+		{#each obligationTabs as t, i (t.tab)}
+			<button
+				bind:this={tabButtons[i]}
+				type="button"
+				role="tab"
+				id="tab-{t.tab}"
+				aria-controls="panel"
+				aria-selected={tab === t.tab}
+				tabindex={tab === t.tab ? 0 : -1}
+				class:on={tab === t.tab}
+				onclick={() => go({ tab: t.tab })}
+				onkeydown={(e) => onTabKey(e, i)}
+			>
+				{t.label}
+				{#if data && counts[t.tab]}<span class="count num">{counts[t.tab]}</span>{/if}
+			</button>
+		{/each}
+	</div>
+	{#if tab === 'pretplate'}
+		<a class="btn primary small iconic add" href="/obligations/subscriptions/new"><Plus size={16} aria-hidden="true" /> Dodaj pretplatu</a>
+	{/if}
 </div>
 
 <div id="panel" role="tabpanel" aria-labelledby="tab-{tab}">
@@ -180,28 +229,14 @@
 			{#if tab === 'pretplate'}
 				{#if subSums.length}
 					<section class="card sums">
-						{#each subSums as s (s.currency)}
-							<div class="sum-row">
-								<div>
-									<span class="small muted">Ovog meseca{subSums.length > 1 ? ` · ${s.currency}` : ''}</span>
-									<div class="num big"><Money amount={s.thisMonth} currency={s.currency} /></div>
-								</div>
-								<div>
-									<span class="small muted">Mesečno ukupno{subSums.length > 1 ? ` · ${s.currency}` : ''}</span>
-									<div class="num big"><Money amount={s.monthly} currency={s.currency} /></div>
-								</div>
-							</div>
-						{/each}
+						{@render total(subTotals.thisMonth, 'Ovog meseca')}
+						{@render total(subTotals.monthly, 'Mesečno ukupno')}
 					</section>
 				{/if}
 
-				<div class="add">
-					<a class="btn primary iconic" href="/obligations/subscriptions/new"><Plus size={16} aria-hidden="true" /> Dodaj pretplatu</a>
-				</div>
-
 				{#if active.length}
 					<ul class="list card flush">
-						{#each active as s (s.id)}
+						{#each activePage as s (s.id)}
 							<li>
 								<a class="row-link" href={`/obligations/subscriptions/${s.id}`}>
 									<SubscriptionIcon subscription={s} />
@@ -222,7 +257,7 @@
 					</div>
 				{/if}
 
-				{#if cancelledSubs.length}
+				{#if cancelledSubs.length && current === pages}
 					<details class="cancelled">
 						<summary>Otkazane pretplate ({cancelledSubs.length})</summary>
 						<ul class="list card flush">
@@ -244,26 +279,19 @@
 			{:else}
 				{#if sums.length}
 					<section class="card sums">
-						{#each sums as s (s.currency)}
-							<div class="sum-row">
-								<div>
-									<span class="small muted">Ovog meseca{sums.length > 1 ? ` · ${s.currency}` : ''}</span>
-									<div class="num big"><Money amount={s.thisMonth} currency={s.currency} /></div>
-								</div>
-								<div>
-									<span class="small muted">Ukupno preostalo{sums.length > 1 ? ` · ${s.currency}` : ''}</span>
-									<div class="num big"><Money amount={s.remaining} currency={s.currency} /></div>
-								</div>
-							</div>
-						{/each}
+						{@render total(totals.thisMonth, 'Ovog meseca')}
+						{@render total(totals.remaining, 'Ukupno preostalo')}
 					</section>
 				{/if}
 
 				{#each months as g (g.month)}
+					{@const t = inView(g.totals)}
 					<section>
 						<div class="spread section-head">
 							<h2>{monthTitle(g.month)}</h2>
-							<span class="num small muted">{totalsText(g.totals)}</span>
+							<span class="num small muted" title={t.main?.converted || t.rest.length ? convertedNote : undefined}>
+								{#if t.main}{money(t.main.amount, t.main.currency)}{t.main.converted ? ' *' : ''}{/if}{t.rest.length ? (t.main ? ' · ' : '') + t.rest.join(' · ') : ''}
+							</span>
 						</div>
 						<ul class="list card flush">
 							{#each g.items as o (`${o.expense_id}-${o.n}`)}
@@ -294,6 +322,14 @@
 					</div>
 				{/each}
 			{/if}
+
+			{#if pages > 1}
+				<nav class="row pager" aria-label="Strane">
+					<button class="btn small" disabled={current <= 1} onclick={() => go({ offset: from - PAGE })}><ChevronLeft size={16} aria-hidden="true" /> Ranije</button>
+					<span class="small muted">Strana {current} od {pages}</span>
+					<button class="btn small" disabled={current >= pages} onclick={() => go({ offset: from + PAGE })}>Kasnije <ChevronRight size={16} aria-hidden="true" /></button>
+				</nav>
+			{/if}
 		</div>
 	{:else if loading}
 		<Skeleton count={3} />
@@ -320,61 +356,85 @@
 		margin: 0 0 var(--space);
 	}
 
-	/* One row; on a phone it scrolls sideways. */
-	.tabs {
+	.end {
 		display: flex;
-		gap: 4px;
-		margin: 12px 0;
-		overflow-x: auto;
-		scrollbar-width: none;
-		border-bottom: 1px solid var(--border);
+		align-items: center;
+		gap: 8px;
+		flex-wrap: wrap;
 	}
 
-	.tabs button {
-		display: inline-flex;
+	/* The kinds, and the tab's add button at the end of their row. */
+	.bar {
+		display: flex;
 		align-items: center;
-		gap: 6px;
+		gap: 12px;
+		margin: 20px 0 16px;
+	}
+
+	.add {
 		flex: none;
-		padding: 8px 12px;
-		border: 0;
-		border-bottom: 2px solid transparent;
-		margin-bottom: -1px;
-		background: none;
-		color: var(--muted);
-		font: inherit;
-		font-weight: 550;
-		cursor: pointer;
+		margin-left: auto;
+	}
+
+	/* The kinds as Troškovi's views: the shared .switch, a little wider. */
+	.tabs {
+		display: flex;
+		width: fit-content;
+		max-width: 100%;
+		min-width: 0;
+		overflow-x: auto;
+		scrollbar-width: none;
+	}
+
+	.big > button {
+		flex: none;
+		gap: 6px;
+		padding: 0 14px;
 		white-space: nowrap;
 	}
 
-	.tabs button:hover {
-		color: var(--text);
-	}
-
-	.tabs button.on {
-		color: var(--accent-strong);
-		border-bottom-color: var(--accent);
-	}
-
 	.count {
-		min-width: 20px;
-		padding: 0 6px;
+		min-width: 18px;
+		padding: 0 5px;
 		border-radius: 999px;
 		background: var(--surface-2);
 		color: var(--muted);
-		font-size: 0.75rem;
-		line-height: 20px;
+		font-size: 0.72rem;
+		line-height: 18px;
 		text-align: center;
 	}
 
 	.on .count {
-		background: var(--accent-soft);
-		color: var(--accent-strong);
+		background: rgb(255 255 255 / 0.22);
+		color: inherit;
 	}
 
-	.add {
-		display: flex;
-		justify-content: flex-end;
+	/* On phones the kinds share a row of their own evenly, as Troškovi's. */
+	@media (max-width: 720px) {
+		/* On phones the add button gets the full row under the kinds. */
+		.bar {
+			flex-direction: column;
+			align-items: stretch;
+			gap: 8px;
+		}
+
+		.add {
+			justify-content: center;
+			margin-left: 0;
+		}
+
+		.tabs {
+			width: auto;
+		}
+
+		.big > button {
+			flex: 1 0 auto;
+			padding: 0 8px;
+		}
+	}
+
+	.pager {
+		justify-content: center;
 	}
 
 	.cancelled summary {
@@ -389,26 +449,20 @@
 		transition: opacity 0.15s;
 	}
 
-	/* A row per currency; in a row, the two amounts side by side while
-	   both fit, else one under the other. */
+	/* The two totals side by side while both fit, else one under the other. */
 	.sums {
-		display: grid;
-		gap: 12px;
-	}
-
-	.sum-row {
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
 		gap: 12px;
 	}
 
-	.sum-row + .sum-row {
-		padding-top: 12px;
-		border-top: 1px solid var(--border);
+	.sums > :global(*) {
+		min-width: 0;
 	}
 
-	.sum-row > * {
-		min-width: 0;
+	.rest {
+		font-size: 0.875rem;
+		font-weight: 550;
 	}
 
 	.big {
