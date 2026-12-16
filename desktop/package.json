@@ -1,7 +1,7 @@
 {
 	"name": "sitnis-desktop",
 	"private": true,
-	"version": "0.0.0",
+	"version": "1.0.0",
 	"license": "MIT",
 	"author": "Dušan Mitrović (https://github.com/dusnm)",
 	"type": "module",

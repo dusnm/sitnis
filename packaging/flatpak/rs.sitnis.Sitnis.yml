@@ -1,4 +1,5 @@
-# Flathub manifest. Builds the app from the release tag's source, offline:
+# Flathub manifest. Builds the app from the desktop release tag's source
+# (desktop-vX.Y.Z), offline:
 # Rust crates come vendored from cargo-sources.json (regenerate with
 # `task desktop:flatpak-sources` whenever desktop/src-tauri/Cargo.lock
 # changes). No npm step: the bundled connect screen is plain files.
@@ -46,5 +47,5 @@ modules:
     sources:
       - type: git
         url: https://github.com/dusnm/sitnis.git
-        tag: v1.4.0
+        tag: desktop-v1.0.0
       - cargo-sources.json

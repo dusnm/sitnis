@@ -43,7 +43,7 @@
   </supports>
   <releases>
     <!-- One per release, newest first; add it when releasing. -->
-    <release version="1.4.0" date="2026-12-15">
+    <release version="1.0.0" date="2026-12-16">
       <description>
         <p>Prva verzija aplikacije za računar: povezivanje sa serverom, skeniranje kamerom, preuzimanja u fasciklu Preuzimanja, obaveštenja na računaru, ikonica pored sata, pokretanje pri prijavi i sitnis:// linkovi.</p>
       </description>

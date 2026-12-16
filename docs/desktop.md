@@ -4,11 +4,12 @@ The desktop app for Linux, Windows and macOS. It's a window onto your own
 Sitniš server: on first launch it asks for the server's address, then shows
 that server's web app, the same one you'd open in a browser. Because the
 interface comes from the server, it always matches the server's version;
-the app itself only needs updating when the window around it changes.
+the app itself only needs updating when the window around it changes, so
+it has a version of its own (1.0.0 and up, apart from the server's).
 
 ## Installing
 
-Every release (`vX.Y.Z` on GitHub) carries the app:
+Every desktop release on GitHub (`desktop-vX.Y.Z`) carries the app:
 
 | System | File | Updates |
 |---|---|---|
@@ -146,8 +147,7 @@ task desktop:release  # the same, then attach them to the GitHub release
 task desktop:icons    # regenerate the icons from ui/static/logo.svg
 ```
 
-A run from source is versioned like the server, from the latest `vX.Y.Z`
-tag. On Linux it goes by the app ID `rs.sitnis.Sitnis.Devel`: its own
+A run from source has the version in `tauri.conf.json`. On Linux it goes by the app ID `rs.sitnis.Sitnis.Devel`: its own
 folders (`~/.config/rs.sitnis.Sitnis.Devel`, …) and its own sign-in, so it
 runs beside an installed app. `task desktop:dev` installs a hidden desktop
 entry for that ID in `~/.local/share/applications`, which is where GNOME
@@ -184,42 +184,58 @@ server (`notify::page_path`). To see one sent on Linux:
 
 ## Releasing
 
-The packages are built by hand and attached to the GitHub release; no CI
-builds them. The app's version comes from the tag, so it is always the
-server's version for the same release.
+The app has its own version, apart from the server's: it is set in
+`desktop/src-tauri/tauri.conf.json` (with `Cargo.toml` and `package.json`
+kept in step) and released under `desktop-vX.Y.Z` tags, each with its own
+GitHub release. It only needs a release when the app itself changes; the
+server tells it apart by the `features` it reports, not by its version.
+The packages are built by hand; no CI builds them.
 
-- **Linux:** with the release tag checked out and a clean tree,
-  `task desktop:release` builds the .deb and .rpm in an Ubuntu 22.04
-  container (`packaging/linux/Dockerfile`), names them
-  `sitnis-desktop_X.Y.Z_linux_amd64.deb` and `…_linux_x86_64.rpm` (the AUR
-  package downloads the .deb by that name), and uploads them with a
-  `.sha256` file. `task desktop:package` stops before the upload, leaving
-  them in `dist/desktop/X.Y.Z/`. The container is for glibc: a package
-  needs the glibc it was built against or newer, and 22.04's runs on
-  Debian 12, Ubuntu 22.04 and later. Cargo's cache and the target folder
-  are in `~/.cache/sitnis-desktop-build`.
-- **Windows:** on a Windows machine, `npx tauri build --bundles msi,nsis
-  --config '{"version":"X.Y.Z"}'` in `desktop/`, then upload the installers
-  as `sitnis-desktop_X.Y.Z_windows_x64-setup.exe` and `…_x64.msi`.
-- **macOS:** on a Mac with both Rust targets (`rustup target add
-  aarch64-apple-darwin x86_64-apple-darwin`), `npx tauri build --target
-  universal-apple-darwin --bundles app,dmg --config '{"version":"X.Y.Z"}'`,
-  then upload the .dmg as `sitnis-desktop_X.Y.Z_darwin_universal.dmg`.
+1. **Version:** `task desktop:version -- X.Y.Z`, add the release to
+   `packaging/linux/rs.sitnis.Sitnis.metainfo.xml`, commit, then tag that
+   commit and push the tag:
+
+   ```sh
+   git tag desktop-vX.Y.Z && git push origin desktop-vX.Y.Z
+   ```
+
+2. **GitHub release**, never marked Latest, so the server's release stays
+   the one people land on:
+
+   ```sh
+   gh release create desktop-vX.Y.Z --verify-tag --latest=false --title "Sitniš za računar X.Y.Z" --notes-file notes.md
+   ```
+
+3. **Packages:**
+   - **Linux:** with the tag checked out and a clean tree,
+     `task desktop:release` builds the .deb and .rpm in an Ubuntu 22.04
+     container (`packaging/linux/Dockerfile`), names them
+     `sitnis-desktop_X.Y.Z_linux_amd64.deb` and `…_linux_x86_64.rpm` (the
+     AUR package downloads the .deb by that name), and uploads them with a
+     `.sha256` file. `task desktop:package` stops before the upload,
+     leaving them in `dist/desktop/X.Y.Z/`. The container is for glibc: a
+     package needs the glibc it was built against or newer, and 22.04's
+     runs on Debian 12, Ubuntu 22.04 and later. Cargo's cache and the
+     target folder are in `~/.cache/sitnis-desktop-build`.
+   - **Windows:** on a Windows machine, `npx tauri build --bundles
+     msi,nsis` in `desktop/`, then upload the installers as
+     `sitnis-desktop_X.Y.Z_windows_x64-setup.exe` and `…_x64.msi`.
+   - **macOS:** on a Mac with both Rust targets (`rustup target add
+     aarch64-apple-darwin x86_64-apple-darwin`), `npx tauri build --target
+     universal-apple-darwin --bundles app,dmg`, then upload the .dmg as
+     `sitnis-desktop_X.Y.Z_darwin_universal.dmg`.
+
+4. **AUR:** `task desktop:aur -- X.Y.Z` (it also builds and installs the
+   package with `makepkg -si`, asking for your password), then commit
+   `PKGBUILD` and `.SRCINFO` here and to the AUR repository, and push.
+5. **Flathub:** in the `rs.sitnis.Sitnis` Flathub repository, set the
+   manifest's `tag` to `desktop-vX.Y.Z` (and `task desktop:flatpak-sources`
+   if `Cargo.lock` changed); Flathub builds it.
 
 These builds have no updater: the Windows and macOS apps only update
 themselves when the build's config has `plugins.updater` (with
 `bundle.createUpdaterArtifacts`), and the release then needs a signed
 `latest.json` beside the installers.
-
-After each release:
-
-1. **Metainfo:** add the release to `packaging/linux/rs.sitnis.Sitnis.metainfo.xml`.
-2. **AUR:** `task desktop:aur -- X.Y.Z` (it also builds and installs the
-   package with `makepkg -si`, asking for your password), then commit `PKGBUILD` and
-   `.SRCINFO` to the AUR repository and push.
-3. **Flathub:** in the `rs.sitnis.Sitnis` Flathub repository, set the
-   manifest's `tag` to the release (and `task desktop:flatpak-sources` if
-   `Cargo.lock` changed); Flathub builds it.
 
 The first Flathub submission is a pull request to
 [flathub/flathub](https://github.com/flathub/flathub) with

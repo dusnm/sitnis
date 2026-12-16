@@ -1,6 +1,6 @@
 [package]
 name = "sitnis-desktop"
-version = "0.0.0"
+version = "1.0.0"
 description = "Sitniš za računar: the Sitniš web app in its own window"
 authors = ["Dušan Mitrović"]
 license = "MIT"
