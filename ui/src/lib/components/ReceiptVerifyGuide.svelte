@@ -6,14 +6,7 @@
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import ScanQrCode from '@lucide/svelte/icons/scan-qr-code';
-	import { exampleReceipt, verifyFields, verifyURL } from '#lib/verifyGuide.ts';
-
-	// A field's number goes on its first line only: the PFR number wraps.
-	const first = (i: number) => {
-		const line = exampleReceipt[i];
-		const prev = exampleReceipt[i - 1];
-		return 'field' in line && !(prev && 'field' in prev && prev.field === line.field);
-	};
+	import { exampleQR, exampleReceipt, verifyFields, verifyURL } from '#lib/verifyGuide.ts';
 </script>
 
 <details class="guide">
@@ -51,9 +44,12 @@
 			<div class="receipt" role="img" aria-label="Primer fiskalnog računa sa označenim podacima za proveru">
 				{#each exampleReceipt as line, i (i)}
 					{#if 'qr' in line}
-						<div class="qr" aria-hidden="true">QR kod</div>
+						<!-- Scan it with a phone and see. -->
+						<svg class="qr" viewBox="-2 -2 {exampleQR.size + 4} {exampleQR.size + 4}" aria-hidden="true">
+							<path d={exampleQR.path} />
+						</svg>
 					{:else if line.field}
-						<div class="line mark" aria-hidden="true">{#if first(i)}<span class="step">{line.field}</span>{/if}{line.text}</div>
+						<div class="line mark" aria-hidden="true"><span class="step">{line.field}</span>{line.text}</div>
 					{:else}
 						<div class="line" aria-hidden="true">{line.text || ' '}</div>
 					{/if}
@@ -65,7 +61,7 @@
 		<ol class="steps last" start="3">
 			<li>
 				<strong>Pošaljite formular</strong>
-				<span class="muted">Portal proverava da ga popunjava osoba, pa to morate da uradite vi: Sitniš ne može da ga pošalje umesto vas.</span>
+				<span class="muted">Portal proverava da niste robot, pa formular morate da pošaljete vi: Sitniš to ne može umesto vas.</span>
 			</li>
 			<li>
 				<strong>Vratite račun ovde</strong>
@@ -80,7 +76,7 @@
 
 <style>
 	.guide {
-		margin-top: 8px;
+		margin-top: 12px;
 	}
 
 	.guide summary {
@@ -257,13 +253,10 @@
 	}
 
 	.qr {
-		display: grid;
-		place-items: center;
+		display: block;
 		width: 9em;
-		aspect-ratio: 1;
 		margin: 6px auto;
-		border: 1px dashed #999;
-		color: #777;
-		font-family: system-ui, sans-serif;
+		fill: currentColor;
+		shape-rendering: crispEdges;
 	}
 </style>

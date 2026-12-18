@@ -322,6 +322,8 @@
 	{/if}
 </div>
 
+<ReceiptVerifyGuide />
+
 <details class="how small muted">
 	<summary>Kako radi?</summary>
 	<p>
@@ -330,8 +332,6 @@
 		koji proverite i sačuvate.
 	</p>
 </details>
-
-<ReceiptVerifyGuide />
 
 {#if batch.length}
 	<section class="card stack batch" aria-live="polite">
