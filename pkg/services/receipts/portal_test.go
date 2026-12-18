@@ -304,3 +304,71 @@ func TestFetchForgetsAnswersThatArentFinal(t *testing.T) {
 		t.Fatalf("not found: %v, forgot %v", err, client.forgot)
 	}
 }
+
+// A till voiding a line on the receipt itself lists it again with a
+// negative quantity; from a NIS receipt, where the line comes before the
+// one it takes back.
+func TestFetchCancelsVoidedLines(t *testing.T) {
+	body := `{"isValid": true, "invoiceRequest": {"businessName": "NIS A.D. NOVI SAD", "transactionType": 0, "items": [
+		{"name": " Kikiriki kuglice obložene paprikom 95g KOM", "quantity": 1.0000, "unitPrice": 179.9900, "totalPrice": 179.9900},
+		{"name": " Sok gazitani COCA-COLA ZERO pet 0.5l KOM", "quantity": -1.0000, "unitPrice": 129.9900, "totalPrice": -129.9900},
+		{"name": " Sok gazitani COCA-COLA ZERO pet 0.5l KOM", "quantity": 1.0000, "unitPrice": 129.9900, "totalPrice": 129.9900},
+		{"name": " 1226F CC original/zero/lime 0.5l 2 za 200 B,C KOM", "quantity": 1.0000, "unitPrice": 200.0000, "totalPrice": 200.0000}]},
+		"invoiceResult": {"totalAmount": 379.99, "invoiceNumber": "N-1", "sdcTime": "2026-12-18T10:05:00Z"}}`
+
+	rc, err := NewPortal(&fakeClient{body: body}).Fetch(t.Context(), link)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var sum models.Amount
+	for _, it := range rc.Items {
+		sum += it.Total
+	}
+
+	if len(rc.Items) != 2 || rc.Items[0].Total != 17999 || rc.Items[1].Total != 20000 || sum != rc.Total {
+		t.Fatalf("items = %+v, total %d", rc.Items, rc.Total)
+	}
+}
+
+func TestCancelVoids(t *testing.T) {
+	for name, c := range map[string]struct {
+		in, want []line
+	}{
+		"part of a line": {
+			in:   []line{{name: "Jaja", unit: 2000, qty: 3000, total: 6000}, {name: "Jaja", unit: 2000, qty: -1000, total: -2000}},
+			want: []line{{name: "Jaja", unit: 2000, qty: 2000, total: 4000}},
+		},
+		"across two lines": {
+			in: []line{
+				{name: "Mleko", unit: 150, qty: 1000, total: 150}, {name: "Mleko", unit: 150, qty: 1000, total: 150},
+				{name: "Mleko", unit: 150, qty: -2000, total: -300},
+			},
+			want: []line{},
+		},
+		"another price matches nothing": {
+			in:   []line{{name: "Hleb", unit: 9000, qty: 1000, total: 9000}, {name: "Hleb", unit: 8000, qty: -1000, total: -8000}},
+			want: []line{{name: "Hleb", unit: 9000, qty: 1000, total: 9000}, {name: "Hleb", unit: 8000, qty: 1000, total: -8000}},
+		},
+		"more voided than sold": {
+			in:   []line{{name: "Sok", unit: 100, qty: 1000, total: 100}, {name: "Sok", unit: 100, qty: -3000, total: -300}},
+			want: []line{{name: "Sok", unit: 100, qty: 2000, total: -200}},
+		},
+	} {
+		if got := cancelVoids(c.in); !slices.Equal(got, c.want) {
+			t.Errorf("%s: %+v, want %+v", name, got, c.want)
+		}
+	}
+}
+
+func TestFetchVoidedLineOnARefund(t *testing.T) {
+	body := `{"isValid": true, "invoiceRequest": {"businessName": "P", "transactionType": 1, "items": [
+		{"name": "Hleb", "quantity": 2, "unitPrice": 89.99, "totalPrice": 179.98},
+		{"name": "Hleb", "quantity": -1, "unitPrice": 89.99, "totalPrice": -89.99}]},
+		"invoiceResult": {"totalAmount": 89.99, "invoiceNumber": "R-2", "sdcTime": "2026-11-25T18:30:52Z"}}`
+
+	rc, err := NewPortal(&fakeClient{body: body}).Fetch(t.Context(), link)
+	if err != nil || len(rc.Items) != 1 || rc.Items[0].Quantity != 1000 || rc.Items[0].Total != -8999 || rc.Total != -8999 {
+		t.Fatalf("refund = %+v, %v", rc, err)
+	}
+}

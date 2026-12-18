@@ -82,6 +82,7 @@ type portalReceipt struct {
 		Items []struct {
 			Name       string      `json:"name"`
 			Quantity   json.Number `json:"quantity"`
+			UnitPrice  json.Number `json:"unitPrice"`
 			TotalPrice json.Number `json:"totalPrice"`
 			GTIN       looseString `json:"gtin"`
 		} `json:"items"`
@@ -190,9 +191,10 @@ func (r portalReceipt) toModel() (models.Receipt, error) {
 
 	out.PaymentMethods = r.paymentMethods()
 
+	lines := make([]line, 0, len(r.InvoiceRequest.Items))
 	for i, it := range r.InvoiceRequest.Items {
 		qty, err := minorUnits(it.Quantity, 3)
-		if err != nil || qty <= 0 {
+		if err != nil || qty == 0 {
 			return models.Receipt{}, fmt.Errorf("%w: item %d quantity %q", ErrInvalidReceipt, i, it.Quantity)
 		}
 
@@ -200,6 +202,10 @@ func (r portalReceipt) toModel() (models.Receipt, error) {
 		if err != nil {
 			return models.Receipt{}, fmt.Errorf("%w: item %d total: %w", ErrInvalidReceipt, i, err)
 		}
+
+		// Matching voided lines only; a line without a readable unit
+		// price simply matches nothing.
+		unit, _ := minorUnits(it.UnitPrice, 2)
 
 		// Names are kept exactly as printed, leading spaces and all.
 		if strings.TrimSpace(it.Name) == "" {
@@ -209,15 +215,77 @@ func (r portalReceipt) toModel() (models.Receipt, error) {
 		// An invalid or store-internal barcode is dropped.
 		gtin, _ := pricelists.NormalizeGTIN(strings.TrimSpace(string(it.GTIN)))
 
+		lines = append(lines, line{name: it.Name, gtin: gtin, unit: unit, qty: qty, total: itemTotal})
+	}
+
+	for _, l := range cancelVoids(lines) {
 		out.Items = append(out.Items, models.Item{
-			Name:     it.Name,
-			Quantity: models.Quantity(qty),
-			Total:    models.Amount(sign * itemTotal),
-			GTIN:     gtin,
+			Name:     l.name,
+			Quantity: models.Quantity(l.qty),
+			Total:    models.Amount(sign * l.total),
+			GTIN:     l.gtin,
 		})
 	}
 
 	return out, nil
+}
+
+// line is one item of a receipt as the portal lists it: quantity in
+// thousandths and totals in minor units, both signed.
+type line struct {
+	name  string
+	gtin  string
+	unit  int64
+	qty   int64
+	total int64
+}
+
+// cancelVoids nets out lines a till voided on the receipt itself: a line
+// with a negative quantity takes back that much of other lines with the
+// same name and unit price, wherever they are, and a line taken back
+// entirely is dropped. What can't be matched stays, as a positive
+// quantity with a negative total, the way a refund's items are kept.
+// Every quantity it returns is positive.
+func cancelVoids(lines []line) []line {
+	for i := range lines {
+		if lines[i].qty >= 0 {
+			continue
+		}
+
+		qty, total := -lines[i].qty, -lines[i].total
+		for j := range lines {
+			if qty == 0 {
+				break
+			}
+
+			l := &lines[j]
+			if l.qty <= 0 || l.name != lines[i].name || l.unit != lines[i].unit {
+				continue
+			}
+
+			take := min(l.qty, qty)
+			t := total
+			if take < qty {
+				t = total * take / qty
+			}
+
+			l.qty -= take
+			l.total -= t
+			qty -= take
+			total -= t
+		}
+
+		lines[i].qty, lines[i].total = qty, -total
+	}
+
+	out := lines[:0]
+	for _, l := range lines {
+		if l.qty != 0 {
+			out = append(out, l)
+		}
+	}
+
+	return out
 }
 
 // paymentMethods lists how the receipt was paid, each method once, in
