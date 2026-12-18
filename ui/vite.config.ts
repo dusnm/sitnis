@@ -20,6 +20,14 @@ export default defineConfig({
 			version: { name: version }
 		})
 	],
+	resolve: {
+		alias: {
+			// tldts's prebuilt bundle: built from its ES modules, the
+			// minifier copies the Public Suffix List's text into each place
+			// that reads it (three times, ~120 KB gzipped against ~50).
+			tldts: 'tldts/dist/index.esm.min.js'
+		}
+	},
 	server: {
 		port: 5173,
 		strictPort: true,

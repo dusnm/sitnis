@@ -14,7 +14,8 @@
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import Money from '#lib/components/Money.svelte';
 	import Skeleton from '#lib/components/Skeleton.svelte';
-	import SubscriptionIcon from '#lib/components/SubscriptionIcon.svelte';
+	import SubscriptionGroup from '#lib/components/SubscriptionGroup.svelte';
+	import SubscriptionRow from '#lib/components/SubscriptionRow.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { get } from '#lib/api.ts';
@@ -23,7 +24,7 @@
 	import { belgradeToday, byMonth, installmentLabel, obligationTabs, sumsByKind, tabOf, type ObligationTab } from '#lib/plan.ts';
 	import { rates, sumIn, type SumIn } from '#lib/rates.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
-	import { iconsPending, subscriptionLine, subscriptionSums } from '#lib/subscriptions.ts';
+	import { groupBySite, iconsPending, subscriptionSums, type SubscriptionEntry } from '#lib/subscriptions.ts';
 	import type { Obligations } from '#lib/types.ts';
 	import { viewCurrency } from '#lib/view.svelte.ts';
 
@@ -71,6 +72,10 @@
 	const subscriptions = $derived(data?.subscriptions ?? []);
 	const active = $derived(subscriptions.filter((s) => !s.cancelled_at));
 	const cancelledSubs = $derived(subscriptions.filter((s) => s.cancelled_at));
+	// Subscriptions for the same site as one entry; a group is one row on a page.
+	const activeEntries = $derived(groupBySite(active));
+	const cancelledEntries = $derived(groupBySite(cancelledSubs));
+	const entryKey = (e: SubscriptionEntry) => ('group' in e ? `site:${e.group.key}` : e.sub.id);
 
 	const counts = $derived.by(() => {
 		const c: Record<ObligationTab, number> = { kartica: 0, cekovi: 0, pretplate: active.length, drugo: 0 };
@@ -115,7 +120,7 @@
 	}
 
 	const shown = $derived(installments.filter((o) => tabOf(o.method) === tab));
-	const rows = $derived(tab === 'pretplate' ? active.length : shown.length);
+	const rows = $derived(tab === 'pretplate' ? activeEntries.length : shown.length);
 	const pages = $derived(Math.max(1, Math.ceil(rows / PAGE)));
 	// An offset past the end (fewer rows since) shows the last page.
 	const current = $derived(Math.min(Math.floor(offset / PAGE) + 1, pages));
@@ -124,7 +129,7 @@
 	// page it spans.
 	const monthTotals = $derived(new Map(byMonth(shown).map((g) => [g.month, g.totals])));
 	const months = $derived(byMonth(shown.slice(from, from + PAGE)).map((g) => ({ ...g, totals: monthTotals.get(g.month) ?? g.totals })));
-	const activePage = $derived(active.slice(from, from + PAGE));
+	const activePage = $derived(activeEntries.slice(from, from + PAGE));
 	const sums = $derived(sumsByKind(shown, today));
 	const subSums = $derived(subscriptionSums(active, today));
 
@@ -236,16 +241,9 @@
 
 				{#if active.length}
 					<ul class="list card flush">
-						{#each activePage as s (s.id)}
+						{#each activePage as e (entryKey(e))}
 							<li>
-								<a class="row-link" href={`/obligations/subscriptions/${s.id}`}>
-									<SubscriptionIcon subscription={s} />
-									<span class="what">
-										<span class="merchant">{s.name}</span>
-										<span class="small muted">{subscriptionLine(s, today)}</span>
-									</span>
-									<span class="num amount"><Money amount={s.amount} currency={s.currency} /></span>
-								</a>
+								{#if 'group' in e}<SubscriptionGroup group={e.group} {today} />{:else}<SubscriptionRow subscription={e.sub} {today} />{/if}
 							</li>
 						{/each}
 					</ul>
@@ -261,16 +259,13 @@
 					<details class="cancelled">
 						<summary>Otkazane pretplate ({cancelledSubs.length})</summary>
 						<ul class="list card flush">
-							{#each cancelledSubs as s (s.id)}
+							{#each cancelledEntries as e (entryKey(e))}
 								<li>
-									<a class="row-link" href={`/obligations/subscriptions/${s.id}`}>
-										<SubscriptionIcon subscription={s} />
-										<span class="what">
-											<span class="merchant">{s.name}</span>
-											<span class="small muted">{subscriptionLine(s, today)}</span>
-										</span>
-										<span class="num amount muted"><Money amount={s.amount} currency={s.currency} /></span>
-									</a>
+									{#if 'group' in e}<SubscriptionGroup group={e.group} {today} muted />{:else}<SubscriptionRow
+											subscription={e.sub}
+											{today}
+											muted
+										/>{/if}
 								</li>
 							{/each}
 						</ul>

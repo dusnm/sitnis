@@ -3,6 +3,7 @@
 // names their periods and previews what they cost, the way it does (see
 // pkg/subscription).
 
+import { parse } from 'tldts';
 import { get } from './api';
 import { count, dateText } from './format';
 import type { Subscription, SubscriptionPeriod } from './types';
@@ -139,4 +140,125 @@ export function siteHost(website: string): string {
 	} catch {
 		return website;
 	}
+}
+
+/**
+ * Which site a subscription is for, to group those that share one:
+ * the hostname with a leading "www" taken off its subdomain, so
+ * "https://www.netflix.com/rs/" and "netflix.com" share "netflix.com"
+ * while "music.youtube.com" keeps its own. The Public Suffix List
+ * (tldts) tells the subdomain from the domain and its suffix ("co.uk",
+ * "github.io"); an IP address or a host it can't place keeps its whole
+ * hostname. null without a website.
+ */
+export function siteKey(website?: string): string | null {
+	if (!website) return null;
+
+	let host: string;
+	try {
+		host = new URL(website).hostname.toLowerCase().replace(/\.$/, '');
+	} catch {
+		return null;
+	}
+	if (!host) return null;
+
+	const p = parse(host, { allowPrivateDomains: true });
+	if (p.isIp || !p.domain) return host;
+
+	const sub = (p.subdomain ?? '').split('.').filter(Boolean);
+	if (sub[0] === 'www') sub.shift();
+
+	return [...sub, p.domain].join('.');
+}
+
+/** Two or more subscriptions for one site, listed as one row. */
+export interface SubscriptionGroup {
+	key: string;
+	/** The words their names start with, else the site (groupTitle). */
+	title: string;
+	members: Subscription[];
+	/** The earliest next charge among them. */
+	next_due_on: string;
+	/** What they cost a month, by currency, the largest first. */
+	monthly: { currency: string; amount: number }[];
+}
+
+export type SubscriptionEntry = { sub: Subscription } | { group: SubscriptionGroup };
+
+/**
+ * The list with subscriptions for the same site (siteKey) gathered into
+ * one group, at the place of the first of them, so the server's order
+ * (next charge first) holds. A site with one subscription, or one
+ * without a website, stays a plain entry.
+ */
+export function groupBySite(list: Subscription[]): SubscriptionEntry[] {
+	const bySite = new Map<string, Subscription[]>();
+	for (const s of list) {
+		const key = siteKey(s.website);
+		if (!key) continue;
+		const members = bySite.get(key);
+		if (members) members.push(s);
+		else bySite.set(key, [s]);
+	}
+
+	const out: SubscriptionEntry[] = [];
+	const placed = new Set<string>();
+	for (const s of list) {
+		const key = siteKey(s.website);
+		const members = key ? bySite.get(key)! : [];
+		if (!key || members.length < 2) {
+			out.push({ sub: s });
+			continue;
+		}
+		if (placed.has(key)) continue;
+		placed.add(key);
+		out.push({ group: makeGroup(key, members) });
+	}
+
+	return out;
+}
+
+function makeGroup(key: string, members: Subscription[]): SubscriptionGroup {
+	const sums = new Map<string, number>();
+	for (const m of members) sums.set(m.currency, (sums.get(m.currency) ?? 0) + m.monthly_amount);
+
+	return {
+		key,
+		title: groupTitle(members.map((m) => m.name)) || key,
+		members,
+		next_due_on: members.reduce((min, m) => (m.next_due_on < min ? m.next_due_on : min), members[0]!.next_due_on),
+		monthly: [...sums].map(([currency, amount]) => ({ currency, amount })).sort((a, b) => b.amount - a.amount)
+	};
+}
+
+/**
+ * The whole words the names start with, as the first has them, case not
+ * minding: "Netflix" for "Netflix" and "Netflix (za mamu)", "YouTube" for
+ * "YouTube Premium" and "YouTube Music". It stops before a word opening a
+ * bracket or a separator ("(za", "–") and drops punctuation left at its
+ * end; "" when they share no word.
+ */
+export function groupTitle(names: string[]): string {
+	const words = names.map((n) => n.trim().split(/\s+/).filter(Boolean));
+	const fold = (w: string) => w.toLocaleLowerCase('sr');
+	const first = words[0] ?? [];
+
+	let n = 0;
+	while (n < first.length && words.every((w) => w[n] !== undefined && fold(w[n]!) === fold(first[n]!))) {
+		if (/^[([{\-–—|·:/]/.test(first[n]!)) break;
+		n++;
+	}
+
+	return first
+		.slice(0, n)
+		.join(' ')
+		.replace(/[\s\-–—|·:,;/([{]+$/, '');
+}
+
+/** "3 pretplate · sledeća naplata 15. 1. 2027.", or "3 pretplate · otkazane" for cancelled ones. */
+export function groupLine(g: SubscriptionGroup, today: string): string {
+	const n = count(g.members.length, 'pretplata', 'pretplate', 'pretplata');
+	if (g.members.every((m) => m.cancelled_at)) return `${n} · otkazane`;
+
+	return `${n} · sledeća naplata ${dayText(g.next_due_on, today)}`;
 }

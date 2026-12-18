@@ -8,6 +8,7 @@
 		{ name: 'pgx', url: 'https://github.com/jackc/pgx', license: 'MIT', what: 'PostgreSQL drajver' },
 		{ name: 'golang-jwt', url: 'https://github.com/golang-jwt/jwt', license: 'MIT', what: 'tokeni za prijavu' },
 		{ name: 'gen2brain/h265', url: 'https://github.com/gen2brain/h265', license: 'MIT', what: 'čitanje HEIC fotografija' },
+		{ name: 'oksvg i rasterx', url: 'https://github.com/srwiley/oksvg', license: 'BSD-3-Clause', what: 'ikonice pretplata iz SVG-a' },
 		{ name: 'excelize', url: 'https://github.com/xuri/excelize', license: 'BSD-3-Clause', what: 'čitanje cenovnika u Excel formatu' },
 		{ name: 'Go x/ paketi', url: 'https://pkg.go.dev/golang.org/x', license: 'BSD-3-Clause', what: 'kriptografija, slike, tekst' },
 		{ name: 'gopdf', url: 'https://github.com/signintech/gopdf', license: 'MIT', what: 'mesečni izveštaji u PDF-u' },
@@ -21,7 +22,22 @@
 		{ name: 'zxing-wasm', url: 'https://github.com/Sec-ant/zxing-wasm', license: 'MIT', what: 'čitanje QR kodova sa računa' },
 		{ name: 'ZXing-C++', url: 'https://github.com/zxing-cpp/zxing-cpp', license: 'Apache-2.0', what: 'prepoznavanje QR kodova (u okviru zxing-wasm)' },
 		{ name: 'node-qrcode', url: 'https://github.com/soldair/node-qrcode', license: 'MIT', what: 'QR kod za dvostepenu prijavu' },
-		{ name: 'vokativ-js', url: 'https://github.com/vuk/vokativ-js', license: 'MIT', what: 'vokativ imena u pozdravu (prilagođen kod i rečnik)' }
+		{ name: 'tldts', url: 'https://github.com/remusao/tldts', license: 'MIT', what: 'grupisanje pretplata po sajtu' },
+		{ name: 'Public Suffix List', url: 'https://publicsuffix.org', license: 'MPL-2.0', what: 'javni sufiksi domena (u okviru tldts)' },
+		{ name: 'vokativ-js', url: 'https://github.com/vuk/vokativ-js', license: 'MIT', what: 'vokativ imena u pozdravu (prilagođen kod i rečnik)' },
+		{ name: 'Tauri (sa tao i wry)', url: 'https://tauri.app', license: 'Apache-2.0 / MIT', what: 'aplikacija za računar' },
+		{
+			name: 'Tauri dodaci',
+			url: 'https://github.com/tauri-apps/plugins-workspace',
+			license: 'Apache-2.0 / MIT',
+			what: 'obaveštenja, linkovi sitnis://, dijalozi, ažuriranja i pokretanje pri prijavi (aplikacija za računar)'
+		},
+		{ name: 'reqwest i rustls', url: 'https://github.com/seanmonstar/reqwest', license: 'Apache-2.0 / MIT', what: 'povezivanje sa serverom (aplikacija za računar)' },
+		{ name: 'serde i serde_json', url: 'https://serde.rs', license: 'Apache-2.0 / MIT', what: 'podešavanja i podaci (aplikacija za računar)' },
+		{ name: 'url i log', url: 'https://github.com/servo/rust-url', license: 'Apache-2.0 / MIT', what: 'linkovi i dnevnik (aplikacija za računar)' },
+		{ name: 'notify-rust', url: 'https://github.com/hoodie/notify-rust', license: 'Apache-2.0 / MIT', what: 'obaveštenja na Linuksu (aplikacija za računar)' },
+		{ name: 'webkit2gtk-rs', url: 'https://github.com/tauri-apps/webkit2gtk-rs', license: 'MIT', what: 'prikaz aplikacije na Linuksu (aplikacija za računar)' },
+		{ name: 'libloading', url: 'https://github.com/nagisa/rust_libloading', license: 'ISC', what: 'provera biblioteke za ikonicu u traci na Linuksu (aplikacija za računar)' }
 	];
 
 	const sources: { name: string; url: string; what: string }[] = [
