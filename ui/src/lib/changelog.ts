@@ -15,6 +15,13 @@ export interface Release {
 
 export const releases: Release[] = [
 	{
+		version: '1.5.2',
+		date: '2026-12-18',
+		highlights: [
+			'Račun čiji QR kod ne može da se skenira (izbledeo, pocepan, zgužvan) sada ima vodič na strani Skeniraj: kako da ga pronađete na portalu Poreske uprave po četiri podatka sa računa i vratite ga u Sitniš snimkom ekrana.'
+		]
+	},
+	{
 		version: '1.5.1',
 		date: '2026-12-18',
 		highlights: [
