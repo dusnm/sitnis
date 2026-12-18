@@ -15,6 +15,13 @@ export interface Release {
 
 export const releases: Release[] = [
 	{
+		version: '1.5.3',
+		date: '2026-12-18',
+		highlights: [
+			'Pretplate za isti sajt (na primer dve Netflix pretplate) prikazuju se u Obavezama kao jedna grupa sa ukupnom mesečnom cenom; dodirom se otvara spisak. Poddomeni ostaju odvojeni: YouTube Music nije u grupi sa YouTube Premium.'
+		]
+	},
+	{
 		version: '1.5.2',
 		date: '2026-12-18',
 		highlights: [
