@@ -37,7 +37,7 @@
 				Prepišite četiri podatka sa računa (označeni su na primeru ispod):
 				<ol class="fields">
 					{#each verifyFields as f, i (f.label)}
-						<li><span class="badge" aria-hidden="true">{i + 1}</span><strong>{f.label}</strong> <span class="muted">— {f.hint}</span></li>
+						<li><span class="step" aria-hidden="true">{i + 1}</span><strong>{f.label}</strong> <span class="muted">— {f.hint}</span></li>
 					{/each}
 				</ol>
 			</li>
@@ -57,7 +57,7 @@
 					{#if 'qr' in line}
 						<div class="qr" aria-hidden="true">QR kod</div>
 					{:else if line.field}
-						<div class="line mark" aria-hidden="true">{#if first(i)}<span class="badge">{line.field}</span>{/if}{line.text}</div>
+						<div class="line mark" aria-hidden="true">{#if first(i)}<span class="step">{line.field}</span>{/if}{line.text}</div>
 					{:else}
 						<div class="line" aria-hidden="true">{line.text || ' '}</div>
 					{/if}
@@ -133,7 +133,7 @@
 		list-style: none;
 	}
 
-	.badge {
+	.step {
 		/* A line box as tall as the circle centres the digit on its baseline. */
 		display: inline-block;
 		width: 18px;
@@ -181,7 +181,7 @@
 		border-radius: 2px;
 	}
 
-	.mark .badge {
+	.mark .step {
 		position: absolute;
 		left: -1.9em;
 		top: 50%;
