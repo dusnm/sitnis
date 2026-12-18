@@ -15,6 +15,13 @@ export interface Release {
 
 export const releases: Release[] = [
 	{
+		version: '1.5.1',
+		date: '2026-12-18',
+		highlights: [
+			'Računi na kojima je kasa poništila stavku (ista stavka sa količinom −1) sada se učitavaju: poništena stavka se oduzima od iste, a ranije bi ceo račun ostao bez stavki.'
+		]
+	},
+	{
 		version: '1.5.0',
 		date: '2026-12-16',
 		highlights: [
