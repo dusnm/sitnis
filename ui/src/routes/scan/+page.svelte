@@ -10,6 +10,7 @@
 	import { setDraft } from '#lib/draft.svelte.ts';
 	import { loadCategories } from '#lib/categories.svelte.ts';
 	import MemberSelect from '#lib/components/MemberSelect.svelte';
+	import ReceiptVerifyGuide from '#lib/components/ReceiptVerifyGuide.svelte';
 	import { shared } from '#lib/members.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import { parseIps, suggestCode } from '#lib/ips.ts';
@@ -329,6 +330,8 @@
 		koji proverite i sačuvate.
 	</p>
 </details>
+
+<ReceiptVerifyGuide />
 
 {#if batch.length}
 	<section class="card stack batch" aria-live="polite">
