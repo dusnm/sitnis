@@ -8,7 +8,8 @@
 			name="description"
 			content="Sitniš beleži troškove domaćinstva: skenirajte QR kod sa fiskalnog računa, a stavke, kategorije i statistika stižu same. Otvoren kod, na vašem serveru."
 		/>
-		<meta name="theme-color" content="#007a72" />
+		<meta name="theme-color" media="(prefers-color-scheme: light)" content="#eaf0e8" />
+		<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0e1712" />
 		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 		<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
 		<link rel="canonical" href="https://sitnis.rs/" />
@@ -30,6 +31,8 @@
 		<meta property="og:image:alt" content="Sitniš: troškovi domaćinstva sa fiskalnih računa, pored početnog ekrana aplikacije." />
 		<meta name="twitter:card" content="summary_large_image" />
 		<link rel="stylesheet" href="/style.css" />
+		<!-- Sets the saved theme before the page is drawn; see site.js. -->
+		<script src="/site.js"></script>
 	</head>
 	<body>
 		<a class="skip" href="#sadrzaj">Preskoči na sadržaj</a>
@@ -39,10 +42,12 @@
 				<a class="brand" href="/"><img src="/favicon.svg" alt="" width="28" height="28" /> Sitniš</a>
 				<nav class="nav" aria-label="Odeljci">
 					<a href="#mogucnosti">Mogućnosti</a>
-					<a href="#kako-radi">Kako radi</a>
-					<a href="#na-telefonu">Na telefonu</a>
+					<a href="#izgled">Izgled</a>
+					<a href="#na-telefonu">Telefon</a>
+					<a href="#za-racunar">Računar</a>
 					<a href="#otvoren-kod">Otvoren kod</a>
 				</nav>
+				<div class="theme-menu" data-theme-menu></div>
 				<a class="btn small" href="/en/" hreflang="en" lang="en">English</a>
 				<a class="btn primary small" href="/instalacija/">Instalacija</a>
 			</div>
@@ -60,7 +65,7 @@
 					<div class="actions">
 						<a class="btn primary" href="/instalacija/">Pokrenite svoj Sitniš</a>
 						<a class="btn" href="#na-telefonu">Instalirajte na telefon</a>
-						<a class="btn" href="https://github.com/dusnm/sitnis">Izvorni kod</a>
+						<a class="btn" href="#za-racunar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3" /><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /></svg> <span class="os-any">Aplikacija za računar</span><span class="os-linux">Preuzmite za Linux</span><span class="os-windows">Preuzmite za Windows</span></a>
 					</div>
 					<p class="small muted">
 						Besplatno i otvorenog koda: pokrenite ga na svom serveru, uz Docker ili ručno.
@@ -68,19 +73,23 @@
 				</div>
 
 				<!--
-					The app's home page (demo data): in a GNOME Web window on wide screens, in a phone on narrow ones,
-					light or dark like the visitor's system (mockup/). Each visitor downloads one image.
+					The app's home page (made-up data): in a GNOME Web window on wide screens, in a phone on narrow ones,
+					light or dark like the page (mockup/). CSS shows one; the other, lazy, isn't downloaded.
 				-->
-				<picture class="shot">
-					<source media="(min-width: 861px) and (prefers-color-scheme: dark)" type="image/webp" srcset="/screens/desktop-dark.webp" />
-					<source media="(min-width: 861px) and (prefers-color-scheme: dark)" srcset="/screens/desktop-dark.jpg" />
-					<source media="(min-width: 861px)" type="image/webp" srcset="/screens/desktop-light.webp" />
-					<source media="(min-width: 861px)" srcset="/screens/desktop-light.jpg" />
-					<source media="(prefers-color-scheme: dark)" type="image/webp" srcset="/screens/phone-dark.webp" />
-					<source media="(prefers-color-scheme: dark)" srcset="/screens/phone-dark.jpg" />
-					<source type="image/webp" srcset="/screens/phone-light.webp" />
-					<img src="/screens/phone-light.jpg" width="320" height="600" alt="Početni ekran Sitniša za domaćinstvo: potrošeno ovog meseca u poređenju sa prošlim mesecom, koliko je ko od ukućana potrošio, na šta ide novac po grupama kategorija i poslednji troškovi." />
-				</picture>
+				<div class="shot">
+					<picture class="light-only">
+						<source media="(min-width: 861px)" type="image/webp" srcset="/screens/home-desktop-light.webp" />
+						<source media="(min-width: 861px)" srcset="/screens/home-desktop-light.jpg" />
+						<source type="image/webp" srcset="/screens/home-phone-light.webp" />
+						<img src="/screens/home-phone-light.jpg" width="960" height="1800" loading="lazy" decoding="async" alt="Početni ekran Sitniša za domaćinstvo: potrošeno ovog meseca u poređenju sa prošlim mesecom, koliko je ko od ukućana potrošio, rate ovog meseca i na šta ide novac po grupama kategorija." />
+					</picture>
+					<picture class="dark-only">
+						<source media="(min-width: 861px)" type="image/webp" srcset="/screens/home-desktop-dark.webp" />
+						<source media="(min-width: 861px)" srcset="/screens/home-desktop-dark.jpg" />
+						<source type="image/webp" srcset="/screens/home-phone-dark.webp" />
+						<img src="/screens/home-phone-dark.jpg" width="960" height="1800" loading="lazy" decoding="async" alt="Početni ekran Sitniša za domaćinstvo: potrošeno ovog meseca u poređenju sa prošlim mesecom, koliko je ko od ukućana potrošio, rate ovog meseca i na šta ide novac po grupama kategorija." />
+					</picture>
+				</div>
 			</section>
 
 			<section id="mogucnosti" class="wrap section">
@@ -123,11 +132,116 @@
 					</article>
 					<article class="card feature">
 						<div class="icon" aria-hidden="true">
-							<svg viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" ry="2" /><line x1="3" x2="21" y1="9" y2="9" /><line x1="3" x2="21" y1="15" y2="15" /><line x1="9" x2="9" y1="9" y2="21" /><line x1="15" x2="15" y1="9" y2="21" /></svg>
+							<svg viewBox="0 0 24 24"><path d="M16 2v3" /><path d="M17 15.5v1.7l1 .625" /><path d="M21 8.936V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.935" /><path d="M3 9h9.873" /><path d="M8 2v3" /><circle cx="17" cy="17" r="5" /></svg>
 						</div>
-						<h3>Izvoz u Excel i LibreOffice</h3>
-						<p>Sve stavke za izabrane filtere, sa prodavnicom, kategorijom, grupom i iznosom preračunatim u vašu valutu, kao .xlsx ili .ods tabela, spremne za filtere i zbirove.</p>
+						<h3>Rate, čekovi i pretplate</h3>
+						<p>Pod Obavezama je sve što tek treba da platite: rate na kartici, čekovi i pretplate, sa iznosom za ovaj mesec i ukupnim ostatkom. Sitniš vas podseti kada ček stiže na naplatu, a pretplatu sam upisuje kao trošak na dan naplate.</p>
 					</article>
+				</div>
+			</section>
+
+			<section id="izgled" class="wrap section gallery">
+				<h2>Kako izgleda</h2>
+				<p class="intro">Isti Sitniš na računaru i na telefonu, u svetloj ili tamnoj temi. Podaci na slikama su izmišljeni.</p>
+				<!-- Computer or phone: CSS shows one set (:has); site.js picks the phone on narrow screens. -->
+				<fieldset class="switch">
+					<legend class="visually-hidden">Prikaz</legend>
+					<label><input type="radio" name="device" value="desktop" checked /> Računar</label>
+					<label><input type="radio" name="device" value="phone" /> Telefon</label>
+				</fieldset>
+				<div class="screens">
+					<figure class="screen">
+						<div class="frame desktop">
+							<picture class="light-only">
+								<source type="image/webp" srcset="/screens/scan-desktop-light.webp" />
+								<img src="/screens/scan-desktop-light.jpg" width="2000" height="1373" loading="lazy" decoding="async" alt="Ekran za skeniranje: kamera, fotografija ili link, i uputstvo za račun koji ne može da se skenira." />
+							</picture>
+							<picture class="dark-only">
+								<source type="image/webp" srcset="/screens/scan-desktop-dark.webp" />
+								<img src="/screens/scan-desktop-dark.jpg" width="2000" height="1373" loading="lazy" decoding="async" alt="Ekran za skeniranje: kamera, fotografija ili link, i uputstvo za račun koji ne može da se skenira." />
+							</picture>
+						</div>
+						<div class="frame phone">
+							<picture class="light-only">
+								<source type="image/webp" srcset="/screens/scan-phone-light.webp" />
+								<img src="/screens/scan-phone-light.jpg" width="960" height="1800" loading="lazy" decoding="async" alt="Ekran za skeniranje: kamera, fotografija ili link, i uputstvo za račun koji ne može da se skenira." />
+							</picture>
+							<picture class="dark-only">
+								<source type="image/webp" srcset="/screens/scan-phone-dark.webp" />
+								<img src="/screens/scan-phone-dark.jpg" width="960" height="1800" loading="lazy" decoding="async" alt="Ekran za skeniranje: kamera, fotografija ili link, i uputstvo za račun koji ne može da se skenira." />
+							</picture>
+						</div>
+						<figcaption><strong>Skeniranje</strong> Kamerom, sa fotografije ili linkom. Ako QR kod ne može da se pročita, uputstvo pokazuje kako da račun nađete na portalu.</figcaption>
+					</figure>
+					<figure class="screen">
+						<div class="frame desktop">
+							<picture class="light-only">
+								<source type="image/webp" srcset="/screens/stats-desktop-light.webp" />
+								<img src="/screens/stats-desktop-light.jpg" width="2000" height="1373" loading="lazy" decoding="async" alt="Statistika za decembar: ukupno potrošeno, poređenje sa novembrom i troškovi po danima." />
+							</picture>
+							<picture class="dark-only">
+								<source type="image/webp" srcset="/screens/stats-desktop-dark.webp" />
+								<img src="/screens/stats-desktop-dark.jpg" width="2000" height="1373" loading="lazy" decoding="async" alt="Statistika za decembar: ukupno potrošeno, poređenje sa novembrom i troškovi po danima." />
+							</picture>
+						</div>
+						<div class="frame phone">
+							<picture class="light-only">
+								<source type="image/webp" srcset="/screens/stats-phone-light.webp" />
+								<img src="/screens/stats-phone-light.jpg" width="960" height="1800" loading="lazy" decoding="async" alt="Statistika za decembar: ukupno potrošeno, poređenje sa novembrom i troškovi po danima." />
+							</picture>
+							<picture class="dark-only">
+								<source type="image/webp" srcset="/screens/stats-phone-dark.webp" />
+								<img src="/screens/stats-phone-dark.jpg" width="960" height="1800" loading="lazy" decoding="async" alt="Statistika za decembar: ukupno potrošeno, poređenje sa novembrom i troškovi po danima." />
+							</picture>
+						</div>
+						<figcaption><strong>Statistika</strong> Mesec, godina ili bilo koji period, po danima, grupama i prodavnicama, za domaćinstvo ili samo za vas.</figcaption>
+					</figure>
+					<figure class="screen">
+						<div class="frame desktop">
+							<picture class="light-only">
+								<source type="image/webp" srcset="/screens/obligations-desktop-light.webp" />
+								<img src="/screens/obligations-desktop-light.jpg" width="2000" height="1373" loading="lazy" decoding="async" alt="Obaveze: pretplate sa mesečnim zbirom, dve Netflix pretplate otvorene kao grupa." />
+							</picture>
+							<picture class="dark-only">
+								<source type="image/webp" srcset="/screens/obligations-desktop-dark.webp" />
+								<img src="/screens/obligations-desktop-dark.jpg" width="2000" height="1373" loading="lazy" decoding="async" alt="Obaveze: pretplate sa mesečnim zbirom, dve Netflix pretplate otvorene kao grupa." />
+							</picture>
+						</div>
+						<div class="frame phone">
+							<picture class="light-only">
+								<source type="image/webp" srcset="/screens/obligations-phone-light.webp" />
+								<img src="/screens/obligations-phone-light.jpg" width="960" height="1800" loading="lazy" decoding="async" alt="Obaveze: pretplate sa mesečnim zbirom, dve Netflix pretplate otvorene kao grupa." />
+							</picture>
+							<picture class="dark-only">
+								<source type="image/webp" srcset="/screens/obligations-phone-dark.webp" />
+								<img src="/screens/obligations-phone-dark.jpg" width="960" height="1800" loading="lazy" decoding="async" alt="Obaveze: pretplate sa mesečnim zbirom, dve Netflix pretplate otvorene kao grupa." />
+							</picture>
+						</div>
+						<figcaption><strong>Obaveze</strong> Rate na kartici, čekovi i pretplate na jednom mestu. Pretplate na isti sajt stoje zajedno.</figcaption>
+					</figure>
+					<figure class="screen">
+						<div class="frame desktop">
+							<picture class="light-only">
+								<source type="image/webp" srcset="/screens/expense-desktop-light.webp" />
+								<img src="/screens/expense-desktop-light.jpg" width="2000" height="1373" loading="lazy" decoding="async" alt="Račun iz prodavnice sa stavkama i kategorijama, podeljen jednako na dva člana domaćinstva." />
+							</picture>
+							<picture class="dark-only">
+								<source type="image/webp" srcset="/screens/expense-desktop-dark.webp" />
+								<img src="/screens/expense-desktop-dark.jpg" width="2000" height="1373" loading="lazy" decoding="async" alt="Račun iz prodavnice sa stavkama i kategorijama, podeljen jednako na dva člana domaćinstva." />
+							</picture>
+						</div>
+						<div class="frame phone">
+							<picture class="light-only">
+								<source type="image/webp" srcset="/screens/expense-phone-light.webp" />
+								<img src="/screens/expense-phone-light.jpg" width="960" height="1800" loading="lazy" decoding="async" alt="Račun iz prodavnice sa stavkama i kategorijama, podeljen jednako na dva člana domaćinstva." />
+							</picture>
+							<picture class="dark-only">
+								<source type="image/webp" srcset="/screens/expense-phone-dark.webp" />
+								<img src="/screens/expense-phone-dark.jpg" width="960" height="1800" loading="lazy" decoding="async" alt="Račun iz prodavnice sa stavkama i kategorijama, podeljen jednako na dva člana domaćinstva." />
+							</picture>
+						</div>
+						<figcaption><strong>Račun</strong> Svaka stavka sa svojom kategorijom. Trošak podelite sa ukućanima ili ga platite na rate.</figcaption>
+					</figure>
 				</div>
 			</section>
 
@@ -187,32 +301,41 @@
 
 			<section id="za-racunar" class="wrap section">
 				<h2>Sitniš za računar</h2>
-				<p class="intro">
-					Aplikacija za Windows, macOS i Linux: Sitniš u svom prozoru, sa ikonicom na traci. Pri prvom pokretanju upišete adresu svog Sitniša; posle toga se
-					otvara sam. Izgleda i radi isto kao u pregledaču, jer stiže sa vašeg servera, a izvozi idu pravo u fasciklu Preuzimanja.
-				</p>
-				<div class="grid">
-					<article class="card feature">
-						<div class="icon" aria-hidden="true">
-							<svg viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2" /><line x1="8" x2="16" y1="21" y2="21" /><line x1="12" x2="12" y1="17" y2="21" /></svg>
+				<p class="intro">Aplikacija za Linux i Windows: Sitniš u svom prozoru, sa ikonicom na traci. Pri prvom pokretanju upišete adresu svog Sitniša; posle toga se otvara sam. Izgleda i radi isto kao u pregledaču, jer stiže sa vašeg servera, a izvozi idu pravo u fasciklu Preuzimanja.</p>
+				<!--
+					The build for the visitor's system first (site.js sets data-os on <html>), then every build.
+					Without the script, only the list. The version comes from task desktop:version.
+				-->
+				<div class="card download">
+					<div class="dl-pick" data-for="linux">
+						<h3>Za vaš Linux</h3>
+						<div class="actions">
+							<a class="btn primary" href="https://github.com/dusnm/sitnis/releases/download/desktop-v1.0.0/sitnis-desktop_1.0.0_linux_amd64.deb"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3" /><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /></svg> Preuzmite .deb</a>
+							<a class="btn" href="https://github.com/dusnm/sitnis/releases/download/desktop-v1.0.0/sitnis-desktop_1.0.0_linux_x86_64.rpm">Preuzmite .rpm</a>
 						</div>
-						<h3>Windows</h3>
-						<p>Preuzmite <strong>-setup.exe</strong> sa <a href="https://github.com/dusnm/sitnis/releases?q=desktop-v&amp;expanded=true">poslednjeg izdanja aplikacije</a> i pokrenite ga. Ako Windows kaže da je zaštitio računar, izaberite <strong>Više informacija</strong>, pa <strong>Ipak pokreni</strong>. Nova izdanja preuzmite na isti način.</p>
-					</article>
-					<article class="card feature">
-						<div class="icon" aria-hidden="true">
-							<svg viewBox="0 0 24 24"><rect width="18" height="12" x="3" y="4" rx="2" /><path d="M2 20h20" /></svg>
+						<p class="small muted"><strong>.deb</strong> za Debian, Ubuntu i Mint, <strong>.rpm</strong> za Fedoru i openSUSE; za 64-bitne x86 računare. Nova izdanja preuzmite na isti način.</p>
+					</div>
+					<div class="dl-pick" data-for="windows">
+						<h3>Za vaš Windows <span class="pill">eksperimentalno</span></h3>
+						<div class="actions">
+							<a class="btn primary" href="https://github.com/dusnm/sitnis/releases/download/desktop-v1.0.0/sitnis-desktop_1.0.0_windows_x64-setup.exe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3" /><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /></svg> Preuzmite za Windows</a>
 						</div>
-						<h3>macOS</h3>
-						<p>Preuzmite <strong>.dmg</strong> sa <a href="https://github.com/dusnm/sitnis/releases?q=desktop-v&amp;expanded=true">poslednjeg izdanja aplikacije</a> i prevucite Sitniš u Aplikacije. Prvi put kliknite desnim tasterom na aplikaciju i izaberite <strong>Otvori</strong>. Nova izdanja preuzmite na isti način.</p>
-					</article>
-					<article class="card feature">
-						<div class="icon" aria-hidden="true">
-							<svg viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5" /><line x1="12" x2="20" y1="19" y2="19" /></svg>
-						</div>
-						<h3>Linux</h3>
-						<p>Kao <strong>.deb</strong> i <strong>.rpm</strong> sa <a href="https://github.com/dusnm/sitnis/releases?q=desktop-v&amp;expanded=true">poslednjeg izdanja aplikacije</a>. Uskoro i na <strong>Flathubu</strong> i u <strong>AUR</strong>-u.</p>
-					</article>
+						<p class="small muted">Windows izdanje je novo i još malo isprobano. Instalacija nije potpisana, pa Windows može da kaže da je zaštitio računar: izaberite <strong>Više informacija</strong>, pa <strong>Ipak pokreni</strong>.</p>
+					</div>
+					<div class="dl-pick" data-for="mac">
+						<h3>Za macOS</h3>
+						<p class="small muted">Aplikacija za macOS još ne postoji. Do tada otvorite svoj Sitniš u Safariju i izaberite <strong>Datoteka</strong> → <strong>Dodaj na Dock</strong> (macOS Sonoma ili noviji).</p>
+					</div>
+					<div class="dl-all">
+						<h3>Sva izdanja</h3>
+						<ul class="files">
+							<li><a href="https://github.com/dusnm/sitnis/releases/download/desktop-v1.0.0/sitnis-desktop_1.0.0_linux_amd64.deb">Linux, .deb</a> <span class="muted">Debian, Ubuntu, Mint</span></li>
+							<li><a href="https://github.com/dusnm/sitnis/releases/download/desktop-v1.0.0/sitnis-desktop_1.0.0_linux_x86_64.rpm">Linux, .rpm</a> <span class="muted">Fedora, openSUSE</span></li>
+							<li><a href="https://github.com/dusnm/sitnis/releases/download/desktop-v1.0.0/sitnis-desktop_1.0.0_windows_x64-setup.exe">Windows, -setup.exe</a> <span class="pill">eksperimentalno</span></li>
+							<li class="muted">macOS: još ne postoji</li>
+						</ul>
+						<p class="small muted">Verzija <span class="desktop-version">1.0.0</span> · <a href="https://github.com/dusnm/sitnis/releases/tag/desktop-v1.0.0">beleške o izdanju i SHA-256 čeksume</a></p>
+					</div>
 				</div>
 			</section>
 

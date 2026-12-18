@@ -51,6 +51,24 @@ function cssAccents(name: string): Record<string, Shade> {
 	return out;
 }
 
+// The website (website/style.css) copies the default theme's palette and teal.
+const site = readFileSync(new URL('../../../website/style.css', import.meta.url), 'utf8');
+
+/** The site's palette and its --accent: the :root block that sets --bg. */
+function sitePalette(): { light: Palette; dark: Palette; accent: Shade } {
+	const block = [...site.matchAll(/:root \{([^}]*)\}/g)].map((m) => m[1]).find((b) => b.includes('--bg:')) ?? '';
+	const pair = (v: string) => block.match(new RegExp(`\\s${v}: light-dark\\((#[0-9a-f]{6}), (#[0-9a-f]{6})\\);`));
+	const light = {} as Palette;
+	const dark = {} as Palette;
+	for (const [key, v] of Object.entries(vars) as [keyof Palette, string][]) {
+		light[key] = pair(v)?.[1] ?? '';
+		dark[key] = pair(v)?.[2] ?? '';
+	}
+	const accent = pair('--accent');
+
+	return { light, dark, accent: { light: accent?.[1] ?? '', dark: accent?.[2] ?? '' } };
+}
+
 // Text on an accent background (buttons, the header), from :root.
 const onAccent = css.match(/--on-accent: light-dark\((#[0-9a-f]{6}), (#[0-9a-f]{6})\);/)!;
 
@@ -72,6 +90,12 @@ describe('themes', () => {
 			});
 		}
 	}
+
+	it("the default theme matches the website's style.css, with its teal", () => {
+		const t = THEMES[0];
+		expect(t.name).toBe('sitnis');
+		expect(sitePalette()).toEqual({ light: t.light, dark: t.dark, accent: t.accents.teal });
+	});
 
 	for (const t of THEMES) {
 		it(`${t.name} has every accent, as app.css does`, () => {

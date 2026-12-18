@@ -8,7 +8,8 @@
 			name="description"
 			content="Sitniš tracks household expenses: scan the QR code on a Serbian fiscal receipt, and the items, categories and statistics follow on their own. Open source, on your own server."
 		/>
-		<meta name="theme-color" content="#007a72" />
+		<meta name="theme-color" media="(prefers-color-scheme: light)" content="#eaf0e8" />
+		<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0e1712" />
 		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 		<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
 		<link rel="canonical" href="https://sitnis.rs/en/" />
@@ -30,6 +31,8 @@
 		<meta property="og:image:alt" content="Sitniš: household expenses from Serbian fiscal receipts, next to the app's home screen." />
 		<meta name="twitter:card" content="summary_large_image" />
 		<link rel="stylesheet" href="/style.css" />
+		<!-- Sets the saved theme before the page is drawn; see site.js. -->
+		<script src="/site.js"></script>
 	</head>
 	<body>
 		<a class="skip" href="#content">Skip to content</a>
@@ -39,10 +42,12 @@
 				<a class="brand" href="/en/"><img src="/favicon.svg" alt="" width="28" height="28" /> Sitniš</a>
 				<nav class="nav" aria-label="Sections">
 					<a href="#features">Features</a>
-					<a href="#how-it-works">How it works</a>
-					<a href="#on-your-phone">On your phone</a>
+					<a href="#screens">Screens</a>
+					<a href="#on-your-phone">Phone</a>
+					<a href="#desktop">Desktop</a>
 					<a href="#open-source">Open source</a>
 				</nav>
+				<div class="theme-menu" data-theme-menu></div>
 				<a class="btn small" href="/" hreflang="sr" lang="sr-Latn">Srpski</a>
 				<a class="btn primary small" href="/en/installation/">Installation</a>
 			</div>
@@ -60,25 +65,29 @@
 					<div class="actions">
 						<a class="btn primary" href="/en/installation/">Run your own Sitniš</a>
 						<a class="btn" href="#on-your-phone">Install on your phone</a>
-						<a class="btn" href="https://github.com/dusnm/sitnis">Source code</a>
+						<a class="btn" href="#desktop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3" /><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /></svg> <span class="os-any">Desktop app</span><span class="os-linux">Download for Linux</span><span class="os-windows">Download for Windows</span></a>
 					</div>
 					<p class="small muted">Free and open source: run it on your own server, with Docker or by hand. The app itself is in Serbian.</p>
 				</div>
 
 				<!--
-					The app's home page (demo data): in a GNOME Web window on wide screens, in a phone on narrow ones,
-					light or dark like the visitor's system (mockup/). Each visitor downloads one image.
+					The app's home page (made-up data): in a GNOME Web window on wide screens, in a phone on narrow ones,
+					light or dark like the page (mockup/). CSS shows one; the other, lazy, isn't downloaded.
 				-->
-				<picture class="shot">
-					<source media="(min-width: 861px) and (prefers-color-scheme: dark)" type="image/webp" srcset="/screens/desktop-dark.webp" />
-					<source media="(min-width: 861px) and (prefers-color-scheme: dark)" srcset="/screens/desktop-dark.jpg" />
-					<source media="(min-width: 861px)" type="image/webp" srcset="/screens/desktop-light.webp" />
-					<source media="(min-width: 861px)" srcset="/screens/desktop-light.jpg" />
-					<source media="(prefers-color-scheme: dark)" type="image/webp" srcset="/screens/phone-dark.webp" />
-					<source media="(prefers-color-scheme: dark)" srcset="/screens/phone-dark.jpg" />
-					<source type="image/webp" srcset="/screens/phone-light.webp" />
-					<img src="/screens/phone-light.jpg" width="320" height="600" alt="Sitniš's home screen for a household: spent this month compared with last month, how much each member spent, where the money goes by category group, and the latest expenses." />
-				</picture>
+				<div class="shot">
+					<picture class="light-only">
+						<source media="(min-width: 861px)" type="image/webp" srcset="/screens/home-desktop-light.webp" />
+						<source media="(min-width: 861px)" srcset="/screens/home-desktop-light.jpg" />
+						<source type="image/webp" srcset="/screens/home-phone-light.webp" />
+						<img src="/screens/home-phone-light.jpg" width="960" height="1800" loading="lazy" decoding="async" alt="Sitniš's home screen for a household: spent this month compared with last month, how much each member spent, this month's instalments, and where the money goes by category group." />
+					</picture>
+					<picture class="dark-only">
+						<source media="(min-width: 861px)" type="image/webp" srcset="/screens/home-desktop-dark.webp" />
+						<source media="(min-width: 861px)" srcset="/screens/home-desktop-dark.jpg" />
+						<source type="image/webp" srcset="/screens/home-phone-dark.webp" />
+						<img src="/screens/home-phone-dark.jpg" width="960" height="1800" loading="lazy" decoding="async" alt="Sitniš's home screen for a household: spent this month compared with last month, how much each member spent, this month's instalments, and where the money goes by category group." />
+					</picture>
+				</div>
 			</section>
 
 			<section id="features" class="wrap section">
@@ -121,11 +130,116 @@
 					</article>
 					<article class="card feature">
 						<div class="icon" aria-hidden="true">
-							<svg viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" ry="2" /><line x1="3" x2="21" y1="9" y2="9" /><line x1="3" x2="21" y1="15" y2="15" /><line x1="9" x2="9" y1="9" y2="21" /><line x1="15" x2="15" y1="9" y2="21" /></svg>
+							<svg viewBox="0 0 24 24"><path d="M16 2v3" /><path d="M17 15.5v1.7l1 .625" /><path d="M21 8.936V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.935" /><path d="M3 9h9.873" /><path d="M8 2v3" /><circle cx="17" cy="17" r="5" /></svg>
 						</div>
-						<h3>Export to Excel and LibreOffice</h3>
-						<p>Every item matching your filters, with its shop, category, group and the amount converted to your currency, as an .xlsx or .ods spreadsheet ready for filters and sums.</p>
+						<h3>Instalments, cheques and subscriptions</h3>
+						<p>Obaveze (Obligations) holds everything still to pay: card instalments, cheques and subscriptions, with this month's amount and the total left. Sitniš reminds you when a cheque is due, and records each subscription as an expense on the day it's charged.</p>
 					</article>
+				</div>
+			</section>
+
+			<section id="screens" class="wrap section gallery">
+				<h2>What it looks like</h2>
+				<p class="intro">The same Sitniš on a computer and on a phone, in a light or dark theme. The data in the pictures is made up.</p>
+				<!-- Computer or phone: CSS shows one set (:has); site.js picks the phone on narrow screens. -->
+				<fieldset class="switch">
+					<legend class="visually-hidden">Show</legend>
+					<label><input type="radio" name="device" value="desktop" checked /> Computer</label>
+					<label><input type="radio" name="device" value="phone" /> Phone</label>
+				</fieldset>
+				<div class="screens">
+					<figure class="screen">
+						<div class="frame desktop">
+							<picture class="light-only">
+								<source type="image/webp" srcset="/screens/scan-desktop-light.webp" />
+								<img src="/screens/scan-desktop-light.jpg" width="2000" height="1373" loading="lazy" decoding="async" alt="The scan screen: camera, photo or link, and a guide for receipts that won't scan." />
+							</picture>
+							<picture class="dark-only">
+								<source type="image/webp" srcset="/screens/scan-desktop-dark.webp" />
+								<img src="/screens/scan-desktop-dark.jpg" width="2000" height="1373" loading="lazy" decoding="async" alt="The scan screen: camera, photo or link, and a guide for receipts that won't scan." />
+							</picture>
+						</div>
+						<div class="frame phone">
+							<picture class="light-only">
+								<source type="image/webp" srcset="/screens/scan-phone-light.webp" />
+								<img src="/screens/scan-phone-light.jpg" width="960" height="1800" loading="lazy" decoding="async" alt="The scan screen: camera, photo or link, and a guide for receipts that won't scan." />
+							</picture>
+							<picture class="dark-only">
+								<source type="image/webp" srcset="/screens/scan-phone-dark.webp" />
+								<img src="/screens/scan-phone-dark.jpg" width="960" height="1800" loading="lazy" decoding="async" alt="The scan screen: camera, photo or link, and a guide for receipts that won't scan." />
+							</picture>
+						</div>
+						<figcaption><strong>Scanning</strong> With the camera, from a photo or by link. If a QR code won't read, a guide shows how to find the receipt on the tax portal.</figcaption>
+					</figure>
+					<figure class="screen">
+						<div class="frame desktop">
+							<picture class="light-only">
+								<source type="image/webp" srcset="/screens/stats-desktop-light.webp" />
+								<img src="/screens/stats-desktop-light.jpg" width="2000" height="1373" loading="lazy" decoding="async" alt="December's statistics: total spent, compared with November, and spending by day." />
+							</picture>
+							<picture class="dark-only">
+								<source type="image/webp" srcset="/screens/stats-desktop-dark.webp" />
+								<img src="/screens/stats-desktop-dark.jpg" width="2000" height="1373" loading="lazy" decoding="async" alt="December's statistics: total spent, compared with November, and spending by day." />
+							</picture>
+						</div>
+						<div class="frame phone">
+							<picture class="light-only">
+								<source type="image/webp" srcset="/screens/stats-phone-light.webp" />
+								<img src="/screens/stats-phone-light.jpg" width="960" height="1800" loading="lazy" decoding="async" alt="December's statistics: total spent, compared with November, and spending by day." />
+							</picture>
+							<picture class="dark-only">
+								<source type="image/webp" srcset="/screens/stats-phone-dark.webp" />
+								<img src="/screens/stats-phone-dark.jpg" width="960" height="1800" loading="lazy" decoding="async" alt="December's statistics: total spent, compared with November, and spending by day." />
+							</picture>
+						</div>
+						<figcaption><strong>Statistics</strong> A month, a year or any range, by day, group and shop, for the household or just for you.</figcaption>
+					</figure>
+					<figure class="screen">
+						<div class="frame desktop">
+							<picture class="light-only">
+								<source type="image/webp" srcset="/screens/obligations-desktop-light.webp" />
+								<img src="/screens/obligations-desktop-light.jpg" width="2000" height="1373" loading="lazy" decoding="async" alt="Obligations: subscriptions with their monthly total, two Netflix subscriptions open as a group." />
+							</picture>
+							<picture class="dark-only">
+								<source type="image/webp" srcset="/screens/obligations-desktop-dark.webp" />
+								<img src="/screens/obligations-desktop-dark.jpg" width="2000" height="1373" loading="lazy" decoding="async" alt="Obligations: subscriptions with their monthly total, two Netflix subscriptions open as a group." />
+							</picture>
+						</div>
+						<div class="frame phone">
+							<picture class="light-only">
+								<source type="image/webp" srcset="/screens/obligations-phone-light.webp" />
+								<img src="/screens/obligations-phone-light.jpg" width="960" height="1800" loading="lazy" decoding="async" alt="Obligations: subscriptions with their monthly total, two Netflix subscriptions open as a group." />
+							</picture>
+							<picture class="dark-only">
+								<source type="image/webp" srcset="/screens/obligations-phone-dark.webp" />
+								<img src="/screens/obligations-phone-dark.jpg" width="960" height="1800" loading="lazy" decoding="async" alt="Obligations: subscriptions with their monthly total, two Netflix subscriptions open as a group." />
+							</picture>
+						</div>
+						<figcaption><strong>Obligations</strong> Card instalments, cheques and subscriptions in one place. Subscriptions to the same site are grouped.</figcaption>
+					</figure>
+					<figure class="screen">
+						<div class="frame desktop">
+							<picture class="light-only">
+								<source type="image/webp" srcset="/screens/expense-desktop-light.webp" />
+								<img src="/screens/expense-desktop-light.jpg" width="2000" height="1373" loading="lazy" decoding="async" alt="A shop's receipt with its items and categories, split equally between two household members." />
+							</picture>
+							<picture class="dark-only">
+								<source type="image/webp" srcset="/screens/expense-desktop-dark.webp" />
+								<img src="/screens/expense-desktop-dark.jpg" width="2000" height="1373" loading="lazy" decoding="async" alt="A shop's receipt with its items and categories, split equally between two household members." />
+							</picture>
+						</div>
+						<div class="frame phone">
+							<picture class="light-only">
+								<source type="image/webp" srcset="/screens/expense-phone-light.webp" />
+								<img src="/screens/expense-phone-light.jpg" width="960" height="1800" loading="lazy" decoding="async" alt="A shop's receipt with its items and categories, split equally between two household members." />
+							</picture>
+							<picture class="dark-only">
+								<source type="image/webp" srcset="/screens/expense-phone-dark.webp" />
+								<img src="/screens/expense-phone-dark.jpg" width="960" height="1800" loading="lazy" decoding="async" alt="A shop's receipt with its items and categories, split equally between two household members." />
+							</picture>
+						</div>
+						<figcaption><strong>A receipt</strong> Every item with its category. Split an expense with your household or pay it in instalments.</figcaption>
+					</figure>
 				</div>
 			</section>
 
@@ -185,32 +299,41 @@
 
 			<section id="desktop" class="wrap section">
 				<h2>Sitniš on your computer</h2>
-				<p class="intro">
-					An app for Windows, macOS and Linux: Sitniš in its own window, with its own icon. On first launch you type your Sitniš's address; after that it
-					opens straight away. It looks and works as in the browser, because it comes from your server, and exports go straight to your Downloads folder.
-				</p>
-				<div class="grid">
-					<article class="card feature">
-						<div class="icon" aria-hidden="true">
-							<svg viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2" /><line x1="8" x2="16" y1="21" y2="21" /><line x1="12" x2="12" y1="17" y2="21" /></svg>
+				<p class="intro">An app for Linux and Windows: Sitniš in its own window, with its own icon. On first launch you type your Sitniš's address; after that it opens straight away. It looks and works as in the browser, because it comes from your server, and exports go straight to your Downloads folder.</p>
+				<!--
+					The build for the visitor's system first (site.js sets data-os on <html>), then every build.
+					Without the script, only the list. The version comes from task desktop:version.
+				-->
+				<div class="card download">
+					<div class="dl-pick" data-for="linux">
+						<h3>For your Linux</h3>
+						<div class="actions">
+							<a class="btn primary" href="https://github.com/dusnm/sitnis/releases/download/desktop-v1.0.0/sitnis-desktop_1.0.0_linux_amd64.deb"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3" /><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /></svg> Download .deb</a>
+							<a class="btn" href="https://github.com/dusnm/sitnis/releases/download/desktop-v1.0.0/sitnis-desktop_1.0.0_linux_x86_64.rpm">Download .rpm</a>
 						</div>
-						<h3>Windows</h3>
-						<p>Download the <strong>-setup.exe</strong> from the <a href="https://github.com/dusnm/sitnis/releases?q=desktop-v&amp;expanded=true">latest app release</a> and run it. If Windows says it protected your PC, choose <strong>More info</strong>, then <strong>Run anyway</strong>. Get new releases the same way.</p>
-					</article>
-					<article class="card feature">
-						<div class="icon" aria-hidden="true">
-							<svg viewBox="0 0 24 24"><rect width="18" height="12" x="3" y="4" rx="2" /><path d="M2 20h20" /></svg>
+						<p class="small muted"><strong>.deb</strong> for Debian, Ubuntu and Mint, <strong>.rpm</strong> for Fedora and openSUSE; for 64-bit x86 computers. Get new releases the same way.</p>
+					</div>
+					<div class="dl-pick" data-for="windows">
+						<h3>For your Windows <span class="pill">experimental</span></h3>
+						<div class="actions">
+							<a class="btn primary" href="https://github.com/dusnm/sitnis/releases/download/desktop-v1.0.0/sitnis-desktop_1.0.0_windows_x64-setup.exe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3" /><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /></svg> Download for Windows</a>
 						</div>
-						<h3>macOS</h3>
-						<p>Download the <strong>.dmg</strong> from the <a href="https://github.com/dusnm/sitnis/releases?q=desktop-v&amp;expanded=true">latest app release</a> and drag Sitniš to Applications. The first time, right-click the app and choose <strong>Open</strong>. Get new releases the same way.</p>
-					</article>
-					<article class="card feature">
-						<div class="icon" aria-hidden="true">
-							<svg viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5" /><line x1="12" x2="20" y1="19" y2="19" /></svg>
-						</div>
-						<h3>Linux</h3>
-						<p>As a <strong>.deb</strong> and <strong>.rpm</strong> from the <a href="https://github.com/dusnm/sitnis/releases?q=desktop-v&amp;expanded=true">latest app release</a>. Soon on <strong>Flathub</strong> and in the <strong>AUR</strong>.</p>
-					</article>
+						<p class="small muted">The Windows build is new and little tested yet. The installer isn't signed, so Windows may say it protected your PC: choose <strong>More info</strong>, then <strong>Run anyway</strong>.</p>
+					</div>
+					<div class="dl-pick" data-for="mac">
+						<h3>For macOS</h3>
+						<p class="small muted">There's no macOS app yet. Until then, open your Sitniš in Safari and choose <strong>File</strong> → <strong>Add to Dock</strong> (macOS Sonoma or later).</p>
+					</div>
+					<div class="dl-all">
+						<h3>All builds</h3>
+						<ul class="files">
+							<li><a href="https://github.com/dusnm/sitnis/releases/download/desktop-v1.0.0/sitnis-desktop_1.0.0_linux_amd64.deb">Linux, .deb</a> <span class="muted">Debian, Ubuntu, Mint</span></li>
+							<li><a href="https://github.com/dusnm/sitnis/releases/download/desktop-v1.0.0/sitnis-desktop_1.0.0_linux_x86_64.rpm">Linux, .rpm</a> <span class="muted">Fedora, openSUSE</span></li>
+							<li><a href="https://github.com/dusnm/sitnis/releases/download/desktop-v1.0.0/sitnis-desktop_1.0.0_windows_x64-setup.exe">Windows, -setup.exe</a> <span class="pill">experimental</span></li>
+							<li class="muted">macOS: not yet</li>
+						</ul>
+						<p class="small muted">Version <span class="desktop-version">1.0.0</span> · <a href="https://github.com/dusnm/sitnis/releases/tag/desktop-v1.0.0">release notes and SHA-256 checksums</a></p>
+					</div>
 				</div>
 			</section>
 

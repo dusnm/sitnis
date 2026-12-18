@@ -8,7 +8,8 @@
 			name="description"
 			content="Kako da pokrenete Sitniš na svom serveru: uz Docker Compose ili ručno, sa PostgreSQL-om, NGINX-om i HTTPS-om."
 		/>
-		<meta name="theme-color" content="#007a72" />
+		<meta name="theme-color" media="(prefers-color-scheme: light)" content="#eaf0e8" />
+		<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0e1712" />
 		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 		<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
 		<link rel="canonical" href="https://sitnis.rs/instalacija/" />
@@ -30,6 +31,8 @@
 		<meta property="og:image:alt" content="Sitniš: troškovi domaćinstva sa fiskalnih računa, pored početnog ekrana aplikacije." />
 		<meta name="twitter:card" content="summary_large_image" />
 		<link rel="stylesheet" href="/style.css" />
+		<!-- Sets the saved theme before the page is drawn; see site.js. -->
+		<script src="/site.js"></script>
 	</head>
 	<body>
 		<a class="skip" href="#sadrzaj">Preskoči na sadržaj</a>
@@ -42,6 +45,7 @@
 					<a href="#rucno">Ručno</a>
 					<a href="#posle">Posle instalacije</a>
 				</nav>
+				<div class="theme-menu" data-theme-menu></div>
 				<a class="btn small" href="/en/installation/" hreflang="en" lang="en">English</a>
 			</div>
 		</header>

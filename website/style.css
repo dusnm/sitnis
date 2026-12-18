@@ -1,19 +1,12 @@
-/* sitnis.rs: the app's design language (ui/src/app.css), light and dark
-   following the system, the app's default teal accent ("Tirkizna" in ui/src/lib/prefs.ts), the system font. No web fonts, no
-   scripts. */
+/* sitnis.rs: the app's design language (ui/src/app.css): its default
+   theme, Sitniš, light and dark, with the default teal accent ("Tirkizna"
+   in ui/src/lib/prefs.ts), and the system font. Light or dark follows the
+   system unless the visitor picks one; site.js sets data-mode on <html>
+   from the header's menu. No web fonts. */
 
 :root {
 	color-scheme: light dark;
-	--bg: light-dark(#f6f7f5, #111412);
-	--surface: light-dark(#ffffff, #1a1e1b);
-	--surface-2: light-dark(#f0f2ef, #232825);
-	--text: light-dark(#1c211e, #e7ebe8);
-	--muted: light-dark(#66706a, #9aa49e);
-	--border: light-dark(#e2e6e1, #2e3430);
 	--on-accent: light-dark(#ffffff, #16110f);
-	--accent: light-dark(#007a72, #2ab5a8);
-	--accent-strong: light-dark(#00605a, #52c9bd);
-	--accent-soft: light-dark(#dff3f1, #16302e);
 	--gold: #e5b332;
 	--radius: 12px;
 	--radius-sm: 8px;
@@ -21,6 +14,31 @@
 	--space: 16px;
 	--font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', sans-serif;
 	--mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+}
+
+/*
+ * The Sitniš theme's palette and its teal, copied from ui/src/app.css
+ * (ui/src/lib/themes.test.ts checks they agree; change them there first).
+ */
+:root {
+	--bg: light-dark(#eaf0e8, #0e1712);
+	--surface: light-dark(#fafcf9, #16231b);
+	--surface-2: light-dark(#e0e8dc, #1f3026);
+	--text: light-dark(#18231b, #e3ede6);
+	--muted: light-dark(#56665b, #93a89a);
+	--border: light-dark(#cfdbc9, #2a3d31);
+	--accent: light-dark(#00736b, #2ab5a8);
+	/* As in the app: a deeper or lighter accent, and a tint of it. */
+	--accent-strong: light-dark(color-mix(in srgb, var(--accent) 80%, black), color-mix(in srgb, var(--accent) 78%, white));
+	--accent-soft: color-mix(in srgb, var(--accent) 14%, var(--surface));
+}
+
+:root[data-mode='light'] {
+	color-scheme: light;
+}
+
+:root[data-mode='dark'] {
+	color-scheme: dark;
 }
 
 * {
@@ -242,10 +260,46 @@ p {
 }
 
 /* The app's home page: a phone on narrow screens, a browser window on
-   wide ones (one <picture>, mockup/). The images are flattened onto the
-   page's own background, so their corners and shadows blend in. */
+   wide ones (mockup/). The WebPs are transparent, so their corners and
+   shadows sit on any theme. */
 .shot {
 	justify-self: center;
+}
+
+/*
+ * Every screenshot comes light and dark. The one for the page's mode
+ * shows: the system's, or the one picked in the theme menu. The other is
+ * lazy and hidden, so it isn't downloaded.
+ */
+.dark-only {
+	display: none;
+}
+
+:root[data-mode='dark'] .dark-only {
+	display: block;
+}
+
+:root[data-mode='dark'] .light-only {
+	display: none;
+}
+
+@media (prefers-color-scheme: dark) {
+	:root:not([data-mode='light']) .dark-only {
+		display: block;
+	}
+
+	:root:not([data-mode='light']) .light-only {
+		display: none;
+	}
+}
+
+.visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
 }
 
 .shot img {
@@ -602,6 +656,182 @@ td:first-child code {
 	margin: 8px auto 0;
 }
 
+/* The gallery: four screens, on a computer or a phone. */
+.switch {
+	display: inline-grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 2px;
+	margin: 0 0 24px;
+	padding: 3px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-sm);
+	background: var(--surface-2);
+}
+
+.switch label {
+	padding: 6px 18px;
+	border-radius: calc(var(--radius-sm) - 3px);
+	color: var(--muted);
+	font-weight: 600;
+	text-align: center;
+	cursor: pointer;
+}
+
+.switch input {
+	position: absolute;
+	opacity: 0;
+	pointer-events: none;
+}
+
+.switch label:has(input:checked) {
+	background: var(--surface);
+	color: var(--text);
+	box-shadow: var(--shadow);
+}
+
+.switch label:has(input:focus-visible) {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+}
+
+.screens {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 32px var(--space);
+}
+
+.screen {
+	margin: 0;
+}
+
+.screen img {
+	display: block;
+	width: 100%;
+	height: auto;
+}
+
+.screen figcaption {
+	margin-top: 8px;
+	color: var(--muted);
+	text-wrap: pretty;
+}
+
+.screen figcaption strong {
+	display: block;
+	color: var(--text);
+}
+
+.gallery:has(input[value='desktop']:checked) .frame.phone,
+.gallery:has(input[value='phone']:checked) .frame.desktop {
+	display: none;
+}
+
+/* Phones side by side, four in a row on wide screens. */
+.gallery:has(input[value='phone']:checked) .screens {
+	grid-template-columns: repeat(4, 1fr);
+}
+
+.frame.phone {
+	max-width: 280px;
+	margin-inline: auto;
+}
+
+/* The desktop app's downloads: the visitor's build, then all of them. */
+.download {
+	display: grid;
+	gap: 24px 40px;
+	padding: 24px;
+}
+
+.download h3 {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+.download .actions {
+	justify-content: flex-start;
+	margin: 16px 0 12px;
+}
+
+.actions .btn svg {
+	width: 20px;
+	height: 20px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 2;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.download p {
+	margin: 0;
+}
+
+.dl-pick {
+	display: none;
+}
+
+/* The hero's desktop button names the visitor's system when it has a build. */
+.os-linux,
+.os-windows,
+:root[data-os='linux'] .os-any,
+:root[data-os='windows'] .os-any {
+	display: none;
+}
+
+:root[data-os='linux'] .os-linux,
+:root[data-os='windows'] .os-windows {
+	display: inline;
+}
+
+:root[data-os='linux'] .dl-pick[data-for='linux'],
+:root[data-os='windows'] .dl-pick[data-for='windows'],
+:root[data-os='mac'] .dl-pick[data-for='mac'] {
+	display: block;
+}
+
+:root:is([data-os='linux'], [data-os='windows'], [data-os='mac']) .download {
+	grid-template-columns: 1.3fr 1fr;
+}
+
+:root:is([data-os='linux'], [data-os='windows'], [data-os='mac']) .dl-all {
+	padding-left: 40px;
+	border-left: 1px solid var(--border);
+}
+
+.files {
+	list-style: none;
+	margin: 12px 0;
+	padding: 0;
+}
+
+.files li {
+	padding: 8px 0;
+	border-bottom: 1px solid var(--border);
+}
+
+.files li:last-child {
+	border-bottom: 0;
+}
+
+.files a {
+	font-weight: 600;
+	margin-right: 6px;
+}
+
+.pill {
+	display: inline-block;
+	padding: 2px 10px;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--gold) 22%, var(--surface));
+	color: var(--text);
+	font-size: 0.75rem;
+	font-weight: 700;
+	vertical-align: middle;
+}
+
 /* Tablets and phones. */
 @media (max-width: 860px) {
 	.hero {
@@ -618,6 +848,20 @@ td:first-child code {
 	.open {
 		grid-template-columns: 1fr;
 		padding: 24px;
+	}
+
+	.gallery:has(input[value='phone']:checked) .screens {
+		grid-template-columns: 1fr 1fr;
+	}
+
+	:root:is([data-os='linux'], [data-os='windows'], [data-os='mac']) .download {
+		grid-template-columns: 1fr;
+	}
+
+	:root:is([data-os='linux'], [data-os='windows'], [data-os='mac']) .dl-all {
+		padding: 24px 0 0;
+		border-left: 0;
+		border-top: 1px solid var(--border);
 	}
 }
 
@@ -644,6 +888,24 @@ td:first-child code {
 		grid-template-columns: 1fr;
 	}
 
+	.screens {
+		grid-template-columns: 1fr;
+	}
+
+	/* Phones in a row that scrolls sideways. */
+	.gallery:has(input[value='phone']:checked) .screens {
+		grid-template-columns: none;
+		grid-auto-flow: column;
+		grid-auto-columns: 78%;
+		overflow-x: auto;
+		scroll-snap-type: x mandatory;
+		padding-bottom: 8px;
+	}
+
+	.gallery .screen {
+		scroll-snap-align: center;
+	}
+
 	/* The hero's buttons one under the other, as wide as the text. */
 	.actions {
 		flex-direction: column;
@@ -662,4 +924,94 @@ td:first-child code {
 	html {
 		scroll-behavior: auto;
 	}
+}
+
+/*
+ * The light/dark menu in the header (site.js builds it): hidden without the
+ * script, which is what applies the choice.
+ */
+.theme-menu {
+	display: none;
+	position: relative;
+}
+
+.js .theme-menu {
+	display: block;
+}
+
+.theme-button svg,
+.theme-panel svg {
+	width: 18px;
+	height: 18px;
+	flex: none;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 2;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.theme-button .current {
+	display: flex;
+}
+
+.theme-panel {
+	position: absolute;
+	right: 0;
+	top: calc(100% + 8px);
+	z-index: 30;
+	width: 240px;
+	padding: 8px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background: var(--surface);
+	box-shadow: 0 8px 28px rgb(0 0 0 / 18%);
+}
+
+.theme-panel fieldset {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.theme-panel input {
+	position: absolute;
+	opacity: 0;
+	pointer-events: none;
+}
+
+.mode-option:hover {
+	background: var(--surface-2);
+}
+
+.mode-option:has(input:focus-visible) {
+	outline: 2px solid var(--accent);
+	outline-offset: -2px;
+}
+
+.mode-list {
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	gap: 4px;
+	padding: 4px;
+	border-radius: var(--radius-sm);
+	background: var(--surface-2);
+}
+
+.mode-option {
+	display: grid;
+	justify-items: center;
+	gap: 2px;
+	padding: 6px 4px;
+	border-radius: calc(var(--radius-sm) - 2px);
+	color: var(--muted);
+	font-size: 0.8rem;
+	font-weight: 550;
+	cursor: pointer;
+}
+
+.mode-option:has(input:checked) {
+	background: var(--surface);
+	color: var(--text);
+	box-shadow: var(--shadow);
 }

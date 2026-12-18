@@ -281,7 +281,7 @@ tasks:
         status:
           - test "{{.NO_BUILD}}" = true
   desktop:version:
-    desc: Set the desktop app's version, e.g. task desktop:version -- 1.0.1; then commit it and tag the commit desktop-v1.0.1
+    desc: Set the desktop app's version (and the website's download links), e.g. task desktop:version -- 1.0.1; then commit it and tag the commit desktop-v1.0.1
     vars:
       V: '{{.CLI_ARGS}}'
     preconditions:
@@ -292,6 +292,11 @@ tasks:
       - cmd: |
           sed -i -E '0,/"version": "[^"]*"/s//"version": "{{.V}}"/' package.json src-tauri/tauri.conf.json
           sed -i -E '0,/^version = "[^"]*"/s//version = "{{.V}}"/' src-tauri/Cargo.toml
+          # The website's download links and the version shown beside them.
+          sed -i -E -e 's/desktop-v[0-9]+\.[0-9]+\.[0-9]+/desktop-v{{.V}}/g' \
+            -e 's/sitnis-desktop_[0-9]+\.[0-9]+\.[0-9]+_/sitnis-desktop_{{.V}}_/g' \
+            -e 's/(<span class="desktop-version">)[0-9]+\.[0-9]+\.[0-9]+/\1{{.V}}/' \
+            ../website/index.html ../website/en/index.html
       - npm install --package-lock-only --no-audit --no-fund
       - cargo update --workspace --offline --manifest-path src-tauri/Cargo.toml
   desktop:icons:

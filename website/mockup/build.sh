@@ -1,16 +1,19 @@
 #!/bin/sh
-# Renders the hero's phone (mockup/phone.svg with the app's screen) for
-# light and dark to screens/phone-{light,dark}.{webp,jpg}.
+# Renders one of the app's screens in a phone (mockup/phone.svg) for light
+# and dark to screens/NAME-phone-{light,dark}.{webp,jpg}.
 #
-#   website/mockup/build.sh light.png dark.png
+#   website/mockup/build.sh NAME light.png dark.png
 #
-# The screenshots are the app's home page at 412x848 CSS pixels (the
-# phone's screen, 206x424 in the SVG), e.g. 3.5x: 1442x2968. The phone is
-# rendered at 3x its displayed 320 px and flattened onto the page's
-# background (--bg in style.css), so the JPEG needs no transparency.
-# Needs rsvg-convert (librsvg) and ImageMagick.
+# NAME is the screen (home, scan, stats, obligations, expense). The
+# screenshots are 412x848 CSS pixels (the phone's screen, 206x424 in the
+# SVG), e.g. 3.5x: 1442x2968. The phone is rendered at 3x its displayed
+# 320 px. The WebP keeps its transparency, so it sits on any of the site's
+# themes; the JPEG (for browsers without WebP) is flattened onto the
+# Sitniš theme's background. Needs rsvg-convert (librsvg) and ImageMagick.
 set -eu
-[ $# -eq 2 ] || { echo "usage: $0 light.png dark.png" >&2; exit 2; }
+[ $# -eq 3 ] || { echo "usage: $0 NAME light.png dark.png" >&2; exit 2; }
+name=$1
+shift
 
 here=$(cd "$(dirname "$0")" && pwd)
 out="$here/../screens"
@@ -24,12 +27,11 @@ render() {
 	magick "$shot" -resize 824x1696! -strip "$tmp/screen.png"
 	sed 's|SCREEN|screen.png|g' "$here/phone.svg" > "$tmp/phone.svg"
 	rsvg-convert -w 960 -h 1800 "$tmp/phone.svg" -o "$tmp/phone.png"
-	magick "$tmp/phone.png" -background "$bg" -alpha remove -alpha off "$tmp/flat.png"
-	magick "$tmp/flat.png" -strip -quality 82 -define webp:method=6 "$out/phone-$mode.webp"
-	magick "$tmp/flat.png" -strip -quality 82 -interlace JPEG -sampling-factor 4:2:0 "$out/phone-$mode.jpg"
+	magick "$tmp/phone.png" -strip -quality 82 -define webp:method=6 -define webp:alpha-quality=90 "$out/$name-phone-$mode.webp"
+	magick "$tmp/phone.png" -background "$bg" -alpha remove -alpha off -strip -quality 82 -interlace JPEG -sampling-factor 4:2:0 "$out/$name-phone-$mode.jpg"
 }
 
 mkdir -p "$out"
-render light "$1" '#f6f7f5'
-render dark "$2" '#111412'
-ls -l "$out"/phone-*
+render light "$1" '#eaf0e8'
+render dark "$2" '#0e1712'
+ls -l "$out"/"$name"-phone-*

@@ -1,15 +1,19 @@
 #!/bin/sh
-# Renders the hero's desktop shot (mockup/desktop.svg, a GNOME Web window
-# with the app) for light and dark to screens/desktop-{light,dark}.{webp,jpg}.
+# Renders one of the app's screens in a GNOME Web window (mockup/desktop.svg)
+# for light and dark to screens/NAME-desktop-{light,dark}.{webp,jpg}.
 #
-#   website/mockup/build-desktop.sh light.png dark.png
+#   website/mockup/build-desktop.sh NAME light.png dark.png
 #
-# The screenshots are the app's home page at 1280x800 CSS pixels, e.g. 2x:
-# 2560x1600. The window is rendered 2000 px wide (shown up to about 1000)
-# and flattened onto the page's background (--bg in style.css), so the
-# JPEG needs no transparency. Needs rsvg-convert (librsvg) and ImageMagick.
+# NAME is the screen (home, scan, stats, obligations, expense). The
+# screenshots are 1280x800 CSS pixels, e.g. 2x: 2560x1600. The window is
+# rendered 2000 px wide (shown up to about 1000). The WebP keeps its
+# transparency (the rounded corners and the shadow), so it sits on any of
+# the site's themes; the JPEG is flattened onto the Sitniš theme's
+# background. Needs rsvg-convert (librsvg) and ImageMagick.
 set -eu
-[ $# -eq 2 ] || { echo "usage: $0 light.png dark.png" >&2; exit 2; }
+[ $# -eq 3 ] || { echo "usage: $0 NAME light.png dark.png" >&2; exit 2; }
+name=$1
+shift
 
 here=$(cd "$(dirname "$0")" && pwd)
 out="$here/../screens"
@@ -24,14 +28,13 @@ render() {
 		-e "s|\"ENTRY\"|\"$entry\"|g" -e "s|\"ICON\"|\"$icon\"|g" -e "s|\"DIM\"|\"$dim\"|g" \
 		-e "s|\"URL\"|\"$url\"|g" -e "s|\"BUTTON\"|\"$button\"|g" "$here/desktop.svg" > "$tmp/desktop.svg"
 	rsvg-convert -w 2000 "$tmp/desktop.svg" -o "$tmp/desktop.png"
-	magick "$tmp/desktop.png" -background "$bg" -alpha remove -alpha off "$tmp/flat.png"
-	magick "$tmp/flat.png" -strip -quality 80 -define webp:method=6 "$out/desktop-$mode.webp"
-	magick "$tmp/flat.png" -strip -quality 80 -interlace JPEG -sampling-factor 4:2:0 "$out/desktop-$mode.jpg"
+	magick "$tmp/desktop.png" -strip -quality 80 -define webp:method=6 -define webp:alpha-quality=90 "$out/$name-desktop-$mode.webp"
+	magick "$tmp/desktop.png" -background "$bg" -alpha remove -alpha off -strip -quality 80 -interlace JPEG -sampling-factor 4:2:0 "$out/$name-desktop-$mode.jpg"
 }
 
 mkdir -p "$out"
 # libadwaita's header bar, light and dark, as in GNOME Web.
 #      mode  shot  page bg    bar       edge      entry     icons     host      domain    close
-render light "$1" '#f6f7f5' '#ebebeb' '#d6d6d6' '#dbdbdb' '#2e2e2e' '#7a7a7a' '#2e2e2e' '#dbdbdb'
-render dark  "$2" '#111412' '#303030' '#1f1f1f' '#3d3d3d' '#f2f2f2' '#9a9a9a' '#ffffff' '#454545'
-ls -l "$out"/desktop-*
+render light "$1" '#eaf0e8' '#ebebeb' '#d6d6d6' '#dbdbdb' '#2e2e2e' '#7a7a7a' '#2e2e2e' '#dbdbdb'
+render dark  "$2" '#0e1712' '#303030' '#1f1f1f' '#3d3d3d' '#f2f2f2' '#9a9a9a' '#ffffff' '#454545'
+ls -l "$out"/"$name"-desktop-*
