@@ -5,7 +5,7 @@
 	// is behind reCAPTCHA, so the user fills it in there.
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
-	import ScanLine from '@lucide/svelte/icons/scan-line';
+	import ScanQrCode from '@lucide/svelte/icons/scan-qr-code';
 	import { exampleReceipt, verifyFields, verifyURL } from '#lib/verifyGuide.ts';
 
 	// A field's number goes on its first line only: the PFR number wraps.
@@ -18,36 +18,32 @@
 
 <details class="guide">
 	<summary>
-		<ScanLine size={18} aria-hidden="true" />
+		<ScanQrCode size={18} aria-hidden="true" />
 		<span>Račun ne može da se skenira?</span>
 		<ChevronRight class="chevron" size={16} aria-hidden="true" />
 	</summary>
-	<div class="body small">
-		<p class="muted">
+	<div class="card body">
+		<p class="intro muted">
 			Ako je QR kod izbledeo, pocepan ili zgužvan, račun možete da pronađete na portalu Poreske uprave po podacima sa njegovog dna.
 		</p>
-		<ol class="steps">
+
+		<ol class="steps first">
 			<li>
-				Otvorite proveru računa na portalu:
-				<a class="btn small" href={verifyURL} target="_blank" rel="noopener noreferrer">
+				<strong>Otvorite proveru računa na portalu</strong>
+				<a class="btn primary small" href={verifyURL} target="_blank" rel="noopener noreferrer">
 					Provera računa <ExternalLink size={14} aria-hidden="true" />
 				</a>
 			</li>
 			<li>
-				Prepišite četiri podatka sa računa (označeni su na primeru ispod):
+				<strong>Prepišite četiri podatka sa računa</strong>
 				<ol class="fields">
 					{#each verifyFields as f, i (f.label)}
-						<li><span class="step" aria-hidden="true">{i + 1}</span><strong>{f.label}</strong> <span class="muted">— {f.hint}</span></li>
+						<li>
+							<span class="step" aria-hidden="true">{i + 1}</span>
+							<span><b>{f.label}</b><br /><span class="muted">{f.hint}</span></span>
+						</li>
 					{/each}
 				</ol>
-			</li>
-			<li>
-				Pošaljite formular. Portal proverava da ga popunjava osoba, pa to morate da uradite vi: Sitniš ne može da ga pošalje umesto
-				vas.
-			</li>
-			<li>
-				Portal prikazuje račun sa QR kodom. Napravite snimak ekrana i nalepite ga ovde (Ctrl+V ili ⌘V), a na telefonu ga izaberite
-				pod „Fotografija“.
 			</li>
 		</ol>
 
@@ -63,8 +59,22 @@
 					{/if}
 				{/each}
 			</div>
-			<figcaption class="muted">Primer računa: prodavnica i brojevi su izmišljeni.</figcaption>
+			<figcaption class="small muted">Primer računa: prodavnica i brojevi su izmišljeni.</figcaption>
 		</figure>
+
+		<ol class="steps last" start="3">
+			<li>
+				<strong>Pošaljite formular</strong>
+				<span class="muted">Portal proverava da ga popunjava osoba, pa to morate da uradite vi: Sitniš ne može da ga pošalje umesto vas.</span>
+			</li>
+			<li>
+				<strong>Vratite račun ovde</strong>
+				<span class="muted">
+					Portal prikazuje račun sa QR kodom. Napravite snimak ekrana i nalepite ga na ovoj strani (Ctrl+V ili ⌘V), a na telefonu ga
+					izaberite pod „Fotografija“.
+				</span>
+			</li>
+		</ol>
 	</div>
 </details>
 
@@ -105,32 +115,87 @@
 
 	.body {
 		display: grid;
-		gap: 12px;
-		margin-top: 8px;
+		grid-template-columns: 1fr;
+		grid-template-areas: 'intro' 'first' 'receipt' 'last';
+		gap: 16px;
+		margin-top: 10px;
+		font-size: 0.9rem;
 	}
 
-	.body p {
+	/* Wide: the steps on the left, the receipt beside them. */
+	@media (min-width: 760px) {
+		.body {
+			grid-template-columns: minmax(0, 1fr) auto;
+			grid-template-areas: 'intro receipt' 'first receipt' 'last receipt';
+			grid-template-rows: auto auto 1fr;
+			column-gap: 28px;
+		}
+	}
+
+	.intro {
+		grid-area: intro;
 		margin: 0;
+	}
+
+	.first {
+		grid-area: first;
+	}
+
+	.last {
+		grid-area: last;
 	}
 
 	.steps {
 		display: grid;
-		gap: 10px;
+		gap: 16px;
 		margin: 0;
-		padding-left: 1.4em;
+		padding: 0;
+		list-style: none;
+		counter-reset: step;
 	}
 
-	.steps .btn {
-		margin-left: 4px;
-		vertical-align: middle;
+	.steps.last {
+		counter-reset: step 2;
+		align-content: start;
+	}
+
+	.steps > li {
+		position: relative;
+		display: grid;
+		gap: 6px;
+		justify-items: start;
+		padding-left: 2.4em;
+		counter-increment: step;
+	}
+
+	/* The steps' numbers: plain, so they aren't mistaken for the fields'. */
+	.steps > li::before {
+		content: counter(step) '.';
+		position: absolute;
+		left: 0;
+		top: 0;
+		color: var(--muted);
+		font-weight: 650;
+		font-variant-numeric: tabular-nums;
 	}
 
 	.fields {
 		display: grid;
-		gap: 4px;
-		margin: 6px 0 0;
+		gap: 8px;
+		margin: 2px 0 0;
 		padding: 0;
 		list-style: none;
+	}
+
+	.fields li {
+		display: flex;
+		align-items: flex-start;
+		gap: 10px;
+	}
+
+	.fields .step {
+		flex: none;
+		margin: 1px 0 0;
 	}
 
 	.step {
@@ -150,10 +215,12 @@
 	}
 
 	figure {
+		grid-area: receipt;
 		margin: 0;
 		display: grid;
 		gap: 6px;
 		justify-items: center;
+		align-content: start;
 	}
 
 	.receipt {
