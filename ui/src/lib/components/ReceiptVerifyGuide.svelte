@@ -3,7 +3,9 @@
 	// Administration's portal by the four values printed on it, then bring
 	// the QR code the portal shows back as a screenshot. The portal's form
 	// is behind reCAPTCHA, so the user fills it in there.
+	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
+	import ScanLine from '@lucide/svelte/icons/scan-line';
 	import { exampleReceipt, verifyFields, verifyURL } from '#lib/verifyGuide.ts';
 
 	// A field's number goes on its first line only: the PFR number wraps.
@@ -14,9 +16,13 @@
 	};
 </script>
 
-<details class="guide small">
-	<summary>Račun ne može da se skenira?</summary>
-	<div class="body">
+<details class="guide">
+	<summary>
+		<ScanLine size={18} aria-hidden="true" />
+		<span>Račun ne može da se skenira?</span>
+		<ChevronRight class="chevron" size={16} aria-hidden="true" />
+	</summary>
+	<div class="body small">
 		<p class="muted">
 			Ako je QR kod izbledeo, pocepan ili zgužvan, račun možete da pronađete na portalu Poreske uprave po podacima sa njegovog dna.
 		</p>
@@ -68,9 +74,33 @@
 	}
 
 	.guide summary {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		padding: 8px 12px;
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		background: var(--surface);
+		color: var(--accent);
+		font-weight: 600;
 		cursor: pointer;
-		width: fit-content;
-		color: var(--muted);
+		list-style: none;
+	}
+
+	.guide summary::-webkit-details-marker {
+		display: none;
+	}
+
+	.guide summary:hover {
+		background: var(--accent-soft);
+	}
+
+	.guide summary :global(.chevron) {
+		transition: rotate 0.15s;
+	}
+
+	.guide[open] summary :global(.chevron) {
+		rotate: 90deg;
 	}
 
 	.body {
@@ -104,18 +134,19 @@
 	}
 
 	.badge {
-		display: inline-grid;
-		place-items: center;
-		width: 1.4em;
-		height: 1.4em;
+		/* A line box as tall as the circle centres the digit on its baseline. */
+		display: inline-block;
+		width: 18px;
+		height: 18px;
 		margin-right: 6px;
 		border-radius: 50%;
 		background: var(--accent);
 		color: var(--on-accent);
-		font-size: 0.75rem;
-		font-weight: 650;
-		font-family: system-ui, sans-serif;
-		line-height: 1;
+		font: 650 11px/18px system-ui, sans-serif;
+		font-variant-numeric: tabular-nums;
+		text-align: center;
+		vertical-align: middle;
+		white-space: nowrap;
 	}
 
 	figure {
