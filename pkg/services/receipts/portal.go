@@ -92,6 +92,9 @@ type portalReceipt struct {
 		InvoiceNumber string      `json:"invoiceNumber"`
 		SDCTime       time.Time   `json:"sdcTime"`
 	} `json:"invoiceResult"`
+	// Journal is the receipt's text as the till printed it, 40 columns,
+	// lines ending in "\r\n".
+	Journal string `json:"journal"`
 }
 
 // transactionRefund marks a refund receipt (0 is a sale).
@@ -183,6 +186,7 @@ func (r portalReceipt) toModel() (models.Receipt, error) {
 		TaxID:         strings.TrimSpace(r.InvoiceRequest.TaxID),
 		Merchant:      strings.TrimSpace(r.InvoiceRequest.BusinessName),
 		Location:      strings.TrimSpace(r.InvoiceRequest.LocationName),
+		Journal:       strings.TrimRight(strings.ReplaceAll(r.Journal, "\r\n", "\n"), "\n"),
 	}
 
 	if out.Merchant == "" || out.InvoiceNumber == "" || out.IssuedAt.IsZero() {

@@ -121,6 +121,8 @@ func New(c *container.Container) (*sienna.Router, error) {
 		api.Get("/expenses/{id}", c.GetExpenseHandler(), auth.Require())
 		api.Put("/expenses/{id}", c.UpdateExpenseHandler(), auth.Require())
 		api.Delete("/expenses/{id}", c.DeleteExpenseHandler(), auth.Require())
+		api.Get("/expenses/{id}/journal", c.ReceiptJournalHandler(), auth.Require())
+		api.Get("/expenses/{id}/journal.pdf", c.ReceiptPDFHandler(), auth.Require())
 		api.Put("/expenses/{id}/group", c.SetExpenseGroupHandler(), auth.Require())
 		api.Put("/expenses/{id}/owner", c.SetExpenseOwnerHandler(), auth.Require())
 		api.Put("/expenses/{id}/split", c.SetExpenseSplitHandler(), auth.Require())

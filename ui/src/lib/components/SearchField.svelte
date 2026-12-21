@@ -2,14 +2,20 @@
 	// The search field in the top bar on a computer: suggestions as you
 	// type (merchants, item names, categories), arrow keys to pick, Enter
 	// to open. Ctrl+K (⌘K) or / puts the cursor in it.
+	//
+	// With full, the Pretraga page (a phone's bottom bar): the field and,
+	// under it, the guide or the suggestions, always showing. What was
+	// typed comes back with Back from a page it opened.
 	import FolderTree from '@lucide/svelte/icons/folders';
 	import Package from '@lucide/svelte/icons/package';
 	import Receipt from '@lucide/svelte/icons/receipt';
 	import Search from '@lucide/svelte/icons/search';
 	import Store from '@lucide/svelte/icons/store';
 	import Tag from '@lucide/svelte/icons/tag';
-	import { goto } from '$app/navigation';
+	import X from '@lucide/svelte/icons/x';
+	import { goto, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
+	import { untrack } from 'svelte';
 	import { ApiError, get } from '#lib/api.ts';
 	import { viewCurrency } from '#lib/view.svelte.ts';
 	import {
@@ -36,7 +42,11 @@
 	// A Mac says ⌘K, everything else Ctrl K.
 	const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
-	let q = $state('');
+	let { full = false }: { full?: boolean } = $props();
+	// Fixed for a field's life: the page one is a page of its own.
+	const fullPage = untrack(() => full);
+
+	let q = $state(fullPage ? (page.state.searchQuery ?? '') : '');
 	let results = $state<SearchResults | null>(null);
 	// What results are for, so an older answer can't replace a newer one.
 	let resultsFor = $state('');
@@ -44,7 +54,7 @@
 	// The server couldn't read the amount (>3000 <1000, =3000 ~2000, …).
 	let unreadable = $state(false);
 	let failed = $state(false);
-	let open = $state(false);
+	let open = $state(fullPage);
 	let activeIndex = $state(0);
 	let input = $state<HTMLInputElement>();
 	let box = $state<HTMLElement>();
@@ -67,7 +77,13 @@
 		panelLeft = left - r.left;
 	}
 	$effect(() => {
-		if (open) place();
+		if (open && !full) place();
+	});
+
+	// The page puts the cursor in the field (on iOS the keyboard waits for
+	// a tap).
+	$effect(() => {
+		if (full) input?.focus();
 	});
 
 	// The panel is showing: the guide, or what was found for the query.
@@ -112,19 +128,22 @@
 		return () => clearTimeout(timer);
 	});
 
-	// A page opening closes the list and clears the field.
+	// A page opening closes the list and clears the field (the page one
+	// goes away with its page).
 	$effect(() => {
 		page.url.href;
-		close(true);
+		if (!full) close(true);
 	});
 
 	function close(clear = false) {
-		open = false;
+		open = full;
 		activeIndex = 0;
 		if (clear) q = '';
 	}
 
 	function choose(href: string) {
+		// Kept with this page's history entry, for Back.
+		if (full) replaceState('', { searchQuery: q });
 		close(true);
 		input?.blur();
 		goto(href);
@@ -145,7 +164,10 @@
 			const href = list[activeIndex]?.href ?? (hasPrice(s) ? undefined : `/items?${new URLSearchParams({ q: s })}`);
 			if (href) choose(href);
 		} else if (e.key === 'Escape') {
-			if (open && q) {
+			if (full) {
+				if (q) q = '';
+				else history.back();
+			} else if (open && q) {
 				e.preventDefault();
 				open = false;
 			} else {
@@ -159,7 +181,7 @@
 	function shortcut(e: KeyboardEvent) {
 		const t = e.target as HTMLElement | null;
 		const typing = !!t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName));
-		if (!input || !opensSearch(e, typing)) return;
+		if (full || !input || !opensSearch(e, typing)) return;
 		// Not when it's hidden (a phone's top bar has no room for it).
 		if (!input.offsetParent) return;
 		e.preventDefault();
@@ -190,23 +212,29 @@
 	}
 
 	function outside(e: PointerEvent) {
-		if (open && box && !box.contains(e.target as Node)) open = false;
+		if (!full && open && box && !box.contains(e.target as Node)) open = false;
 	}
 </script>
 
-<svelte:window onkeydown={shortcut} onresize={() => open && place()} />
+<svelte:window onkeydown={shortcut} onresize={() => open && !full && place()} />
 <svelte:document onpointerdown={outside} />
 
-<div class="search" bind:this={box} role="search">
+<div class="search" class:full bind:this={box} role="search">
 	<!-- With the panel showing, the field widens to it and the two read as
 	     one card: the field its top, the panel the rest. -->
-	<div class="field" class:merged={shown} style:left={shown ? `${panelLeft}px` : undefined} style:width={shown ? `${panelWidth}px` : undefined}>
+	<div
+		class="field"
+		class:merged={shown && !full}
+		style:left={shown && !full ? `${panelLeft}px` : undefined}
+		style:width={shown && !full ? `${panelWidth}px` : undefined}
+	>
 		<Search class="glass" size={18} aria-hidden="true" />
 		<input
 			bind:this={input}
 			bind:value={q}
 			type="search"
-			placeholder="Pretražite prodavce, stavke, iznose…"
+			placeholder={full ? 'Prodavci, stavke, iznosi…' : 'Pretražite prodavce, stavke, iznose…'}
+			enterkeyhint="search"
 			aria-label="Pretraga"
 			aria-describedby={open && !q.trim() ? 'search-guide' : undefined}
 			autocomplete="off"
@@ -221,13 +249,17 @@
 			oninput={() => (open = true)}
 			onkeydown={keydown}
 		/>
-		{#if !q}
+		{#if q && full}
+			<button type="button" class="clear" aria-label="Obriši" onpointerdown={(e) => e.preventDefault()} onclick={() => (q = '')}>
+				<X size={18} aria-hidden="true" />
+			</button>
+		{:else if !q && !full}
 			<kbd aria-hidden="true">{mac ? '⌘K' : 'Ctrl K'}</kbd>
 		{/if}
 	</div>
 
 	{#if open && !q.trim()}
-		<div class="panel card guide" style:left="{panelLeft}px" style:width="{panelWidth}px" id="search-guide" aria-label="Kako se pretražuje">
+		<div class="panel card guide" style:left={full ? undefined : `${panelLeft}px`} style:width={full ? undefined : `${panelWidth}px`} id="search-guide" aria-label="Kako se pretražuje">
 			<div class="cols">
 				<div>
 					<p class="section">Po nazivu</p>
@@ -256,10 +288,10 @@
 				</div>
 			</div>
 
-			<p class="keys"><kbd>↑</kbd><kbd>↓</kbd> biranje · <kbd>Enter</kbd> otvaranje · <kbd>Esc</kbd> zatvaranje</p>
+			{#if !full}<p class="keys"><kbd>↑</kbd><kbd>↓</kbd> biranje · <kbd>Enter</kbd> otvaranje · <kbd>Esc</kbd> zatvaranje</p>{/if}
 		</div>
 	{:else if open && searchable(q)}
-		<div class="panel card" style:left="{panelLeft}px" style:width="{panelWidth}px">
+		<div class="panel card" style:left={full ? undefined : `${panelLeft}px`} style:width={full ? undefined : `${panelWidth}px`}>
 			{#if list.length}
 				<ul id="search-list" role="listbox" aria-label="Predlozi">
 					{#each list as s, i (s.kind + s.href)}
@@ -588,5 +620,72 @@
 		margin: 0;
 		padding: 12px 10px;
 		color: var(--muted);
+	}
+
+	/* The Pretraga page: the field on the page (in the card colours, as on
+	   the card above), the guide or suggestions in a card under it. */
+	.search.full {
+		max-width: none;
+		height: auto;
+		margin: 0;
+	}
+
+	.full .field {
+		height: 44px;
+	}
+
+	.full input {
+		height: 44px;
+		padding-right: 44px;
+		border-color: color-mix(in srgb, var(--text) 18%, transparent);
+		background: color-mix(in srgb, var(--text) 8%, transparent);
+		color: var(--text);
+	}
+
+	.full input:focus-visible {
+		outline-color: var(--accent);
+	}
+
+	.full input::placeholder,
+	.search.full :global(.glass) {
+		color: var(--muted);
+	}
+
+	.clear {
+		position: absolute;
+		right: 4px;
+		top: 50%;
+		transform: translateY(-50%);
+		display: grid;
+		place-items: center;
+		width: 36px;
+		height: 36px;
+		padding: 0;
+		border: 0;
+		border-radius: 999px;
+		background: none;
+		color: var(--muted);
+		cursor: pointer;
+	}
+
+	.full .panel {
+		position: static;
+		margin-top: 12px;
+		max-height: none;
+		overflow: visible;
+		border-top: 1px solid var(--border);
+		border-radius: var(--radius);
+		box-shadow: none;
+	}
+
+	/* Fingers, not a pointer: taller rows. */
+	.full [role='option'] {
+		padding: 11px 10px;
+	}
+
+	@media (max-width: 720px) {
+		.full .guide .cols {
+			grid-template-columns: 1fr;
+		}
 	}
 </style>

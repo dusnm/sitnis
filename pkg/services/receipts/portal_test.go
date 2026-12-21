@@ -60,7 +60,7 @@ const portalJSON = `{
     ]
   },
   "invoiceResult": {"totalAmount": 313.22, "invoiceNumber": "TEST0001-TEST0001-42", "sdcTime": "2026-11-25T18:30:52Z"},
-  "journal": "..."
+  "journal": "=== ФИСКАЛНИ РАЧУН ===\r\nHleb\r\n=== КРАЈ ФИСКАЛНОГ РАЧУНА ===\r\n"
 }`
 
 func TestFetchParsesReceipt(t *testing.T) {
@@ -92,6 +92,10 @@ func TestFetchParsesReceipt(t *testing.T) {
 
 	if len(client.urls) != 1 || client.urls[0] != link {
 		t.Fatalf("requested %v", client.urls)
+	}
+
+	if want := "=== ФИСКАЛНИ РАЧУН ===\nHleb\n=== КРАЈ ФИСКАЛНОГ РАЧУНА ==="; rc.Journal != want {
+		t.Fatalf("journal %q", rc.Journal)
 	}
 }
 

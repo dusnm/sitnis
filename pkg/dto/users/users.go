@@ -199,6 +199,9 @@ type Settings struct {
 	// MenuIcons shows the menu on a computer (a column on the left) as
 	// icons only, without the labels.
 	MenuIcons bool `json:"menu_icons" example:"false"`
+	// PhoneTabs are the pages in a phone's bottom bar, left to right: two
+	// before Skeniraj, two after. The rest are in the "more" menu.
+	PhoneTabs []string `json:"phone_tabs" enums:"home,expenses,search,inbox,stats,obligations,household,files,settings" example:"home,expenses,search,inbox"`
 	// UpdatedAt is when they were last saved; absent for the defaults.
 	UpdatedAt string `json:"updated_at,omitempty" format:"date-time"`
 } //	@name	Settings
@@ -212,6 +215,9 @@ type SettingsRequest struct {
 	Theme string `json:"theme,omitempty" enums:"sitnis,racun,grafit,ponoc,kontrast" example:"sitnis"`
 	// MenuIcons shows the menu on a computer as icons only; left out, false.
 	MenuIcons bool `json:"menu_icons" example:"false"`
+	// PhoneTabs are four different pages for a phone's bottom bar, left to
+	// right; left out (an app from before the choice), the saved ones stay.
+	PhoneTabs []string `json:"phone_tabs,omitempty" enums:"home,expenses,search,inbox,stats,obligations,household,files,settings" example:"home,expenses,search,inbox"`
 } //	@name	SettingsRequest
 
 // Validate implements sienna.Validator.
@@ -233,6 +239,10 @@ func (r SettingsRequest) Validate() error {
 		v.Add("/theme", "must be one of: "+strings.Join(models.Themes, ", "))
 	}
 
+	if r.PhoneTabs != nil && !models.ValidPhoneTabs(r.PhoneTabs) {
+		v.Add("/phone_tabs", "must be 4 different pages of: "+strings.Join(models.PhoneTabs, ", "))
+	}
+
 	return v.Err()
 }
 
@@ -243,12 +253,15 @@ func (r SettingsRequest) Model() models.Settings {
 		theme = models.DefaultTheme
 	}
 
-	return models.Settings{FontSize: r.FontSize, ColorMode: r.ColorMode, Accent: r.Accent, Theme: theme, MenuIcons: r.MenuIcons}
+	out := models.Settings{FontSize: r.FontSize, ColorMode: r.ColorMode, Accent: r.Accent, Theme: theme, MenuIcons: r.MenuIcons}
+	copy(out.PhoneTabs[:], r.PhoneTabs)
+
+	return out
 }
 
 // FromSettings converts settings for an API response.
 func FromSettings(s models.Settings) Settings {
-	out := Settings{FontSize: s.FontSize, ColorMode: s.ColorMode, Accent: s.Accent, Theme: s.Theme, MenuIcons: s.MenuIcons}
+	out := Settings{FontSize: s.FontSize, ColorMode: s.ColorMode, Accent: s.Accent, Theme: s.Theme, MenuIcons: s.MenuIcons, PhoneTabs: s.PhoneTabs[:]}
 	if !s.UpdatedAt.IsZero() {
 		out.UpdatedAt = s.UpdatedAt.UTC().Format(time.RFC3339)
 	}

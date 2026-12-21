@@ -67,12 +67,13 @@ func serve(t *testing.T, svc settings.Service, p auth.Principal, method, body st
 
 type envelope struct {
 	Data struct {
-		FontSize  int    `json:"font_size"`
-		ColorMode string `json:"color_mode"`
-		Accent    string `json:"accent"`
-		Theme     string `json:"theme"`
-		MenuIcons bool   `json:"menu_icons"`
-		UpdatedAt string `json:"updated_at"`
+		FontSize  int      `json:"font_size"`
+		ColorMode string   `json:"color_mode"`
+		Accent    string   `json:"accent"`
+		Theme     string   `json:"theme"`
+		MenuIcons bool     `json:"menu_icons"`
+		PhoneTabs []string `json:"phone_tabs"`
+		UpdatedAt string   `json:"updated_at"`
 	} `json:"data"`
 }
 
@@ -85,11 +86,12 @@ func TestSettings(t *testing.T) {
 		t.Fatalf("GET: %d %s", rec.Code, rec.Body.String())
 	}
 
-	if got.Data.FontSize != 16 || got.Data.ColorMode != "system" || got.Data.Accent != "teal" || got.Data.Theme != "sitnis" || got.Data.MenuIcons || got.Data.UpdatedAt != "" {
+	if got.Data.FontSize != 16 || got.Data.ColorMode != "system" || got.Data.Accent != "teal" || got.Data.Theme != "sitnis" || got.Data.MenuIcons || got.Data.UpdatedAt != "" ||
+		strings.Join(got.Data.PhoneTabs, ",") != "home,expenses,search,inbox" {
 		t.Fatalf("defaults: %s", rec.Body.String())
 	}
 
-	rec = serve(t, svc, user, http.MethodPut, `{"font_size": 20, "color_mode": "light", "accent": "blue", "theme": "racun", "menu_icons": true}`)
+	rec = serve(t, svc, user, http.MethodPut, `{"font_size": 20, "color_mode": "light", "accent": "blue", "theme": "racun", "menu_icons": true, "phone_tabs": ["stats", "home", "files", "inbox"]}`)
 	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &got) != nil {
 		t.Fatalf("PUT: %d %s", rec.Code, rec.Body.String())
 	}
@@ -98,7 +100,7 @@ func TestSettings(t *testing.T) {
 		t.Fatalf("saved: %s", rec.Body.String())
 	}
 
-	if s := svc.stored[user.SessionID]; s.FontSize != 20 || s.Accent != "blue" || s.Theme != "racun" || !s.MenuIcons {
+	if s := svc.stored[user.SessionID]; s.FontSize != 20 || s.Accent != "blue" || s.Theme != "racun" || !s.MenuIcons || s.PhoneTabs != [4]string{"stats", "home", "files", "inbox"} {
 		t.Fatalf("service got %+v", s)
 	}
 
@@ -125,6 +127,9 @@ func TestSettingsErrors(t *testing.T) {
 		{"unknown mode", user, http.MethodPut, `{"font_size": 16, "color_mode": "sepia", "accent": "red"}`, http.StatusUnprocessableEntity, "/color_mode"},
 		{"unknown accent", user, http.MethodPut, `{"font_size": 16, "color_mode": "dark", "accent": "gold"}`, http.StatusUnprocessableEntity, "/accent"},
 		{"unknown theme", user, http.MethodPut, `{"font_size": 16, "color_mode": "dark", "accent": "red", "theme": "solarized"}`, http.StatusUnprocessableEntity, "/theme"},
+		{"three tabs", user, http.MethodPut, `{"font_size": 16, "color_mode": "dark", "accent": "red", "phone_tabs": ["home", "expenses", "inbox"]}`, http.StatusUnprocessableEntity, "/phone_tabs"},
+		{"a tab twice", user, http.MethodPut, `{"font_size": 16, "color_mode": "dark", "accent": "red", "phone_tabs": ["home", "home", "search", "inbox"]}`, http.StatusUnprocessableEntity, "/phone_tabs"},
+		{"unknown tab", user, http.MethodPut, `{"font_size": 16, "color_mode": "dark", "accent": "red", "phone_tabs": ["home", "scan", "search", "inbox"]}`, http.StatusUnprocessableEntity, "/phone_tabs"},
 		{"missing fields", user, http.MethodPut, `{}`, http.StatusUnprocessableEntity, "/font_size"},
 	} {
 		t.Run(c.name, func(t *testing.T) {

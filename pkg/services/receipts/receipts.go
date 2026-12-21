@@ -41,6 +41,10 @@ var (
 	// ErrNotReady means the portal has the receipt but not its items yet,
 	// which usually arrive within minutes; retry soon.
 	ErrNotReady = errors.New("receipt items not on the tax administration portal yet")
+
+	// ErrNoJournal means the portal has the receipt without its printed
+	// text.
+	ErrNoJournal = errors.New("receipt text not on the tax administration portal")
 )
 
 // Expenses records imported receipts; *services/expenses.Service
@@ -57,8 +61,11 @@ type Store interface {
 	// Insert fails with repositories/expenses.ErrDuplicateInvoice for an
 	// invoice number the owner already has.
 	Insert(ctx context.Context, s models.Scope, e models.Expense) error
-	ReceiptURL(ctx context.Context, householdID, id pgtype.UUID) (link string, fetched bool, err error)
+	ReceiptState(ctx context.Context, householdID, id pgtype.UUID) (models.ReceiptState, error)
 	ApplyReceipt(ctx context.Context, householdID, id pgtype.UUID, rc models.Receipt) error
+	// SetJournal stores a fetched receipt's journal alone, its items
+	// (and their categories) left as they are.
+	SetJournal(ctx context.Context, householdID, id pgtype.UUID, journal string) error
 }
 
 // Fetcher checks receipt links and gets a receipt's details from the
@@ -205,9 +212,10 @@ func (s *Service) categorize(ctx context.Context, householdID, expenseID pgtype.
 }
 
 // FetchItems fetches the receipt behind an expense's URL and stores its
-// merchant and items, with item names exactly as printed and categories
-// set automatically where the price lists know the product. Safe to run
-// more than once.
+// merchant, items and journal, with item names exactly as printed and
+// categories set automatically where the price lists know the product.
+// For a receipt with items but no journal (fetched before 1.6.0) it
+// stores only the journal. Safe to run more than once.
 //
 // The link is decoded first, offline: one that doesn't decode is never
 // sent to the portal. The portal's answer must then match the QR code's
@@ -220,34 +228,22 @@ func (s *Service) categorize(ctx context.Context, householdID, expenseID pgtype.
 // (permanent); ErrReceiptNotFound or ErrNotReady (not on the portal yet:
 // retry soon); or ErrPortalUnavailable (retry later).
 func (s *Service) FetchItems(ctx context.Context, householdID, expenseID pgtype.UUID) error {
-	link, fetched, err := s.store.ReceiptURL(ctx, householdID, expenseID)
-	if errors.Is(err, repositories.ErrNotFound) {
-		return ErrNotFound
-	}
-
+	st, err := s.state(ctx, householdID, expenseID)
 	if err != nil {
 		return err
 	}
 
-	switch {
-	case link == "":
-		return ErrNotAReceipt
-	case fetched:
+	if st.Fetched && st.Journal != nil {
 		return nil
 	}
 
-	payload, err := decodeLink(link)
+	rc, err := s.fetch(ctx, st.Link)
 	if err != nil {
 		return err
 	}
 
-	rc, err := s.portal.Fetch(ctx, link)
-	if err != nil {
-		return err
-	}
-
-	if err := matchPayload(payload, rc); err != nil {
-		return err
+	if st.Fetched {
+		return s.setJournal(ctx, householdID, expenseID, rc.Journal)
 	}
 
 	rc.Items = s.categorize(ctx, householdID, expenseID, rc.Items, models.Shop{TaxID: rc.TaxID, Name: rc.Merchant})
@@ -266,4 +262,90 @@ func (s *Service) FetchItems(ctx context.Context, householdID, expenseID pgtype.
 	}
 
 	return nil
+}
+
+// Journal returns the receipt behind an expense as the till printed it,
+// and the link its QR code holds. It's the journal stored with the items;
+// one not stored yet (the jobs haven't caught up) is fetched from the
+// portal, checked against the link's invoice number, total and time, and
+// stored.
+//
+// Errors are ErrNotFound, ErrNotAReceipt, ErrInvalidQR, ErrInvalidReceipt,
+// ErrReceiptNotFound, ErrNoJournal or ErrPortalUnavailable.
+func (s *Service) Journal(ctx context.Context, householdID, expenseID pgtype.UUID) (journal, link string, err error) {
+	st, err := s.state(ctx, householdID, expenseID)
+	if err != nil {
+		return "", "", err
+	}
+
+	if st.Journal != nil && *st.Journal != "" {
+		return *st.Journal, st.Link, nil
+	}
+
+	rc, err := s.fetch(ctx, st.Link)
+	if err != nil {
+		return "", "", err
+	}
+
+	// Stored for next time when the items are; otherwise FetchItems
+	// stores it with them.
+	if st.Fetched {
+		if err := s.setJournal(ctx, householdID, expenseID, rc.Journal); err != nil {
+			return "", "", err
+		}
+	}
+
+	if rc.Journal == "" {
+		return "", "", ErrNoJournal
+	}
+
+	return rc.Journal, st.Link, nil
+}
+
+// state reads a receipt expense's stored details: ErrNotFound for an
+// unknown expense, ErrNotAReceipt for one entered by hand.
+func (s *Service) state(ctx context.Context, householdID, expenseID pgtype.UUID) (models.ReceiptState, error) {
+	st, err := s.store.ReceiptState(ctx, householdID, expenseID)
+	switch {
+	case errors.Is(err, repositories.ErrNotFound):
+		return models.ReceiptState{}, ErrNotFound
+	case err != nil:
+		return models.ReceiptState{}, err
+	case st.Link == "":
+		return models.ReceiptState{}, ErrNotAReceipt
+	}
+
+	return st, nil
+}
+
+// fetch gets the receipt behind link from the portal. The link is decoded
+// first, offline: one that doesn't decode is never sent. The answer must
+// match the QR code's invoice number, total and time.
+func (s *Service) fetch(ctx context.Context, link string) (models.Receipt, error) {
+	payload, err := decodeLink(link)
+	if err != nil {
+		return models.Receipt{}, err
+	}
+
+	rc, err := s.portal.Fetch(ctx, link)
+	if err != nil {
+		return models.Receipt{}, err
+	}
+
+	if err := matchPayload(payload, rc); err != nil {
+		return models.Receipt{}, err
+	}
+
+	return rc, nil
+}
+
+// setJournal stores a fetched receipt's journal alone.
+func (s *Service) setJournal(ctx context.Context, householdID, expenseID pgtype.UUID, journal string) error {
+	err := s.store.SetJournal(ctx, householdID, expenseID, journal)
+	if errors.Is(err, repositories.ErrNotFound) {
+		// Deleted while the portal answered.
+		return ErrNotFound
+	}
+
+	return err
 }

@@ -11,6 +11,20 @@ export interface Prefs {
 	theme: string;
 	/** The menu on a computer (a column on the left) as icons only. */
 	menu_icons: boolean;
+	/** A phone's bottom bar, left to right: two before Skeniraj, two after. */
+	phone_tabs: PhoneTab[];
+}
+
+/** The pages a phone's bottom bar can hold (pkg/models PhoneTabs). */
+export const PHONE_TABS = ['home', 'expenses', 'search', 'inbox', 'stats', 'obligations', 'household', 'files', 'settings'] as const;
+export type PhoneTab = (typeof PHONE_TABS)[number];
+/** How many: two on each side of Skeniraj. */
+export const PHONE_TAB_COUNT = 4;
+export const DEFAULT_PHONE_TABS: PhoneTab[] = ['home', 'expenses', 'search', 'inbox'];
+
+/** Whether tabs are four different pages a bar can hold. */
+export function validPhoneTabs(tabs: unknown): tabs is PhoneTab[] {
+	return Array.isArray(tabs) && tabs.length === PHONE_TAB_COUNT && tabs.every((t, i) => PHONE_TABS.includes(t) && tabs.indexOf(t) === i);
 }
 
 export interface Accent {
@@ -151,7 +165,14 @@ export const MAX_FONT = 22;
 export const FONT_SIZES = Array.from({ length: MAX_FONT - MIN_FONT + 1 }, (_, i) => MIN_FONT + i);
 export const COLOR_MODES: ColorMode[] = ['dark', 'light', 'system'];
 
-export const DEFAULTS: Prefs = { font_size: 16, color_mode: 'system', accent: 'teal', theme: 'sitnis', menu_icons: false };
+export const DEFAULTS: Prefs = {
+	font_size: 16,
+	color_mode: 'system',
+	accent: 'teal',
+	theme: 'sitnis',
+	menu_icons: false,
+	phone_tabs: DEFAULT_PHONE_TABS
+};
 
 export const COOKIE = 'sitnis_ui';
 
@@ -163,21 +184,26 @@ export function sanitize(p: Partial<Prefs>): Prefs {
 		color_mode: COLOR_MODES.includes(p.color_mode as ColorMode) ? (p.color_mode as ColorMode) : DEFAULTS.color_mode,
 		accent: ACCENTS.some((a) => a.name === p.accent) ? (p.accent as string) : DEFAULTS.accent,
 		theme: THEMES.some((t) => t.name === p.theme) ? (p.theme as string) : DEFAULTS.theme,
-		menu_icons: p.menu_icons === true
+		menu_icons: p.menu_icons === true,
+		phone_tabs: validPhoneTabs(p.phone_tabs) ? [...p.phone_tabs] : [...DEFAULT_PHONE_TABS]
 	};
 }
 
-/** The cookie's value, e.g. "16.system.teal.sitnis.labels" ("icons" for icons only). */
+/**
+ * The cookie's value, e.g. "16.system.teal.sitnis.labels.home-expenses-search-inbox"
+ * ("icons" for icons only; the phone's bottom bar last).
+ */
 export function formatCookie(p: Prefs): string {
-	return `${p.font_size}.${p.color_mode}.${p.accent}.${p.theme}.${p.menu_icons ? 'icons' : 'labels'}`;
+	return `${p.font_size}.${p.color_mode}.${p.accent}.${p.theme}.${p.menu_icons ? 'icons' : 'labels'}.${p.phone_tabs.join('-')}`;
 }
 
 /**
  * Reads the preferences from a Cookie header (document.cookie). An older
- * cookie may end before the theme or the menu: the defaults for those.
+ * cookie may end before the theme, the menu or the bottom bar: the
+ * defaults for those.
  */
 export function parseCookie(cookies: string): Prefs {
-	const m = cookies.match(/(?:^|;\s*)sitnis_ui=(\d+)\.([a-z]+)\.([a-z]+)(?:\.([a-z]+))?(?:\.([a-z]+))?/);
+	const m = cookies.match(/(?:^|;\s*)sitnis_ui=(\d+)\.([a-z]+)\.([a-z]+)(?:\.([a-z]+))?(?:\.([a-z]+))?(?:\.([a-z-]+))?/);
 	if (!m) return { ...DEFAULTS };
 
 	return sanitize({
@@ -185,7 +211,8 @@ export function parseCookie(cookies: string): Prefs {
 		color_mode: m[2] as ColorMode,
 		accent: m[3],
 		theme: m[4],
-		menu_icons: m[5] === 'icons'
+		menu_icons: m[5] === 'icons',
+		phone_tabs: m[6]?.split('-') as PhoneTab[] | undefined
 	});
 }
 

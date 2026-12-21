@@ -527,13 +527,14 @@ type PushDevice struct {
 
 // DeviceSettings are a device's display settings.
 type DeviceSettings struct {
-	DeviceID  string `json:"device_id"`
-	FontSize  int    `json:"font_size"`
-	ColorMode string `json:"color_mode"`
-	Accent    string `json:"accent"`
-	Theme     string `json:"theme"`
-	MenuIcons bool   `json:"menu_icons"`
-	UpdatedAt string `json:"updated_at"`
+	DeviceID  string   `json:"device_id"`
+	FontSize  int      `json:"font_size"`
+	ColorMode string   `json:"color_mode"`
+	Accent    string   `json:"accent"`
+	Theme     string   `json:"theme"`
+	MenuIcons bool     `json:"menu_icons"`
+	PhoneTabs []string `json:"phone_tabs"`
+	UpdatedAt string   `json:"updated_at"`
 }
 
 func devicesOf(d repo.Data) Devices {
@@ -548,7 +549,7 @@ func devicesOf(d repo.Data) Devices {
 	}
 	for _, s := range d.Settings {
 		out.Settings = append(out.Settings, DeviceSettings{
-			DeviceID: id(s.DeviceID), FontSize: s.FontSize, ColorMode: s.ColorMode, Accent: s.Accent, Theme: s.Theme, MenuIcons: s.MenuIcons, UpdatedAt: stamp(s.UpdatedAt),
+			DeviceID: id(s.DeviceID), FontSize: s.FontSize, ColorMode: s.ColorMode, Accent: s.Accent, Theme: s.Theme, MenuIcons: s.MenuIcons, PhoneTabs: s.PhoneTabs, UpdatedAt: stamp(s.UpdatedAt),
 		})
 	}
 

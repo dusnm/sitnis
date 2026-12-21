@@ -22,8 +22,10 @@ import (
 type fakeStore struct {
 	link      string
 	fetched   bool
+	journal   *string
 	err       error
 	applied   *models.Receipt
+	journaled *string
 	inserted  []models.Expense
 	insertErr error
 }
@@ -38,9 +40,16 @@ func (f *fakeStore) Insert(_ context.Context, _ models.Scope, e models.Expense) 
 	return nil
 }
 
-func (f *fakeStore) ReceiptURL(context.Context, pgtype.UUID, pgtype.UUID) (string, bool, error) {
-	return f.link, f.fetched, f.err
+func (f *fakeStore) ReceiptState(context.Context, pgtype.UUID, pgtype.UUID) (models.ReceiptState, error) {
+	return models.ReceiptState{Link: f.link, Fetched: f.fetched, Journal: f.journal}, f.err
 }
+
+func (f *fakeStore) SetJournal(_ context.Context, _, _ pgtype.UUID, journal string) error {
+	f.journaled = &journal
+	return nil
+}
+
+func ptr(s string) *string { return &s }
 
 func (f *fakeStore) ApplyReceipt(_ context.Context, _, _ pgtype.UUID, rc models.Receipt) error {
 	f.applied = &rc
@@ -66,15 +75,28 @@ func TestFetchItems(t *testing.T) {
 	p := validPayload()
 	link, rc := p.link(), p.receipt()
 
+	rc.Journal = "=== ФИСКАЛНИ РАЧУН ==="
 	store, portal := &fakeStore{link: link}, &fakePortal{rc: rc}
-	if err := New(nil, store, portal, nil, nil, nil).FetchItems(ctx, owner, id); err != nil || store.applied == nil || store.applied.Merchant != "P" {
+	if err := New(nil, store, portal, nil, nil, nil).FetchItems(ctx, owner, id); err != nil || store.applied == nil || store.applied.Merchant != "P" ||
+		store.applied.Journal != rc.Journal {
 		t.Fatalf("FetchItems = %v, applied %+v", err, store.applied)
 	}
 
-	// Already fetched: nothing to do, the portal isn't called.
+	// Already fetched, journal and all: nothing to do, the portal isn't
+	// called. A journal the portal didn't have ("") counts.
+	for _, j := range []string{rc.Journal, ""} {
+		store, portal = &fakeStore{link: link, fetched: true, journal: ptr(j)}, &fakePortal{rc: rc}
+		if err := New(nil, store, portal, nil, nil, nil).FetchItems(ctx, owner, id); err != nil || portal.calls != 0 {
+			t.Fatalf("already fetched: %v, %d calls", err, portal.calls)
+		}
+	}
+
+	// Fetched before journals were stored: the journal alone is, the
+	// items (and their categories) left as they are.
 	store, portal = &fakeStore{link: link, fetched: true}, &fakePortal{rc: rc}
-	if err := New(nil, store, portal, nil, nil, nil).FetchItems(ctx, owner, id); err != nil || portal.calls != 0 {
-		t.Fatalf("already fetched: %v, %d calls", err, portal.calls)
+	if err := New(nil, store, portal, nil, nil, nil).FetchItems(ctx, owner, id); err != nil || store.applied != nil ||
+		store.journaled == nil || *store.journaled != rc.Journal {
+		t.Fatalf("catching up: %v, applied %+v, journal %v", err, store.applied, store.journaled)
 	}
 
 	for name, c := range map[string]struct {
@@ -100,6 +122,55 @@ func TestFetchItems(t *testing.T) {
 	err := New(nil, store, portal, nil, nil, nil).FetchItems(ctx, owner, id)
 	if !errors.Is(err, ErrNotReady) || store.applied == nil || store.applied.Merchant != "P" || len(store.applied.Items) != 0 {
 		t.Fatalf("no items yet: %v, applied %+v", err, store.applied)
+	}
+}
+
+func TestJournal(t *testing.T) {
+	ctx := t.Context()
+	household, id := models.NewID(), models.NewID()
+	p := validPayload()
+	link, rc := p.link(), p.receipt()
+	rc.Journal = "=== ФИСКАЛНИ РАЧУН ===\n=== КРАЈ ФИСКАЛНОГ РАЧУНА ==="
+
+	// Stored: the portal isn't asked.
+	store, portal := &fakeStore{link: link, fetched: true, journal: ptr("stored")}, &fakePortal{rc: rc}
+	if journal, got, err := New(nil, store, portal, nil, nil, nil).Journal(ctx, household, id); err != nil || journal != "stored" || got != link || portal.calls != 0 {
+		t.Fatalf("stored: %q, %q, %v, %d calls", journal, got, err, portal.calls)
+	}
+
+	// Not stored yet: from the portal, and stored for next time once the
+	// items are (FetchItems stores it with them otherwise).
+	for _, fetched := range []bool{false, true} {
+		store := &fakeStore{link: link, fetched: fetched}
+		journal, got, err := New(nil, store, &fakePortal{rc: rc}, nil, nil, nil).Journal(ctx, household, id)
+		if err != nil || journal != rc.Journal || got != link || (store.journaled != nil) != fetched {
+			t.Fatalf("fetched %v: %q, %q, %v, stored %v", fetched, journal, got, err, store.journaled)
+		}
+	}
+
+	// The portal's answer must be this receipt's.
+	other := rc
+	other.Total++
+	if _, _, err := New(nil, &fakeStore{link: link}, &fakePortal{rc: other}, nil, nil, nil).Journal(ctx, household, id); !errors.Is(err, ErrInvalidReceipt) {
+		t.Errorf("another receipt: %v", err)
+	}
+
+	bare := rc
+	bare.Journal = ""
+	for name, c := range map[string]struct {
+		store  *fakeStore
+		portal *fakePortal
+		want   error
+	}{
+		"manual expense": {&fakeStore{}, &fakePortal{}, ErrNotAReceipt},
+		"unknown":        {&fakeStore{err: repositories.ErrNotFound}, &fakePortal{}, ErrNotFound},
+		"portal down":    {&fakeStore{link: link}, &fakePortal{err: ErrPortalUnavailable}, ErrPortalUnavailable},
+		"not on portal":  {&fakeStore{link: link}, &fakePortal{err: ErrReceiptNotFound}, ErrReceiptNotFound},
+		"no text":        {&fakeStore{link: link}, &fakePortal{rc: bare}, ErrNoJournal},
+	} {
+		if _, _, err := New(nil, c.store, c.portal, nil, nil, nil).Journal(ctx, household, id); !errors.Is(err, c.want) {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }
 

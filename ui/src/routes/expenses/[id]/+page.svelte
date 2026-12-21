@@ -1,6 +1,9 @@
 <script lang="ts">
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import CalendarClock from '@lucide/svelte/icons/calendar-clock';
+	import Printer from '@lucide/svelte/icons/printer';
+	import FileDown from '@lucide/svelte/icons/file-down';
+	import { saveFile } from '#lib/files.ts';
 	import Repeat from '@lucide/svelte/icons/repeat';
 	import Split from '@lucide/svelte/icons/split';
 	import X from '@lucide/svelte/icons/x';
@@ -9,9 +12,12 @@
 	import SplitDialog from '#lib/components/SplitDialog.svelte';
 	import { ask } from '#lib/dialog.svelte.ts';
 	import Skeleton from '#lib/components/Skeleton.svelte';
+	import ReceiptPrint from '#lib/components/ReceiptPrint.svelte';
+	import { isPortalLink } from '#lib/receiptPrint.ts';
+	import QRCode from 'qrcode';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { onDestroy } from 'svelte';
+	import { onDestroy, tick } from 'svelte';
 	import { del, get, patch, put } from '#lib/api.ts';
 	import CategorySelect from '#lib/components/CategorySelect.svelte';
 	import GroupSelect from '#lib/components/GroupSelect.svelte';
@@ -70,6 +76,53 @@
 	});
 
 	onDestroy(() => clearTimeout(timer));
+
+	// Printing the fiscal receipt (proof of purchase, e.g. for a warranty
+	// claim): its text from the portal, its QR code drawn from the link.
+	let printed = $state<{ journal: string; qr: string } | null>(null);
+	let printing = $state(false);
+
+	async function printReceipt() {
+		if (!expense) return;
+		printing = true;
+		error = '';
+		try {
+			const { data } = await get<{ journal: string; url: string }>(`/expenses/${expense.id}/journal`);
+			// Low error correction: the fewest, largest modules for this
+			// long link, as easy to scan as a printed code gets.
+			const qr = await QRCode.toString(data.url, { type: 'svg', margin: 0, errorCorrectionLevel: 'L' });
+			printed = { journal: data.journal, qr };
+			await tick();
+			// The receipt's Cyrillic letters, before the dialog draws the page.
+			await document.fonts.load("400 12px 'IBM Plex Mono'", 'ФИСКАЛНИ РАЧУН');
+			const html = document.documentElement;
+			html.classList.add('printing-receipt');
+			addEventListener('afterprint', () => html.classList.remove('printing-receipt'), { once: true });
+			window.print();
+		} catch (err) {
+			error = message(err);
+		} finally {
+			printing = false;
+		}
+	}
+
+	// The same copy as a PDF, laid out by the server, to keep or send.
+	let savingPDF = $state(false);
+
+	async function saveReceiptPDF() {
+		if (!expense) return;
+		savingPDF = true;
+		error = '';
+		try {
+			const { data } = await get<Blob>(`/expenses/${expense.id}/journal.pdf`, { blob: true });
+			const name = `fiskalni-racun-${expense.invoice_number || expense.id}.pdf`;
+			saveFile(new File([data], name, { type: 'application/pdf' }));
+		} catch (err) {
+			error = message(err);
+		} finally {
+			savingPDF = false;
+		}
+	}
 
 	async function setCategory(itemID: string, categoryID: string) {
 		saving = itemID;
@@ -283,7 +336,7 @@
 			</div>
 		{/if}
 
-		{#if (!expense.split && canSplit) || (!expense.plan && canPlan)}
+		{#if (!expense.split && canSplit) || (!expense.plan && canPlan) || isPortalLink(expense.url)}
 			<div class="row">
 				{#if !expense.split && canSplit}
 					<button class="btn small iconic" onclick={() => (splitting = true)}><Split size={16} aria-hidden="true" /> Podeli račun</button>
@@ -292,6 +345,17 @@
 					<button class="btn small iconic" onclick={() => openPlan()}
 						><CalendarClock size={16} aria-hidden="true" /> Plaćeno na rate</button
 					>
+				{/if}
+				<!-- A copy of the fiscal receipt, e.g. as proof of purchase for a warranty claim. -->
+				{#if isPortalLink(expense.url)}
+					<button class="btn small iconic" onclick={printReceipt} disabled={printing}>
+						<Printer size={16} aria-hidden="true" />
+						{printing ? 'Pripremam račun…' : 'Štampaj račun'}
+					</button>
+					<button class="btn small iconic" onclick={saveReceiptPDF} disabled={savingPDF}>
+						<FileDown size={16} aria-hidden="true" />
+						{savingPDF ? 'Pripremam PDF…' : 'Sačuvaj PDF'}
+					</button>
 				{/if}
 			</div>
 		{/if}
@@ -369,6 +433,7 @@
 		{#if !expense.invoice_number}<a class="btn" href={`/expenses/${expense.id}/edit`}>Izmeni</a>{/if}
 		<button class="btn danger" onclick={remove}>Obriši</button>
 	</div>
+	{#if printed}<ReceiptPrint journal={printed.journal} qr={printed.qr} />{/if}
 	<SplitDialog
 		open={splitting}
 		{expense}

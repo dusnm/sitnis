@@ -752,22 +752,43 @@ func (r *Repository) Delete(ctx context.Context, householdID, id pgtype.UUID) er
 	return nil
 }
 
-// ReceiptURL returns the verification link of a receipt expense and
-// whether its items were already fetched. A manual expense has no link
-// (""). Unknown expenses give repositories.ErrNotFound.
-func (r *Repository) ReceiptURL(ctx context.Context, householdID, id pgtype.UUID) (string, bool, error) {
-	var link pgtype.Text
-	var fetched bool
+// ReceiptState returns a receipt expense's verification link, whether its
+// items were already fetched, and its stored journal. A manual expense
+// has no link (""). Unknown expenses give repositories.ErrNotFound.
+func (r *Repository) ReceiptState(ctx context.Context, householdID, id pgtype.UUID) (models.ReceiptState, error) {
+	var link, journal pgtype.Text
+	var out models.ReceiptState
 
 	err := r.db.QueryRow(ctx, `
-		SELECT e.url, EXISTS (SELECT 1 FROM expense_items i WHERE i.expense_id = e.id)
+		SELECT e.url, EXISTS (SELECT 1 FROM expense_items i WHERE i.expense_id = e.id), e.journal
 		FROM expenses e WHERE e.id = $1 AND e.household_id = $2`, id, householdID).
-		Scan(&link, &fetched)
+		Scan(&link, &out.Fetched, &journal)
 	if err != nil {
-		return "", false, repositories.NotFound(err)
+		return models.ReceiptState{}, repositories.NotFound(err)
 	}
 
-	return link.String, fetched, nil
+	out.Link = link.String
+	if journal.Valid {
+		out.Journal = &journal.String
+	}
+
+	return out, nil
+}
+
+// SetJournal stores a receipt expense's journal ("" when the portal had
+// none), leaving its items as they are. Unknown expenses give
+// repositories.ErrNotFound.
+func (r *Repository) SetJournal(ctx context.Context, householdID, id pgtype.UUID, journal string) error {
+	tag, err := r.db.Exec(ctx, `UPDATE expenses SET journal = $3 WHERE id = $1 AND household_id = $2`, id, householdID, journal)
+	if err != nil {
+		return err
+	}
+
+	if tag.RowsAffected() == 0 {
+		return repositories.ErrNotFound
+	}
+
+	return nil
 }
 
 // ApplyReceipt stores what the portal says about a receipt expense: the
@@ -780,10 +801,10 @@ func (r *Repository) ApplyReceipt(ctx context.Context, householdID, id pgtype.UU
 		err := tx.QueryRow(ctx, `
 			UPDATE expenses SET tax_id = NULLIF($3, ''), merchant = $4, location = NULLIF($5, ''),
 				category_group_id = CASE WHEN $6 THEN NULL ELSE category_group_id END,
-				payment_methods = $7
+				payment_methods = $7, journal = $8
 			WHERE id = $1 AND household_id = $2
 			RETURNING owner_id`,
-			id, householdID, rc.TaxID, rc.Merchant, rc.Location, len(rc.Items) > 0, rc.PaymentMethods).Scan(&owner)
+			id, householdID, rc.TaxID, rc.Merchant, rc.Location, len(rc.Items) > 0, rc.PaymentMethods, rc.Journal).Scan(&owner)
 		if err != nil {
 			return repositories.NotFound(err)
 		}
@@ -803,14 +824,15 @@ func (r *Repository) ApplyReceipt(ctx context.Context, householdID, id pgtype.UU
 }
 
 // PendingReceipts lists receipt expenses (with a verification link) that
-// have no items yet, oldest first, across all households: the work for
-// the receipt background jobs.
+// have no items yet, oldest first, then those fetched without their
+// journal (before 1.6.0 it wasn't stored), across all households: the
+// work for the receipt background jobs.
 func (r *Repository) PendingReceipts(ctx context.Context, limit int) ([]models.ReceiptRef, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT e.household_id, e.id FROM expenses e
-		WHERE e.url IS NOT NULL
-		  AND NOT EXISTS (SELECT 1 FROM expense_items i WHERE i.expense_id = e.id)
-		ORDER BY e.id
+		CROSS JOIN LATERAL (SELECT NOT EXISTS (SELECT 1 FROM expense_items i WHERE i.expense_id = e.id) AS no_items) x
+		WHERE e.url IS NOT NULL AND (x.no_items OR e.journal IS NULL)
+		ORDER BY x.no_items DESC, e.id
 		LIMIT $1`, limit)
 	if err != nil {
 		return nil, err

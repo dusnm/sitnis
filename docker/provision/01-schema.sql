@@ -174,6 +174,11 @@ CREATE TABLE user_settings (
                 CHECK (theme IN ('sitnis', 'racun', 'grafit', 'ponoc', 'kontrast')),
     -- The menu on a computer (a column on the left) as icons only.
     menu_icons  boolean NOT NULL DEFAULT false,
+    -- A phone's bottom bar, left to right around Skeniraj (pkg/models
+    -- PhoneTabs); the rest are in the top bar's "more" menu.
+    phone_tabs  text[] NOT NULL DEFAULT '{home,expenses,search,inbox}'
+                CHECK (cardinality(phone_tabs) = 4 AND phone_tabs <@
+                       '{home,expenses,search,inbox,stats,obligations,household,files,settings}'::text[]),
     updated_at  timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (user_id, device_id)
 );
@@ -346,6 +351,12 @@ CREATE TABLE expenses (
     subscription_id     uuid REFERENCES subscriptions (id) ON DELETE SET NULL,
     subscription_due_on date,
     UNIQUE (subscription_id, subscription_due_on),
+    -- The receipt as the till printed it (the portal's journal, lines
+    -- separated by \n, without the QR code), for printing a copy. Stored
+    -- with the items; '' when the portal had none; NULL for manual
+    -- entries, receipts not fetched yet, and receipts fetched before
+    -- 1.6.0, until the receipt jobs catch up.
+    journal         text,
     -- Unique per owner, so joining a household never conflicts; imports
     -- also refuse an invoice the household already has.
     UNIQUE (owner_id, invoice_number),

@@ -129,6 +129,11 @@ var rules = []rule{
 	{notifications.ErrPushDisabled, http.StatusConflict, "Push notifications are not set up on this server.", "push_disabled"},
 
 	{receipts.ErrPortalUnavailable, http.StatusServiceUnavailable, "The Tax Administration portal is unavailable; try again later.", "portal_unavailable"},
+	{receipts.ErrNotFound, http.StatusNotFound, "The expense was not found.", ""},
+	{receipts.ErrNotAReceipt, http.StatusUnprocessableEntity, "The expense was entered by hand; it has no fiscal receipt.", "not_a_receipt"},
+	{receipts.ErrReceiptNotFound, http.StatusNotFound, "The Tax Administration portal doesn't have this receipt yet.", "receipt_not_on_portal"},
+	{receipts.ErrNoJournal, http.StatusNotFound, "The Tax Administration portal has no text for this receipt.", "no_journal"},
+	{receipts.ErrInvalidReceipt, http.StatusBadGateway, "The Tax Administration portal's copy of this receipt can't be used.", "invalid_portal_receipt"},
 }
 
 // Map converts err to a sienna HTTP error. nil, errors that already are

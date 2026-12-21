@@ -2,6 +2,7 @@
 	import Monitor from '@lucide/svelte/icons/monitor';
 	import Moon from '@lucide/svelte/icons/moon';
 	import Sun from '@lucide/svelte/icons/sun';
+	import PhoneBarPicker from './PhoneBarPicker.svelte';
 	import { ACCENTS, FONT_SIZES, MAX_FONT, MIN_FONT, THEMES, type ColorMode } from '#lib/prefs.ts';
 	import { saving, settings, update } from '#lib/settings.svelte.ts';
 	import { put } from '#lib/api.ts';
@@ -174,6 +175,11 @@
 		</div>
 	</div>
 
+	<!-- Only where the bottom bar is: a phone, or a narrow window. -->
+	<div class="group phone-bar">
+		<PhoneBarPicker />
+	</div>
+
 	<div class="group">
 		<h3 id="currency-label">Valuta prikaza</h3>
 		<div class="row currency">
@@ -236,6 +242,12 @@
 
 	.group + .group {
 		margin-top: 22px;
+	}
+
+	@media (min-width: 721px) {
+		.phone-bar {
+			display: none;
+		}
 	}
 
 	.currency select {

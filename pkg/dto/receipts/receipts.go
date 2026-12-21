@@ -46,3 +46,13 @@ func (r ImportRequest) Validate() error {
 
 	return v.Err()
 }
+
+// Journal is a fiscal receipt as the till printed it, in GET
+// /api/v1/expenses/{id}/journal: to print a copy with its QR code.
+type Journal struct {
+	// Journal is the receipt's text, 40 columns a line, lines separated
+	// by "\n"; Cyrillic as printed. The QR code isn't in it.
+	Journal string `json:"journal" example:"============ ФИСКАЛНИ РАЧУН ============\n..."`
+	// URL is the verification link the receipt's QR code holds.
+	URL string `json:"url" example:"https://suf.purs.gov.rs/v/?vl=A1o4WENF..."`
+} //	@name	ReceiptJournal

@@ -18,6 +18,8 @@
 	import { farewell } from '#lib/account.ts';
 	import { loadHousehold, loadMe, session, signOut } from '#lib/session.svelte.ts';
 	import { apply, loadSettings, settings, update } from '#lib/settings.svelte.ts';
+	import { PHONE_TABS } from '#lib/prefs.ts';
+	import { PHONE_PLACES, type Place } from '#lib/phoneTabs.ts';
 	import { clearPhotos } from '#lib/avatars.ts';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
@@ -30,19 +32,19 @@
 	import { showSecondary, view } from '#lib/view.svelte.ts';
 	import { setLucideProps } from '@lucide/svelte/context';
 	import Bell from '@lucide/svelte/icons/bell';
-	import CalendarClock from '@lucide/svelte/icons/calendar-clock';
-	import ChartColumn from '@lucide/svelte/icons/chart-column';
+	import AppWindow from '@lucide/svelte/icons/app-window';
 	import EllipsisVertical from '@lucide/svelte/icons/ellipsis-vertical';
-	import Folder from '@lucide/svelte/icons/folder';
-	import LayoutGrid from '@lucide/svelte/icons/layout-grid';
+	import Info from '@lucide/svelte/icons/info';
+	import ReceiptText from '@lucide/svelte/icons/receipt-text';
+	import Repeat from '@lucide/svelte/icons/repeat';
+	import LogOut from '@lucide/svelte/icons/log-out';
+	import Server from '@lucide/svelte/icons/server';
+	import ShieldCheck from '@lucide/svelte/icons/shield-check';
 	import Plus from '@lucide/svelte/icons/plus';
-	import Receipt from '@lucide/svelte/icons/receipt';
 	import ScanQrCode from '@lucide/svelte/icons/scan-qr-code';
 	import PanelLeftClose from '@lucide/svelte/icons/panel-left-close';
 	import PanelLeftOpen from '@lucide/svelte/icons/panel-left-open';
-	import Settings from '@lucide/svelte/icons/settings';
 	import SearchField from '#lib/components/SearchField.svelte';
-	import Users from '@lucide/svelte/icons/users';
 
 	let { children } = $props();
 
@@ -181,30 +183,26 @@
 	// than its default.
 	setLucideProps({ strokeWidth: 1.8 });
 
-	const tabs = [
-		{ href: '/home', label: 'Početna', icon: LayoutGrid },
-		// Stavke (/items) and Kategorije (/categories) are its other views.
-		{ href: '/expenses', also: ['/items', '/categories'], label: 'Troškovi', icon: Receipt },
-		{ href: '/scan', label: 'Skeniraj', icon: ScanQrCode },
-		{ href: '/stats', label: 'Statistika', icon: ChartColumn }
-	];
+	const P = PHONE_PLACES;
+	const tabs = [P.home, P.expenses, { href: '/scan', label: 'Skeniraj', icon: ScanQrCode }, P.stats];
 
-	// The other pages: under the tabs in the menu on the left, and in the
-	// top bar's "more" menu on a phone. Podešavanja last, at the bottom of
-	// the column.
-	const pages = [
-		{ href: '/obligations', label: 'Obaveze', icon: CalendarClock },
-		{ href: '/household', label: 'Domaćinstvo', icon: Users },
-		{ href: '/files', label: 'Datoteke', icon: Folder }
-	];
-	const settingsPage = { href: '/settings', label: 'Podešavanja', icon: Settings };
+	// The other pages: under the tabs in the menu on the left (Podešavanja
+	// last, at the bottom of the column). A phone has those it can't fit
+	// in its bottom bar in the top bar's "more" menu.
+	const pages = [P.obligations, P.household, P.files];
+	const settingsPage = P.settings;
 
-	// The phone's bottom bar: the tabs with Skeniraj in the middle as a
-	// raised round button, and the inbox (the header's bell on desktop) last.
-	const phoneTabs = $derived([
-		...tabs.map((t) => ({ ...t, main: t.href === '/scan', inbox: false })),
-		{ href: '/inbox', label: 'Obaveštenja', icon: Bell, main: false, inbox: true }
-	]);
+	// The phone's bottom bar: the four chosen, with Skeniraj in the middle
+	// as a raised round button.
+	const scanTab = { ...tabs[2], main: true, inbox: false };
+	const phoneTabs = $derived.by(() => {
+		const chosen = settings.phone_tabs.map((t) => ({ ...PHONE_PLACES[t], main: false, inbox: t === 'inbox' }));
+		return [...chosen.slice(0, 2), scanTab, ...chosen.slice(2)];
+	});
+
+	// The rest are in the top bar's "more" menu, Podešavanja last.
+	const morePages = $derived(PHONE_TABS.filter((t) => !settings.phone_tabs.includes(t)).map((t) => ({ ...PHONE_PLACES[t], inbox: t === 'inbox' })));
+	const inboxInMore = $derived(!settings.phone_tabs.includes('inbox'));
 
 	const under = (href: string) => page.url.pathname === href || page.url.pathname.startsWith(href + '/');
 	const active = (t: { href: string; also?: string[] }) => under(t.href) || !!t.also?.some(under);
@@ -239,22 +237,45 @@
 
 	let userMenu = $state<HTMLElement>();
 	let moreMenu = $state<HTMLElement>();
+	let addMenu = $state<HTMLElement>();
+	let addOpen = $state(false);
+
+	// Dodaj's menu.
+	const addPages = [
+		{ href: '/expenses/new', label: 'Račun, ručno', icon: ReceiptText },
+		{ href: '/obligations/subscriptions/new', label: 'Pretplata', icon: Repeat }
+	];
 
 	// The top bar's height: the menu on the left (on a computer) sticks
 	// right under it.
 	let topHeight = $state(61);
+
+	// On a computer the search is centred in the bar, the logo's side as
+	// wide as the tools' side, so the room on its left and right is the
+	// same. Where that leaves it narrower than MIN_SEARCH, it moves off
+	// centre instead, the same room on both sides of it.
+	const MIN_SEARCH = 240;
+	const SEARCH_GAP = 24;
+	let barWidth = $state(0);
+	let brandWidth = $state(0);
+	let toolsWidth = $state(0);
+	const sideWidth = $derived(Math.max(brandWidth, toolsWidth));
+	// The bar's padding is 16px a side (var(--space) on a computer).
+	const centred = $derived(barWidth - 32 - 2 * (sideWidth + SEARCH_GAP) >= MIN_SEARCH);
 
 	// The avatar and "more" menus close on a click or tap anywhere outside
 	// them, on Escape, and when a page opens.
 	function outside(e: PointerEvent) {
 		if (menuOpen && userMenu && !userMenu.contains(e.target as Node)) menuOpen = false;
 		if (moreOpen && moreMenu && !moreMenu.contains(e.target as Node)) moreOpen = false;
+		if (addOpen && addMenu && !addMenu.contains(e.target as Node)) addOpen = false;
 	}
 
 	function escape(e: KeyboardEvent) {
 		if (e.key !== 'Escape') return;
 		menuOpen = false;
 		moreOpen = false;
+		addOpen = false;
 	}
 
 	// The menu on the left, wide (with names) or narrow (icons only), per
@@ -279,6 +300,7 @@
 		page.url.pathname;
 		menuOpen = false;
 		moreOpen = false;
+		addOpen = false;
 	});
 </script>
 
@@ -297,12 +319,12 @@
 {#if session.signedIn && !isPublic && !isMail && !gated}
 <div class="shell" style:--top-h={`${topHeight}px`}>
 	<header class="top" bind:clientHeight={topHeight}>
-		<div class="inner">
-			<a class="brand" href="/home" aria-label="Sitniš"><img class="logo" src="/favicon.svg" alt="" width="28" height="28" /> <span class="brand-name">Sitniš<span class="version">{appVersion ? `v${appVersion}` : 'razvojna verzija'}</span></span></a>
+		<div class="inner" class:centred bind:clientWidth={barWidth} style:--side="{sideWidth}px">
+			<a class="brand" href="/home" aria-label="Sitniš" bind:clientWidth={brandWidth}><img class="logo" src="/favicon.svg" alt="" width="40" height="40" /> <span class="brand-name">Sitniš<span class="version">{appVersion ? `v${appVersion}` : 'razvojna verzija'}</span></span></a>
 			<div class="find">
 				<SearchField />
 			</div>
-			<div class="tools">
+			<div class="tools" bind:clientWidth={toolsWidth}>
 			{#if profile.data?.secondary_currency}
 				{@const primary = profile.data.currency}
 				{@const secondary = profile.data.secondary_currency}
@@ -311,32 +333,25 @@
 					<button type="button" aria-pressed={view.secondary} title={`Iznosi u ${secondary}`} onclick={() => showSecondary(true)}>{secondary}</button>
 				</div>
 			{/if}
-			<a class="round add" href="/expenses/new" class:active={under('/expenses/new')} aria-label="Dodaj ručno" title="Dodaj ručno">
-				<Plus size={22} aria-hidden="true" />
-				<span class="add-label" aria-hidden="true">Dodaj</span>
-			</a>
-			<a class="round bell" href="/inbox" class:active={under('/inbox')} aria-label={inbox.unread ? `Obaveštenja: ${inbox.unread} nepročitano` : 'Obaveštenja'}>
-				<Bell size={22} aria-hidden="true" />
-				{#if inbox.unread}<span class="badge">{inbox.unread > 9 ? '9+' : inbox.unread}</span>{/if}
-			</a>
-			<!-- On a phone, the pages that aren't in the bottom bar. -->
-			<div class="more" bind:this={moreMenu}>
+			<!-- What to add by hand: a receipt, or a subscription. -->
+			<div class="add-menu" bind:this={addMenu}>
 				<button
 					type="button"
-					class="round"
-					class:active={moreOpen || [...pages, settingsPage].some(active)}
-					onclick={() => (moreOpen = !moreOpen)}
-					aria-expanded={moreOpen}
+					class="round add"
+					class:active={addOpen || addPages.some((p) => under(p.href))}
+					onclick={() => (addOpen = !addOpen)}
+					aria-expanded={addOpen}
 					aria-haspopup="menu"
-					aria-label="Još"
-					title="Još"
+					aria-label="Dodaj"
+					title="Dodaj"
 				>
-					<EllipsisVertical size={22} aria-hidden="true" />
+					<Plus size={18} aria-hidden="true" />
+					<span class="add-label" aria-hidden="true">Dodaj</span>
 				</button>
-				{#if moreOpen}
+				{#if addOpen}
 					<div class="menu card" role="menu">
-						{#each [...pages, settingsPage] as p (p.href)}
-							<a class="btn ghost small" class:current={active(p)} role="menuitem" href={p.href} onclick={() => (moreOpen = false)}>
+						{#each addPages as p (p.href)}
+							<a class="btn ghost small" class:current={under(p.href)} role="menuitem" href={p.href} onclick={() => (addOpen = false)}>
 								<p.icon size={18} aria-hidden="true" />
 								{p.label}
 							</a>
@@ -344,22 +359,69 @@
 					</div>
 				{/if}
 			</div>
+			<a class="round bell" href="/inbox" class:active={under('/inbox')} aria-label={inbox.unread ? `Obaveštenja: ${inbox.unread} nepročitano` : 'Obaveštenja'}>
+				<Bell size={18} aria-hidden="true" />
+				{#if inbox.unread}<span class="badge">{inbox.unread > 9 ? '9+' : inbox.unread}</span>{/if}
+			</a>
 			<div class="user" bind:this={userMenu}>
 				<button class="btn ghost small" onclick={() => (menuOpen = !menuOpen)} aria-expanded={menuOpen} aria-haspopup="menu" aria-label="Korisnički meni">
-					<Avatar userID={session.userID} version={profile.data?.photo_version} name={session.name} />
+					<Avatar userID={session.userID} version={profile.data?.photo_version} name={session.name} size={40} />
 					<span class="name">{session.name}</span>
 				</button>
 				{#if menuOpen}
 					<div class="menu card" role="menu">
-						<a class="btn ghost small" role="menuitem" href="/about" onclick={() => (menuOpen = false)}>O aplikaciji</a>
-						<a class="btn ghost small" role="menuitem" href="/privacy" onclick={() => (menuOpen = false)}>Privatnost</a>
+						<a class="btn ghost small" role="menuitem" href="/about" onclick={() => (menuOpen = false)}>
+							<Info size={18} aria-hidden="true" />
+							O aplikaciji
+						</a>
+						<a class="btn ghost small" role="menuitem" href="/privacy" onclick={() => (menuOpen = false)}>
+							<ShieldCheck size={18} aria-hidden="true" />
+							Privatnost
+						</a>
 						{#if usesApp}
-							<a class="btn ghost small" role="menuitem" href={appLink(page.url)} onclick={() => (menuOpen = false)}>Otvori u aplikaciji</a>
+							<a class="btn ghost small" role="menuitem" href={appLink(page.url)} onclick={() => (menuOpen = false)}>
+								<AppWindow size={18} aria-hidden="true" />
+								Otvori u aplikaciji
+							</a>
 						{/if}
 						{#if desktopMenu}
-							<button class="btn ghost small" role="menuitem" onclick={() => { menuOpen = false; forgetServer(); }}>Promeni server</button>
+							<button class="btn ghost small" role="menuitem" onclick={() => { menuOpen = false; forgetServer(); }}>
+								<Server size={18} aria-hidden="true" />
+								Promeni server
+							</button>
 						{/if}
-						<button class="btn ghost small" role="menuitem" onclick={() => { menuOpen = false; signOut(); }}>Odjavi se</button>
+						<button class="btn ghost small" role="menuitem" onclick={() => { menuOpen = false; signOut(); }}>
+							<LogOut size={18} aria-hidden="true" />
+							Odjavi se
+						</button>
+					</div>
+				{/if}
+			</div>
+			<!-- On a phone, the pages that aren't in the bottom bar; last, after
+			     the account. -->
+			<div class="more" bind:this={moreMenu}>
+				<button
+					type="button"
+					class="round"
+					class:active={moreOpen || morePages.some(active)}
+					onclick={() => (moreOpen = !moreOpen)}
+					aria-expanded={moreOpen}
+					aria-haspopup="menu"
+					aria-label={inboxInMore && inbox.unread ? `Još (obaveštenja: ${inbox.unread} nepročitano)` : 'Još'}
+					title="Još"
+				>
+					<EllipsisVertical size={18} aria-hidden="true" />
+					{#if inboxInMore && inbox.unread}<span class="badge">{inbox.unread > 9 ? '9+' : inbox.unread}</span>{/if}
+				</button>
+				{#if moreOpen}
+					<div class="menu card" role="menu">
+						{#each morePages as p (p.href)}
+							<a class="btn ghost small" class:current={active(p)} role="menuitem" href={p.href} onclick={() => (moreOpen = false)}>
+								<p.icon size={18} aria-hidden="true" />
+								{p.label}
+								{#if p.inbox && inbox.unread}<span class="count">{inbox.unread > 9 ? '9+' : inbox.unread}</span>{/if}
+							</a>
+						{/each}
 					</div>
 				{/if}
 			</div>
@@ -442,7 +504,7 @@
 
 <ConfirmDialog />
 
-{#snippet sideLink(t: { href: string; also?: string[]; label: string; icon: typeof Settings })}
+{#snippet sideLink(t: Place)}
 	<a href={t.href} class:active={active(t)} title={settings.menu_icons ? t.label : undefined} aria-current={active(t) ? 'page' : undefined}>
 		<t.icon size={22} aria-hidden="true" />
 		<span class="label">{t.label}</span>
@@ -513,8 +575,20 @@
 		border-radius: 6px;
 	}
 
+	/* Everything in the app's bar is 40px tall: the coin, the search, the
+	   switch, Dodaj (+), the bell, the avatar and ⋮. */
+	.shell > .top .logo {
+		width: 40px;
+		height: 40px;
+	}
+
 	/* The avatar button and the bell take the bar's colors. */
+	/* The avatar alone, or with the name beside it: a pill as tall as it. */
 	.user > .btn {
+		min-height: 40px;
+		padding: 0 14px 0 0;
+		border: 0;
+		border-radius: 999px;
 		color: var(--bar-text);
 	}
 
@@ -583,6 +657,7 @@
 	/* Links and the "more" button alike: no browser button border. */
 	.round {
 		position: relative;
+		flex: none;
 		display: grid;
 		place-items: center;
 		width: 40px;
@@ -607,30 +682,36 @@
 	}
 
 	/* Dodaj is written out on a computer; a phone shows the plus alone. */
+	/* Filled in the colours of the switch's chosen currency: round on a
+	   phone, a pill with Dodaj on a computer. */
+	.round.add {
+		font-family: inherit;
+		background: light-dark(var(--on-accent), var(--accent));
+		color: light-dark(var(--accent), var(--on-accent));
+	}
+
+	.round.add:hover,
+	.round.add.active {
+		background: light-dark(color-mix(in srgb, var(--on-accent) 88%, var(--accent)), color-mix(in srgb, var(--accent) 85%, var(--on-accent)));
+		color: light-dark(var(--accent), var(--on-accent));
+	}
+
 	.add-label {
 		display: none;
 	}
 
 	@media (min-width: 721px) {
-		/* A filled pill in the colours of the switch's chosen currency. */
+		/* A pill, with Dodaj next to the +. */
 		.round.add {
 			display: flex;
 			gap: 6px;
 			width: auto;
-			height: 36px;
-			padding: 0 14px 0 10px;
+			height: 40px;
+			padding: 0 16px 0 12px;
 			border-radius: 999px;
-			background: light-dark(var(--on-accent), var(--accent));
-			color: light-dark(var(--accent), var(--on-accent));
 			font-size: 0.9rem;
 			font-weight: 650;
 			text-decoration: none;
-		}
-
-		.round.add:hover,
-		.round.add.active {
-			background: light-dark(color-mix(in srgb, var(--on-accent) 88%, var(--accent)), color-mix(in srgb, var(--accent) 85%, var(--on-accent)));
-			color: light-dark(var(--accent), var(--on-accent));
 		}
 
 		.round.add :global(svg) {
@@ -674,9 +755,14 @@
 		box-shadow: 0 0 0 2px var(--bar-bg);
 	}
 
+	/* Flex, so the button inside isn't lifted by the line box's room for
+	   descenders: centred in the bar like the rest. */
 	.user,
-	.more {
+	.more,
+	.add-menu {
 		position: relative;
+		display: flex;
+		flex: none;
 	}
 
 	/* "More" is for phones; a computer has the menu on the left. */
@@ -688,12 +774,28 @@
 		min-width: 220px;
 	}
 
-	.more .menu .btn {
+	/* An icon before each entry, in both menus. */
+	.menu .btn {
 		gap: 12px;
 	}
 
-	.more .menu .btn.current {
+	.more .menu .btn.current,
+	.add-menu .menu .btn.current {
 		color: var(--accent);
+	}
+
+	/* Unread notifications, when the inbox is in this menu. */
+	.more .menu .count {
+		margin-left: auto;
+		min-width: 20px;
+		padding: 0 6px;
+		border-radius: 10px;
+		background: var(--accent);
+		color: var(--on-accent);
+		font-size: 0.75rem;
+		font-weight: 700;
+		line-height: 20px;
+		text-align: center;
 	}
 
 	/* The avatar button's name stays on one line next to the switch. */
@@ -705,6 +807,10 @@
 	@media (max-width: 999px) {
 		.name {
 			display: none;
+		}
+
+		.user > .btn {
+			padding: 0;
 		}
 	}
 
@@ -807,21 +913,40 @@
 			grid-column: 1 / -1;
 		}
 
-		/* The logo over the column, the tools at the far right, and the
-		   search in the middle of the window: the two sides share what's
-		   left equally, whatever their widths. */
+		/* The logo at the far left, the tools at the far right, and the
+		   search between them with as much room on its left as on its
+		   right; the room grows as the window does, the search stays at
+		   most 520px. */
 		.shell > .top .inner {
-			display: grid;
-			grid-template-columns: 1fr minmax(0, 520px) 1fr;
+			justify-content: space-between;
 			max-width: none;
 		}
 
-		.shell > .top .brand {
+		/* With room enough, the search centred in the bar too: both sides
+		   at least as wide as the wider of the logo and the tools. */
+		.shell > .top .inner.centred {
+			display: grid;
+			grid-template-columns: minmax(var(--side), 1fr) minmax(0, 520px) minmax(var(--side), 1fr);
+		}
+
+		.shell > .top .inner.centred .brand {
 			justify-self: start;
 		}
 
-		.shell > .top .tools {
+		.shell > .top .inner.centred .tools {
 			justify-self: end;
+		}
+
+		.shell > .top .brand,
+		.shell > .top .tools {
+			flex: none;
+		}
+
+		.shell > .top .find {
+			flex: 0 1 520px;
+		}
+
+		.shell > .top .tools {
 			margin-left: 0;
 		}
 
@@ -932,7 +1057,7 @@
 		}
 
 		.more {
-			display: block;
+			display: flex;
 		}
 
 		/* No room for search on a phone. */
@@ -940,9 +1065,10 @@
 			display: none;
 		}
 
-		/* Room between the switch, +, more and the avatar for thumbs. */
+		/* The logo first, ⋮ last, and the switch, + and the avatar spread
+		   evenly between them: the tools lay out in the bar itself. */
 		.tools {
-			gap: 12px;
+			display: contents;
 		}
 
 		/* The version shortens rather than pushing the tools off a narrow
@@ -958,8 +1084,9 @@
 			text-overflow: ellipsis;
 		}
 
-		/* What makes that room on a narrow screen. */
+		/* At least this much room between them, for thumbs. */
 		.inner {
+			justify-content: space-between;
 			gap: 12px;
 		}
 
@@ -968,7 +1095,7 @@
 		}
 
 		.user > .btn {
-			padding: 0 4px;
+			padding: 0;
 		}
 
 		.switch button {
@@ -1079,8 +1206,8 @@
 		}
 	}
 
-	/* The smallest phones: the coin alone, so the tools still fit. */
-	@media (max-width: 359px) {
+	/* Narrow phones: the coin alone, so the tools still fit. */
+	@media (max-width: 389px) {
 		.brand-name {
 			display: none;
 		}

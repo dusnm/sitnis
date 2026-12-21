@@ -2042,6 +2042,148 @@
                 }
             }
         },
+        "/api/v1/expenses/{id}/journal": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The fiscal receipt behind an expense as the till printed it, from the Tax Administration portal, and the link its QR code holds: to print a copy, e.g. as proof of purchase for a warranty claim. The portal's answer is cached.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "receipts"
+                ],
+                "summary": "Get a receipt as printed",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Expense ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/ReceiptJournal"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "404": {
+                        "description": "No such expense, or the portal doesn't have the receipt or its text (codes receipt_not_on_portal, no_journal)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "422": {
+                        "description": "An expense entered by hand (code not_a_receipt)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "502": {
+                        "description": "The portal's copy doesn't match the QR code (code invalid_portal_receipt)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "503": {
+                        "description": "The portal is unavailable (code portal_unavailable)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/expenses/{id}/journal.pdf": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The fiscal receipt behind an expense as the till printed it, with its QR code, as an A4 PDF, at its real size (pages enough for a long one): to keep or send a copy, e.g. as proof of purchase for a warranty claim. The same receipt as GET /api/v1/expenses/{id}/journal.",
+                "produces": [
+                    "application/pdf"
+                ],
+                "tags": [
+                    "receipts"
+                ],
+                "summary": "Get a receipt's copy as a PDF",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Expense ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "file"
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "404": {
+                        "description": "No such expense, or the portal doesn't have the receipt or its text (codes receipt_not_on_portal, no_journal)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "422": {
+                        "description": "An expense entered by hand (code not_a_receipt)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "502": {
+                        "description": "The portal's copy doesn't match the QR code (code invalid_portal_receipt)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "503": {
+                        "description": "The portal is unavailable (code portal_unavailable)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/expenses/{id}/owner": {
             "put": {
                 "security": [
@@ -6894,6 +7036,21 @@
                 }
             }
         },
+        "ReceiptJournal": {
+            "type": "object",
+            "properties": {
+                "journal": {
+                    "description": "Journal is the receipt's text, 40 columns a line, lines separated\nby \"\\n\"; Cyrillic as printed. The QR code isn't in it.",
+                    "type": "string",
+                    "example": "============ ФИСКАЛНИ РАЧУН ============\n..."
+                },
+                "url": {
+                    "description": "URL is the verification link the receipt's QR code holds.",
+                    "type": "string",
+                    "example": "https://suf.purs.gov.rs/v/?vl=A1o4WENF..."
+                }
+            }
+        },
         "RegisterRequest": {
             "type": "object",
             "required": [
@@ -7286,6 +7443,30 @@
                     "type": "boolean",
                     "example": false
                 },
+                "phone_tabs": {
+                    "description": "PhoneTabs are the pages in a phone's bottom bar, left to right: two\nbefore Skeniraj, two after. The rest are in the \"more\" menu.",
+                    "type": "array",
+                    "items": {
+                        "type": "string",
+                        "enum": [
+                            "home",
+                            "expenses",
+                            "search",
+                            "inbox",
+                            "stats",
+                            "obligations",
+                            "household",
+                            "files",
+                            "settings"
+                        ]
+                    },
+                    "example": [
+                        "home",
+                        "expenses",
+                        "search",
+                        "inbox"
+                    ]
+                },
                 "theme": {
                     "description": "Theme is the palette behind the accent.",
                     "type": "string",
@@ -7342,6 +7523,30 @@
                     "description": "MenuIcons shows the menu on a computer as icons only; left out, false.",
                     "type": "boolean",
                     "example": false
+                },
+                "phone_tabs": {
+                    "description": "PhoneTabs are four different pages for a phone's bottom bar, left to\nright; left out (an app from before the choice), the saved ones stay.",
+                    "type": "array",
+                    "items": {
+                        "type": "string",
+                        "enum": [
+                            "home",
+                            "expenses",
+                            "search",
+                            "inbox",
+                            "stats",
+                            "obligations",
+                            "household",
+                            "files",
+                            "settings"
+                        ]
+                    },
+                    "example": [
+                        "home",
+                        "expenses",
+                        "search",
+                        "inbox"
+                    ]
                 },
                 "theme": {
                     "description": "Theme is the palette; left out (an app from before themes), sitnis.",

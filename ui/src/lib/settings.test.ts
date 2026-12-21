@@ -2,8 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { configure, saveSession } from './api';
 import { loadSettings, saving, settings } from './settings.svelte';
 
-const json = (body: unknown) =>
-	new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
 
 beforeEach(() => {
 	saving.status = 'idle';
@@ -38,6 +37,7 @@ describe('loadSettings', () => {
 						accent: 'teal',
 						theme: 'racun',
 						menu_icons: true,
+						phone_tabs: ['stats', 'home', 'files', 'inbox'],
 						updated_at: '2026-12-01T09:00:00Z'
 					}
 				})
@@ -45,7 +45,14 @@ describe('loadSettings', () => {
 		});
 
 		await loadSettings();
-		expect({ ...settings }).toEqual({ font_size: 20, color_mode: 'dark', accent: 'teal', theme: 'racun', menu_icons: true });
+		expect({ ...settings }).toEqual({
+			font_size: 20,
+			color_mode: 'dark',
+			accent: 'teal',
+			theme: 'racun',
+			menu_icons: true,
+			phone_tabs: ['stats', 'home', 'files', 'inbox']
+		});
 	});
 
 	it('ignores saved values it does not know', async () => {
@@ -58,6 +65,7 @@ describe('loadSettings', () => {
 						accent: 'gold',
 						theme: 'solarized',
 						menu_icons: 'yes',
+						phone_tabs: ['home', 'scan'],
 						updated_at: '2026-12-01T09:00:00Z'
 					}
 				})
@@ -65,11 +73,26 @@ describe('loadSettings', () => {
 		});
 
 		await loadSettings();
-		expect({ ...settings }).toEqual({ font_size: 16, color_mode: 'dark', accent: 'teal', theme: 'sitnis', menu_icons: false });
+		expect({ ...settings }).toEqual({
+			font_size: 16,
+			color_mode: 'dark',
+			accent: 'teal',
+			theme: 'sitnis',
+			menu_icons: false,
+			phone_tabs: ['home', 'expenses', 'search', 'inbox']
+		});
 	});
 
 	it("saves the cookie's settings for a device the server doesn't know yet", async () => {
-		Object.assign(settings, { font_size: 18, color_mode: 'dark', accent: 'pink', theme: 'grafit', menu_icons: true });
+		const mine = {
+			font_size: 18,
+			color_mode: 'dark',
+			accent: 'pink',
+			theme: 'grafit',
+			menu_icons: true,
+			phone_tabs: ['home', 'stats', 'search', 'files']
+		};
+		Object.assign(settings, mine);
 		const sent: unknown[] = [];
 		configure({
 			fetch: vi.fn(async (_url: string, init: RequestInit) => {
@@ -83,8 +106,8 @@ describe('loadSettings', () => {
 		});
 
 		await loadSettings();
-		expect(sent).toEqual([{ font_size: 18, color_mode: 'dark', accent: 'pink', theme: 'grafit', menu_icons: true }]);
-		expect({ ...settings }).toEqual({ font_size: 18, color_mode: 'dark', accent: 'pink', theme: 'grafit', menu_icons: true });
+		expect(sent).toEqual([mine]);
+		expect({ ...settings }).toEqual(mine);
 		expect(saving.status).toBe('saved');
 	});
 });

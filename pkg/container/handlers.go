@@ -151,6 +151,16 @@ func (c *Container) SetItemCategoryHandler() sienna.HandlerFunc {
 	return expenses.SetItemCategory(c.ExpensesService())
 }
 
+// ReceiptJournalHandler handles GET /api/v1/expenses/{id}/journal.
+func (c *Container) ReceiptJournalHandler() sienna.HandlerFunc {
+	return receipts.Journal(c.ReceiptsService())
+}
+
+// ReceiptPDFHandler handles GET /api/v1/expenses/{id}/journal.pdf.
+func (c *Container) ReceiptPDFHandler() sienna.HandlerFunc {
+	return receipts.JournalPDF(c.ReceiptsService())
+}
+
 // ImportReceiptHandler handles POST /api/v1/receipts.
 func (c *Container) ImportReceiptHandler() sienna.HandlerFunc {
 	return receipts.Import(c.ReceiptsService())

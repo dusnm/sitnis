@@ -185,6 +185,7 @@ type DeviceSettings struct {
 	Accent    string
 	Theme     string
 	MenuIcons bool
+	PhoneTabs []string
 	UpdatedAt time.Time
 }
 
@@ -469,7 +470,7 @@ func subscriptions(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, d *Data) 
 
 func deviceSettings(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, d *Data) error {
 	rows, err := tx.Query(ctx, `
-		SELECT device_id, font_size, color_mode, accent, theme, menu_icons, updated_at
+		SELECT device_id, font_size, color_mode, accent, theme, menu_icons, phone_tabs, updated_at
 		FROM user_settings WHERE user_id = $1 ORDER BY updated_at, device_id`, userID)
 	if err != nil {
 		return err

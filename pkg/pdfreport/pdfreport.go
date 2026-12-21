@@ -2,8 +2,10 @@
 // (totals, categories, shops, members, the largest items), then every
 // expense in date order with its items. It only lays out what it is
 // given, in Serbian; package services/monthlyreports gathers the data.
+// Receipt renders a fiscal receipt's copy.
 //
-// The text is set in Noto Sans (SIL Open Font License, fonts/OFL.txt),
+// The text is set in Noto Sans, receipts in IBM Plex Mono (SIL Open Font
+// License, fonts/OFL.txt and fonts/OFL-IBMPlexMono.txt),
 // embedded and subset into each file, so every Serbian letter prints the
 // same everywhere.
 package pdfreport

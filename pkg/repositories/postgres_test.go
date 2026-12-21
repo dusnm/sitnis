@@ -412,20 +412,20 @@ func TestReceiptJobs(t *testing.T) {
 			t.Fatalf("PendingReceipts = %v, %v", pending, err)
 		}
 
-		if got, fetched, err := repo.ReceiptURL(ctx, u.ID, receipt); err != nil || got != link || fetched {
-			t.Fatalf("ReceiptURL = %q, %v, %v", got, fetched, err)
+		if st, err := repo.ReceiptState(ctx, u.ID, receipt); err != nil || st.Link != link || st.Fetched || st.Journal != nil {
+			t.Fatalf("ReceiptState = %+v, %v", st, err)
 		}
 
-		if got, _, err := repo.ReceiptURL(ctx, u.ID, manual); err != nil || got != "" {
-			t.Fatalf("manual ReceiptURL = %q, %v", got, err)
+		if st, err := repo.ReceiptState(ctx, u.ID, manual); err != nil || st.Link != "" {
+			t.Fatalf("manual ReceiptState = %+v, %v", st, err)
 		}
 
 		stranger := newUser(t, ctx, tx, "rcpt-other")
-		if _, _, err := repo.ReceiptURL(ctx, stranger.ID, receipt); !errors.Is(err, repositories.ErrNotFound) {
+		if _, err := repo.ReceiptState(ctx, stranger.ID, receipt); !errors.Is(err, repositories.ErrNotFound) {
 			t.Fatalf("another user's receipt: %v", err)
 		}
 
-		rc := models.Receipt{TaxID: "100000001", Merchant: "PRODAVNICA D.O.O.", Location: "Centar", Items: []models.Item{
+		rc := models.Receipt{TaxID: "100000001", Merchant: "PRODAVNICA D.O.O.", Location: "Centar", Journal: "=== ФИСКАЛНИ РАЧУН ===\nХлеб", Items: []models.Item{
 			{Name: " Hleb KOM", Quantity: 1000, Total: 8999},
 			{Name: "Banane KG", Quantity: 1234, Total: 23323},
 		}}
@@ -448,7 +448,7 @@ func TestReceiptJobs(t *testing.T) {
 			t.Fatalf("item %q %d, %v", name, qty, err)
 		}
 
-		if _, fetched, _ := repo.ReceiptURL(ctx, u.ID, receipt); !fetched {
+		if st, _ := repo.ReceiptState(ctx, u.ID, receipt); !st.Fetched || st.Journal == nil || *st.Journal != rc.Journal {
 			t.Fatal("not marked fetched")
 		}
 
@@ -458,6 +458,41 @@ func TestReceiptJobs(t *testing.T) {
 
 		if err := repo.ApplyReceipt(ctx, stranger.ID, receipt, rc); !errors.Is(err, repositories.ErrNotFound) {
 			t.Fatalf("applied to another user's expense: %v", err)
+		}
+
+		// Fetched before journals were stored: pending again, after the
+		// receipts still waiting for their items.
+		waiting := models.NewID()
+		if _, err := tx.Exec(ctx, `INSERT INTO expenses (id, owner_id, household_id, invoice_number, issued_at, total, merchant, url) VALUES ($1, $2, $2, 'INV-2', now(), 100, '', $3)`, waiting, u.ID, link); err != nil {
+			t.Fatal(err)
+		}
+
+		if _, err := tx.Exec(ctx, `UPDATE expenses SET journal = NULL WHERE id = $1`, receipt); err != nil {
+			t.Fatal(err)
+		}
+
+		pending, _ = repo.PendingReceipts(ctx, 10000)
+		at := func(id pgtype.UUID) int {
+			return slices.IndexFunc(pending, func(r models.ReceiptRef) bool { return r.ExpenseID == id })
+		}
+		if at(receipt) < 0 || at(waiting) < 0 || at(waiting) > at(receipt) {
+			t.Fatalf("pending without a journal: receipt at %d, waiting at %d", at(receipt), at(waiting))
+		}
+
+		if err := repo.SetJournal(ctx, u.ID, receipt, ""); err != nil {
+			t.Fatal(err)
+		}
+
+		if st, _ := repo.ReceiptState(ctx, u.ID, receipt); st.Journal == nil || *st.Journal != "" || !st.Fetched {
+			t.Fatalf("after SetJournal: %+v", st)
+		}
+
+		if pending, _ := repo.PendingReceipts(ctx, 10000); slices.ContainsFunc(pending, func(r models.ReceiptRef) bool { return r.ExpenseID == receipt }) {
+			t.Fatal("still pending with a journal")
+		}
+
+		if err := repo.SetJournal(ctx, stranger.ID, receipt, "x"); !errors.Is(err, repositories.ErrNotFound) {
+			t.Fatalf("SetJournal on another user's expense: %v", err)
 		}
 	})
 }
@@ -1721,8 +1756,9 @@ func TestSettings(t *testing.T) {
 			t.Fatalf("defaults: %+v, %v", got, err)
 		}
 
-		saved, err := repo.Put(ctx, onPhone, models.Settings{FontSize: 19, ColorMode: "dark", Accent: "cyan", Theme: "ponoc", MenuIcons: true})
-		if err != nil || saved.UpdatedAt.IsZero() {
+		tabs := [models.PhoneTabCount]string{"stats", "home", "obligations", "inbox"}
+		saved, err := repo.Put(ctx, onPhone, models.Settings{FontSize: 19, ColorMode: "dark", Accent: "cyan", Theme: "ponoc", MenuIcons: true, PhoneTabs: tabs})
+		if err != nil || saved.UpdatedAt.IsZero() || saved.PhoneTabs != tabs {
 			t.Fatalf("Put: %+v, %v", saved, err)
 		}
 
@@ -1731,8 +1767,9 @@ func TestSettings(t *testing.T) {
 			t.Fatalf("laptop got the phone's settings: %+v", got)
 		}
 
-		if _, err := repo.Put(ctx, onLaptop, models.Settings{FontSize: 14, ColorMode: "light", Accent: "blue", Theme: "sitnis"}); err != nil {
-			t.Fatal(err)
+		// Saved without tabs (an older app): the defaults on a new device…
+		if got, err := repo.Put(ctx, onLaptop, models.Settings{FontSize: 14, ColorMode: "light", Accent: "blue", Theme: "sitnis"}); err != nil || got.PhoneTabs != models.DefaultPhoneTabs {
+			t.Fatalf("laptop without tabs: %+v, %v", got, err)
 		}
 
 		// Signing out and in again on the phone: a new session, same device.
@@ -1742,8 +1779,17 @@ func TestSettings(t *testing.T) {
 
 		again := session(phone)
 		got, err = repo.Get(ctx, again)
-		if err != nil || got.FontSize != 19 || got.ColorMode != "dark" || got.Accent != "cyan" || got.Theme != "ponoc" || !got.MenuIcons {
+		if err != nil || got.FontSize != 19 || got.ColorMode != "dark" || got.Accent != "cyan" || got.Theme != "ponoc" || !got.MenuIcons || got.PhoneTabs != tabs {
 			t.Fatalf("same device, new session: %+v, %v", got, err)
+		}
+
+		// …and the stored ones kept on a device that has them.
+		if got, err := repo.Put(ctx, again, models.Settings{FontSize: 18, ColorMode: "dark", Accent: "cyan", Theme: "ponoc"}); err != nil || got.PhoneTabs != tabs {
+			t.Fatalf("phone without tabs: %+v, %v", got, err)
+		}
+
+		if got, _ := repo.Get(ctx, again); got.FontSize != 18 || got.PhoneTabs != tabs {
+			t.Fatalf("phone without tabs, stored: %+v", got)
 		}
 
 		var rows int
@@ -1761,6 +1807,8 @@ func TestSettings(t *testing.T) {
 			{FontSize: 16, ColorMode: "sepia", Accent: "red", Theme: "sitnis"},
 			{FontSize: 16, ColorMode: "dark", Accent: "gold", Theme: "sitnis"},
 			{FontSize: 16, ColorMode: "dark", Accent: "red", Theme: "solarized"},
+			{FontSize: 16, ColorMode: "dark", Accent: "red", Theme: "sitnis", PhoneTabs: [4]string{"home", "expenses", "search", "scan"}},
+			{FontSize: 16, ColorMode: "dark", Accent: "red", Theme: "sitnis", PhoneTabs: [4]string{"home", "expenses", "search", ""}},
 		} {
 			_, _ = tx.Exec(ctx, "SAVEPOINT bad")
 			if _, err := repo.Put(ctx, again, bad); err == nil {
