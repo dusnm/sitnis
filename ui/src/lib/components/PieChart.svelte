@@ -38,6 +38,31 @@
 	let box = $state<HTMLElement>();
 	const current = $derived(slices.find((s) => s.key === hovered));
 
+	// By touch, the first tap on a slice shows its card and the second
+	// follows its link; a tap anywhere else hides the card.
+	let touch = false;
+	let shownByTap = $state<string | null>(null);
+
+	function down(e: PointerEvent, key: string) {
+		touch = e.pointerType !== 'mouse';
+		if (touch) move(e, key);
+	}
+
+	function click(e: MouseEvent, key: string) {
+		if (!touch) return;
+		if (shownByTap !== key) {
+			e.preventDefault();
+			shownByTap = key;
+		}
+	}
+
+	function outside(e: PointerEvent) {
+		if (hovered !== null && box && !box.contains(e.target as Node)) {
+			hovered = null;
+			shownByTap = null;
+		}
+	}
+
 	function move(e: PointerEvent, key: string) {
 		hovered = key;
 		const r = box?.getBoundingClientRect();
@@ -45,16 +70,18 @@
 	}
 </script>
 
+<svelte:document onpointerdown={outside} />
+
 <div class="pie" bind:this={box} aria-hidden="true">
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<svg viewBox="-1.04 -1.04 2.08 2.08" onpointerleave={(e) => e.pointerType === 'mouse' && (hovered = null)}>
 		{#if slices.length === 1}
-			<a href={slices[0].href} tabindex="-1" aria-label={slices[0].label} onpointermove={(e) => move(e, slices[0].key)}>
+			<a href={slices[0].href} tabindex="-1" aria-label={slices[0].label} onpointermove={(e) => e.pointerType === 'mouse' && move(e, slices[0].key)} onpointerdown={(e) => down(e, slices[0].key)} onclick={(e) => click(e, slices[0].key)}>
 				<circle r={R} fill={slices[0].color} class:on={hovered === slices[0].key} />
 			</a>
 		{:else}
 			{#each paths as p (p.slice.key)}
-				<a href={p.slice.href} tabindex="-1" aria-label={p.slice.label} onpointermove={(e) => move(e, p.slice.key)}>
+				<a href={p.slice.href} tabindex="-1" aria-label={p.slice.label} onpointermove={(e) => e.pointerType === 'mouse' && move(e, p.slice.key)} onpointerdown={(e) => down(e, p.slice.key)} onclick={(e) => click(e, p.slice.key)}>
 					<path d={p.d} fill={p.slice.color} class:on={hovered === p.slice.key} />
 				</a>
 			{/each}

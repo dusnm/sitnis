@@ -249,7 +249,7 @@
 					</div>
 					<div class="small muted foot">
 						{#each owedElse as o (o.currency)}<span class="nowrap">+ {money(o.this_month, o.currency)}</span> · {/each}
-						{#if owedTotal}<span class="nowrap">na rate ukupno još {money(owedTotal.remaining, owedTotal.currency)}</span> · {/if}
+						{#if owedTotal}na rate ukupno još <span class="nowrap">{money(owedTotal.remaining, owedTotal.currency)}</span> · {/if}
 						<a class="iconic" href={obligationsLink}>Obaveze <ArrowRight size={16} aria-hidden="true" /></a>
 					</div>
 				{:else}
@@ -465,8 +465,11 @@
 		container-type: inline-size;
 	}
 
+	/* Spent across the top, receipts and what's still to pay side by
+	   side under it; all three in a row from 700px. */
 	.figures {
 		display: grid;
+		grid-template-columns: 1fr 1fr;
 		gap: var(--space);
 	}
 
@@ -480,10 +483,12 @@
 		align-items: flex-start;
 		gap: 2px;
 		min-width: 0;
+		container-type: inline-size;
 	}
 
+	/* Smaller in a half-width card on a phone, so a large amount fits. */
 	.figure .total {
-		font-size: 2rem;
+		font-size: clamp(1.1rem, 15cqi, 2rem);
 		font-weight: 700;
 		margin: 4px 0 2px;
 	}
@@ -524,12 +529,6 @@
 		min-height: 180px;
 	}
 
-	@container (min-width: 480px) {
-		.figures {
-			grid-template-columns: 1fr 1fr;
-		}
-	}
-
 	@container (min-width: 700px) {
 		.figures {
 			grid-template-columns: 1.4fr 1fr 1fr;
@@ -545,10 +544,11 @@
 	}
 
 	/* Each member: avatar, name and share, a bar, the amount. */
+	/* The bottom margin keeps the last member off the total's rule. */
 	.members {
 		display: grid;
 		gap: 14px;
-		margin: 0;
+		margin: 0 0 14px;
 		padding: 0;
 		list-style: none;
 	}

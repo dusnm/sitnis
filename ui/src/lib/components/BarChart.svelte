@@ -28,8 +28,9 @@
 	const points = $derived(bars.map((b, i) => `${(i + 0.5) * step},${top(b.value)}`).join(' '));
 	const area = $derived(`M${step / 2},${H - AXIS} L${points.replaceAll(' ', ' L')} L${W - step / 2},${H - AXIS} Z`);
 
-	// The bar under the pointer, or the one last tapped (a finger's lift
-	// would otherwise take the card away at once), and where its card goes:
+	// The bar under the pointer, or the one last tapped: a tap shows its
+	// card, the same bar again or a tap anywhere else hides it. Where the
+	// card goes:
 	// above the bar's top, centred on it, kept inside the chart's width.
 	let svg = $state<SVGSVGElement>();
 	let figW = $state(0);
@@ -42,6 +43,19 @@
 		return Math.min(Math.max(centre - tipW / 2, 0), Math.max(0, figW - tipW));
 	});
 
+	let figure = $state<HTMLElement>();
+
+	function tap(e: PointerEvent, i: number) {
+		if (e.pointerType !== 'mouse') {
+			if (hovered === i) hovered = null;
+			else show(i);
+		}
+	}
+
+	function outside(e: PointerEvent) {
+		if (hovered !== null && figure && !figure.contains(e.target as Node)) hovered = null;
+	}
+
 	function show(i: number) {
 		hovered = i;
 		const h = svg?.getBoundingClientRect().height ?? H;
@@ -49,7 +63,9 @@
 	}
 </script>
 
-<figure class="chart" bind:clientWidth={figW}>
+<svelte:document onpointerdown={outside} />
+
+<figure class="chart" bind:this={figure} bind:clientWidth={figW}>
 	<svg bind:this={svg} onpointerleave={(e) => e.pointerType === 'mouse' && (hovered = null)} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={caption}>
 		<line x1="0" y1={H - AXIS} x2={W} y2={H - AXIS} class="axis" />
 		{#each bars as b, i (i)}
@@ -57,7 +73,7 @@
 			<!-- The card is for the eye; the table below gives screen readers
 			     the same date and amount for every bar. -->
 			<!-- svelte-ignore a11y_no_static_element_interactions -->
-			<g class:on={hovered === i} onpointerenter={() => show(i)}>
+			<g class:on={hovered === i} onpointerenter={(e) => e.pointerType === 'mouse' && show(i)} onpointerdown={(e) => tap(e, i)}>
 				<rect x={i * step} y="0" width={step} height={H - AXIS} class="hit" />
 				{#if !line}<rect x={i * step + gap / 2} y={H - AXIS - h} width={Math.max(1, step - gap)} height={h} rx="3" class="bar" />{/if}
 			</g>
