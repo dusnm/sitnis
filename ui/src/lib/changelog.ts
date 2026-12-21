@@ -15,6 +15,15 @@ export interface Release {
 
 export const releases: Release[] = [
 	{
+		version: '1.5.4',
+		date: '2026-12-21',
+		highlights: [
+			'Nova Početna za ovaj mesec: koliko je potrošeno, koliko računa i koliko obaveza još treba platiti do kraja meseca (rate, čekovi i pretplate), sa spiskom onoga što dospeva, potrošnjom po danima, ko je koliko potrošio i na šta ide novac.',
+			'Grafikoni: prelaskom preko stubića vidi se datum i iznos; potrošnja kroz vreme može da se prikaže i kao linija, a „Na šta ide novac“ kao pita. Izbor se pamti na uređaju.',
+			'Pretraga se otvara u široku karticu sa uputstvom u dve kolone; na računaru dugme Dodaj ima natpis, a ispod logotipa piše verzija. Na širokim ekranima stranice su šire.'
+		]
+	},
+	{
 		version: '1.5.3',
 		date: '2026-12-18',
 		highlights: [
