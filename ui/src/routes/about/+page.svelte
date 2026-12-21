@@ -188,6 +188,11 @@ SOFTWARE.`;
 		margin: 0;
 	}
 
+	/* The description, below the version line. */
+	.hero p + p {
+		margin-top: 8px;
+	}
+
 	h2 {
 		margin: 0;
 	}

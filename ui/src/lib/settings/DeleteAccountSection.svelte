@@ -150,8 +150,10 @@
 		margin: 0;
 	}
 
+	/* Closer to the warning it spells out than the stack's spacing, but
+	   not touching it. */
 	.facts {
-		margin: 0;
+		margin: 8px 0 0;
 		padding-left: 1.2em;
 	}
 

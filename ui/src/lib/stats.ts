@@ -34,6 +34,8 @@ export const BASES: { id: Basis; label: string }[] = [
 	{ id: 'bought', label: 'Kada je kupljeno' }
 ];
 
+import type { Stats } from '#lib/types.ts';
+
 /** Names the line of payment plans' fees (fees in by_category and by_group). */
 export const FEES_LABEL = 'Naknade za rate';
 
@@ -116,4 +118,37 @@ export function segments<T extends { total: number }>(lines: T[], last: (line: T
 	return positive
 		.toSorted((a, b) => Number(last(a)) - Number(last(b)) || b.total - a.total)
 		.map((line) => ({ line, share: line.total / sum, percent: Math.round((line.total / sum) * 100) }));
+}
+
+const utc = (opts: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('sr-Latn-RS', { ...opts, timeZone: 'UTC' });
+const dayLabel = utc({ day: 'numeric' });
+const weekLabel = utc({ day: 'numeric', month: 'numeric' });
+const shortMonth = utc({ month: 'short' });
+const longDay = utc({ day: 'numeric', month: 'long', year: 'numeric' });
+const longMonth = utc({ month: 'long', year: 'numeric' });
+
+/** A bar of BarChart: its axis label, its long title and its amount. */
+export interface TimeBar {
+	label: string;
+	title: string;
+	value: number;
+	text: string;
+}
+
+/**
+ * Spending over time as BarChart's bars, one per day, week or month of
+ * the report (its bucket); text formats an amount.
+ */
+export function timeBars(stats: Pick<Stats, 'bucket' | 'over_time'>, text: (amount: number) => string): TimeBar[] {
+	return stats.over_time.map((p) => {
+		const day = new Date(`${p.start}T00:00:00Z`);
+		const label = stats.bucket === 'day' ? dayLabel.format(day) : stats.bucket === 'week' ? weekLabel.format(day) : shortMonth.format(day);
+		const title =
+			stats.bucket === 'month'
+				? longMonth.format(day)
+				: stats.bucket === 'week'
+					? `Nedelja od ${longDay.format(day)}`
+					: longDay.format(day);
+		return { label, title, value: p.total, text: text(p.total) };
+	});
 }

@@ -49,6 +49,29 @@
 	let input = $state<HTMLInputElement>();
 	let box = $state<HTMLElement>();
 
+	// The panel is wider than the field and centred under it, moved in
+	// where that would cross the window's edge (the field is off-centre in
+	// a narrow window). Left of the field, in px; measured on opening and
+	// when the window changes size.
+	const PANEL_W = 760;
+	const EDGE = 16;
+	let panelLeft = $state(0);
+	let panelWidth = $state(PANEL_W);
+	function place() {
+		if (!box) return;
+		const r = box.getBoundingClientRect();
+		const vw = document.documentElement.clientWidth;
+		const w = Math.max(r.width, Math.min(PANEL_W, vw - 2 * EDGE));
+		const left = Math.min(Math.max(r.left + r.width / 2 - w / 2, EDGE), vw - EDGE - w);
+		panelWidth = w;
+		panelLeft = left - r.left;
+	}
+	$effect(() => {
+		if (open) place();
+	});
+
+	// The panel is showing: the guide, or what was found for the query.
+	const shown = $derived(open && (!q.trim() || !!searchable(q)));
 	const list = $derived(resultsFor === searchable(q) ? suggestions(q, results) : []);
 	const nothing = $derived(!!searchable(q) && resultsFor === searchable(q) && !loading && !failed && list.length === 0);
 
@@ -171,62 +194,72 @@
 	}
 </script>
 
-<svelte:window onkeydown={shortcut} />
+<svelte:window onkeydown={shortcut} onresize={() => open && place()} />
 <svelte:document onpointerdown={outside} />
 
 <div class="search" bind:this={box} role="search">
-	<Search class="glass" size={18} aria-hidden="true" />
-	<input
-		bind:this={input}
-		bind:value={q}
-		type="search"
-		placeholder="Pretražite prodavce, stavke, iznose…"
-		aria-label="Pretraga"
-		aria-describedby={open && !q.trim() ? 'search-guide' : undefined}
-		autocomplete="off"
-		spellcheck="false"
-		maxlength={MAX_SEARCH}
-		role="combobox"
-		aria-expanded={open && list.length > 0}
-		aria-controls="search-list"
-		aria-autocomplete="list"
-		aria-activedescendant={open && list.length ? `search-option-${activeIndex}` : undefined}
-		onfocus={() => (open = true)}
-		oninput={() => (open = true)}
-		onkeydown={keydown}
-	/>
-	{#if !q}
-		<kbd aria-hidden="true">{mac ? '⌘K' : 'Ctrl K'}</kbd>
-	{/if}
+	<!-- With the panel showing, the field widens to it and the two read as
+	     one card: the field its top, the panel the rest. -->
+	<div class="field" class:merged={shown} style:left={shown ? `${panelLeft}px` : undefined} style:width={shown ? `${panelWidth}px` : undefined}>
+		<Search class="glass" size={18} aria-hidden="true" />
+		<input
+			bind:this={input}
+			bind:value={q}
+			type="search"
+			placeholder="Pretražite prodavce, stavke, iznose…"
+			aria-label="Pretraga"
+			aria-describedby={open && !q.trim() ? 'search-guide' : undefined}
+			autocomplete="off"
+			spellcheck="false"
+			maxlength={MAX_SEARCH}
+			role="combobox"
+			aria-expanded={open && list.length > 0}
+			aria-controls="search-list"
+			aria-autocomplete="list"
+			aria-activedescendant={open && list.length ? `search-option-${activeIndex}` : undefined}
+			onfocus={() => (open = true)}
+			oninput={() => (open = true)}
+			onkeydown={keydown}
+		/>
+		{#if !q}
+			<kbd aria-hidden="true">{mac ? '⌘K' : 'Ctrl K'}</kbd>
+		{/if}
+	</div>
 
 	{#if open && !q.trim()}
-		<div class="panel card guide" id="search-guide" aria-label="Kako se pretražuje">
-			<p class="section">Po nazivu</p>
-			<p class="hint">
-				Deo imena prodavca, stavke ili kategorije, npr. <button type="button" class="ex" onpointerdown={(e) => e.preventDefault()} onclick={() => example('čokolada')}><code>čokolada</code></button>. Velika slova i kvačice nisu važni: <code>c</code> nalazi i č i ć, <code>dj</code> nalazi đ.
-			</p>
+		<div class="panel card guide" style:left="{panelLeft}px" style:width="{panelWidth}px" id="search-guide" aria-label="Kako se pretražuje">
+			<div class="cols">
+				<div>
+					<p class="section">Po nazivu</p>
+					<p class="hint">
+						Deo imena prodavca, stavke ili kategorije, npr. <button type="button" class="ex" onpointerdown={(e) => e.preventDefault()} onclick={() => example('čokolada')}><code>čokolada</code></button>. Velika slova i kvačice nisu važni: <code>c</code> nalazi i č i ć, <code>dj</code> nalazi đ.
+					</p>
 
-			<p class="section">Po iznosu, u {viewCurrency()}</p>
-			<dl class="two">
-				{#each byAmount as [code, meaning] (code)}
-					<dt><button type="button" class="ex" onpointerdown={(e) => e.preventDefault()} onclick={() => example(code)}><code>{code}</code></button></dt>
-					<dd>{meaning}</dd>
-				{/each}
-			</dl>
-			<p class="hint">Iznos može i kao 3.000 ili 3.000,50. Računi u drugim valutama se porede po vrednosti u dinarima na dan računa (srednji kurs NBS).</p>
+					<p class="section">Zajedno</p>
+					<dl>
+						{#each together as [code, meaning] (code)}
+							<dt><button type="button" class="ex" onpointerdown={(e) => e.preventDefault()} onclick={() => example(code)}><code>{code}</code></button></dt>
+							<dd>{meaning}</dd>
+						{/each}
+					</dl>
+				</div>
 
-			<p class="section">Zajedno</p>
-			<dl>
-				{#each together as [code, meaning] (code)}
-					<dt><button type="button" class="ex" onpointerdown={(e) => e.preventDefault()} onclick={() => example(code)}><code>{code}</code></button></dt>
-					<dd>{meaning}</dd>
-				{/each}
-			</dl>
+				<div>
+					<p class="section">Po iznosu, u {viewCurrency()}</p>
+					<dl class="two">
+						{#each byAmount as [code, meaning] (code)}
+							<dt><button type="button" class="ex" onpointerdown={(e) => e.preventDefault()} onclick={() => example(code)}><code>{code}</code></button></dt>
+							<dd>{meaning}</dd>
+						{/each}
+					</dl>
+					<p class="hint">Iznos može i kao 3.000 ili 3.000,50. Računi u drugim valutama se porede po vrednosti u dinarima na dan računa (srednji kurs NBS).</p>
+				</div>
+			</div>
 
 			<p class="keys"><kbd>↑</kbd><kbd>↓</kbd> biranje · <kbd>Enter</kbd> otvaranje · <kbd>Esc</kbd> zatvaranje</p>
 		</div>
 	{:else if open && searchable(q)}
-		<div class="panel card">
+		<div class="panel card" style:left="{panelLeft}px" style:width="{panelWidth}px">
 			{#if list.length}
 				<ul id="search-list" role="listbox" aria-label="Predlozi">
 					{#each list as s, i (s.kind + s.href)}
@@ -277,7 +310,63 @@
 		flex: 1 1 auto;
 		min-width: 0;
 		max-width: 520px;
+		/* Kept when the field lifts out over the panel. */
+		height: 40px;
 		margin: 0 auto;
+	}
+
+	.field {
+		position: relative;
+		height: 40px;
+	}
+
+	/* Over the bar, the size and place of the panel below it: the card's
+	   top, the field in it a pill as on the bar, at the same height (the
+	   card's border and padding above it). Its colours are the bar's
+	   recipe on the card: text over a faint wash of text. */
+	.field.merged {
+		position: absolute;
+		top: -13px;
+		z-index: 21;
+		height: auto;
+		padding: 12px 12px 0;
+		border: 1px solid var(--border);
+		border-bottom: 0;
+		border-radius: var(--radius) var(--radius) 0 0;
+		background: var(--surface);
+	}
+
+	.merged input {
+		border-color: color-mix(in srgb, var(--text) 18%, transparent);
+		background: color-mix(in srgb, var(--text) 8%, transparent);
+		color: var(--text);
+	}
+
+	.merged input:hover {
+		background: color-mix(in srgb, var(--text) 12%, transparent);
+	}
+
+	/* As unfocused: the open card shows where typing goes. */
+	.merged input:focus-visible {
+		outline: none;
+	}
+
+	.merged input::placeholder,
+	.search .merged :global(.glass),
+	.merged kbd {
+		color: var(--muted);
+	}
+
+	/* Placed on the pill, not on the card around it. */
+	.search .merged :global(.glass) {
+		left: 24px;
+		top: calc(50% + 6px);
+	}
+
+	.merged kbd {
+		right: 24px;
+		top: calc(50% + 6px);
+		border-color: color-mix(in srgb, var(--text) 22%, transparent);
 	}
 
 	.search :global(.glass) {
@@ -333,15 +422,16 @@
 		pointer-events: none;
 	}
 
+	/* left and width come from place(); the field above is the card's top. */
 	.panel {
 		position: absolute;
-		top: calc(100% + 8px);
-		left: 0;
-		right: 0;
+		top: 100%;
 		z-index: 20;
+		border-top: 0;
+		border-radius: 0 0 var(--radius) var(--radius);
 		max-height: min(70vh, 560px);
 		overflow-y: auto;
-		padding: 6px;
+		padding: 12px;
 		color: var(--text);
 		box-shadow: var(--shadow);
 	}
@@ -426,8 +516,16 @@
 		font-size: 0.875rem;
 	}
 
-	.guide dl.two {
-		grid-template-columns: max-content 1fr max-content 1fr;
+	/* Side by side: by name and together on the left, by amount on the
+	   right, its codes one under the other. */
+	.guide .cols {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 0 12px;
+	}
+
+	.guide .cols > div {
+		min-width: 0;
 	}
 
 	.guide dd {

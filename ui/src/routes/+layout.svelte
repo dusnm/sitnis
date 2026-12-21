@@ -22,7 +22,7 @@
 	import Avatar from '#lib/components/Avatar.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import UpdateNotice from '#lib/components/UpdateNotice.svelte';
-	import { checkUpdated, prefetchUpdate } from '#lib/update.svelte.ts';
+	import { appVersion, checkUpdated, prefetchUpdate } from '#lib/update.svelte.ts';
 	import { loadProfile, profile, setProfile } from '#lib/profile.svelte.ts';
 	import { loadRates, resetRates } from '#lib/rates.svelte.ts';
 	import { inbox, refreshUnread } from '#lib/inbox.svelte.ts';
@@ -298,7 +298,7 @@
 <div class="shell" style:--top-h={`${topHeight}px`}>
 	<header class="top" bind:clientHeight={topHeight}>
 		<div class="inner">
-			<a class="brand" href="/home" aria-label="Sitniš"><img class="logo" src="/favicon.svg" alt="" width="28" height="28" /> <span class="brand-name">Sitniš</span></a>
+			<a class="brand" href="/home" aria-label="Sitniš"><img class="logo" src="/favicon.svg" alt="" width="28" height="28" /> <span class="brand-name">Sitniš<span class="version">{appVersion ? `v${appVersion}` : 'razvojna verzija'}</span></span></a>
 			<div class="find">
 				<SearchField />
 			</div>
@@ -313,6 +313,7 @@
 			{/if}
 			<a class="round add" href="/expenses/new" class:active={under('/expenses/new')} aria-label="Dodaj ručno" title="Dodaj ručno">
 				<Plus size={22} aria-hidden="true" />
+				<span class="add-label" aria-hidden="true">Dodaj</span>
 			</a>
 			<a class="round bell" href="/inbox" class:active={under('/inbox')} aria-label={inbox.unread ? `Obaveštenja: ${inbox.unread} nepročitano` : 'Obaveštenja'}>
 				<Bell size={22} aria-hidden="true" />
@@ -470,7 +471,7 @@
 	}
 
 	.inner {
-		max-width: 960px;
+		max-width: var(--page-w);
 		margin: 0 auto;
 		padding: 10px var(--space);
 		display: flex;
@@ -489,6 +490,20 @@
 
 	.brand:hover {
 		text-decoration: none;
+	}
+
+	/* The name, and under it the version, small, as a breadcrumb. */
+	.brand-name {
+		display: grid;
+		line-height: 1.1;
+	}
+
+	.version {
+		color: var(--bar-muted);
+		font-size: 0.7rem;
+		font-weight: 500;
+		letter-spacing: 0.02em;
+		white-space: nowrap;
 	}
 
 	.logo {
@@ -591,6 +606,56 @@
 		color: var(--bar-text);
 	}
 
+	/* Dodaj is written out on a computer; a phone shows the plus alone. */
+	.add-label {
+		display: none;
+	}
+
+	@media (min-width: 721px) {
+		/* A filled pill in the colours of the switch's chosen currency. */
+		.round.add {
+			display: flex;
+			gap: 6px;
+			width: auto;
+			height: 36px;
+			padding: 0 14px 0 10px;
+			border-radius: 999px;
+			background: light-dark(var(--on-accent), var(--accent));
+			color: light-dark(var(--accent), var(--on-accent));
+			font-size: 0.9rem;
+			font-weight: 650;
+			text-decoration: none;
+		}
+
+		.round.add:hover,
+		.round.add.active {
+			background: light-dark(color-mix(in srgb, var(--on-accent) 88%, var(--accent)), color-mix(in srgb, var(--accent) 85%, var(--on-accent)));
+			color: light-dark(var(--accent), var(--on-accent));
+		}
+
+		.round.add :global(svg) {
+			width: 18px;
+			height: 18px;
+		}
+
+		/* Centred by its letters, not by the font's line box, which has
+		   more room above the letters than below. */
+		.add-label {
+			display: inline;
+			line-height: 1;
+			text-box: trim-both cap alphabetic;
+		}
+
+		/* Room between the switch, Dodaj, the bell and the account. */
+		.tools {
+			gap: 14px;
+		}
+
+		.switch {
+			margin-right: 0;
+		}
+	}
+
 
 	.badge {
 		position: absolute;
@@ -636,6 +701,13 @@
 		white-space: nowrap;
 	}
 
+	/* Below 1000px the avatar stands alone, leaving the search room. */
+	@media (max-width: 999px) {
+		.name {
+			display: none;
+		}
+	}
+
 	/* A card of its own: the page's colors, not the bar's. */
 	.menu {
 		color: var(--text);
@@ -677,7 +749,7 @@
 	}
 
 	.page {
-		max-width: 960px;
+		max-width: var(--page-w);
 		margin: 0 auto;
 		padding: 24px var(--space) 96px;
 	}
@@ -761,7 +833,7 @@
 		}
 
 		.shell > .page {
-			margin-left: max(0px, calc((100cqw - 960px) / 2 - var(--side-w, 224px)));
+			margin-left: max(0px, calc((100cqw - var(--page-w)) / 2 - var(--side-w, 224px)));
 			margin-right: auto;
 		}
 
@@ -871,6 +943,19 @@
 		/* Room between the switch, +, more and the avatar for thumbs. */
 		.tools {
 			gap: 12px;
+		}
+
+		/* The version shortens rather than pushing the tools off a narrow
+		   phone; on a computer the logo keeps its width, so the search
+		   never runs into it. */
+		.brand,
+		.brand-name {
+			min-width: 0;
+		}
+
+		.version {
+			overflow: hidden;
+			text-overflow: ellipsis;
 		}
 
 		/* What makes that room on a narrow screen. */

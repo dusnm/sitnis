@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { apiQuery, change, choiceSearch, readChoice, segments } from './stats';
+import { apiQuery, change, choiceSearch, readChoice, segments, timeBars } from './stats';
 
 describe('stats choice', () => {
 	it('round-trips through the URL', () => {
@@ -16,12 +16,20 @@ describe('stats choice', () => {
 
 	it('builds the API query', () => {
 		expect(apiQuery(readChoice(new URLSearchParams('p=3m&offset=-1')))).toEqual({
-			period: 'months', n: 3, offset: -1, from: undefined, to: undefined, owner_id: undefined, basis: undefined
+			period: 'months',
+			n: 3,
+			offset: -1,
+			from: undefined,
+			to: undefined,
+			owner_id: undefined,
+			basis: undefined
 		});
 		expect(apiQuery(readChoice(new URLSearchParams('basis=bought')))).toMatchObject({ period: 'calendar_month', basis: 'bought' });
 		expect(apiQuery(readChoice(new URLSearchParams('p=custom&from=2026-11-01')))).toBeNull();
 		expect(apiQuery(readChoice(new URLSearchParams('p=custom&from=2026-11-01&to=2026-11-15')))).toMatchObject({
-			period: 'custom', from: '2026-11-01', to: '2026-11-15'
+			period: 'custom',
+			from: '2026-11-01',
+			to: '2026-11-15'
 		});
 	});
 
@@ -49,5 +57,21 @@ describe('segments', () => {
 
 	it('is empty with nothing spent', () => {
 		expect(segments([{ total: 0 }, { total: -5 }])).toEqual([]);
+	});
+});
+
+describe('timeBars', () => {
+	const text = (v: number) => `${v / 100} RSD`;
+
+	it('labels days by their number, titled in full', () => {
+		const bars = timeBars({ bucket: 'day', over_time: [{ start: '2026-12-07', total: 12345 }] }, text);
+		expect(bars).toEqual([{ label: '7', title: '7. decembar 2026.', value: 12345, text: '123.45 RSD' }]);
+	});
+
+	it('names weeks by their first day and months by name', () => {
+		expect(timeBars({ bucket: 'week', over_time: [{ start: '2026-12-07', total: 0 }] }, text)[0]?.title).toBe(
+			'Nedelja od 7. decembar 2026.'
+		);
+		expect(timeBars({ bucket: 'month', over_time: [{ start: '2026-12-01', total: 0 }] }, text)[0]?.label).toBe('dec');
 	});
 });

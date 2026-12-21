@@ -9,13 +9,16 @@
 	import { get } from '#lib/api.ts';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import BarChart from '#lib/components/BarChart.svelte';
+	import ChartKind from '#lib/components/ChartKind.svelte';
+	import ChartLine from '@lucide/svelte/icons/chart-line';
+	import { chart, showLine } from '#lib/chart.svelte.ts';
 	import DateField from '#lib/components/DateField.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import { count, date, money } from '#lib/format.ts';
 	import { memberName } from '#lib/members.ts';
 	import { message } from '#lib/messages.ts';
 	import { session } from '#lib/session.svelte.ts';
-	import { apiQuery, BASES, change, choiceSearch, FEES_LABEL, PRESETS, readChoice, type Choice } from '#lib/stats.ts';
+	import { apiQuery, BASES, change, choiceSearch, FEES_LABEL, PRESETS, readChoice, timeBars, type Choice } from '#lib/stats.ts';
 	import type { Stats } from '#lib/types.ts';
 
 	const choice = $derived(readChoice(page.url.searchParams));
@@ -62,21 +65,9 @@
 	const diff = $derived(stats ? change(stats.total, stats.previous_total) : null);
 
 	const utc = (opts: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('sr-Latn-RS', { ...opts, timeZone: 'UTC' });
-	const dayLabel = utc({ day: 'numeric' });
-	const weekLabel = utc({ day: 'numeric', month: 'numeric' });
-	const monthLabel = utc({ month: 'short' });
-	const longDay = utc({ day: 'numeric', month: 'long', year: 'numeric' });
-	const longMonth = utc({ month: 'long', year: 'numeric' });
 	const d = (s: string) => new Date(`${s}T00:00:00Z`);
 
-	const bars = $derived(
-		(stats?.over_time ?? []).map((p) => {
-			const day = d(p.start);
-			const label = stats!.bucket === 'day' ? dayLabel.format(day) : stats!.bucket === 'week' ? weekLabel.format(day) : monthLabel.format(day);
-			const title = stats!.bucket === 'month' ? longMonth.format(day) : stats!.bucket === 'week' ? `Nedelja od ${longDay.format(day)}` : longDay.format(day);
-			return { label, title, value: p.total, text: m(p.total) };
-		})
-	);
+	const bars = $derived(stats ? timeBars(stats, m) : []);
 
 	const maxCategory = $derived(Math.max(1, ...(stats?.by_category ?? []).map((c) => Math.abs(c.total))));
 	const maxGroup = $derived(Math.max(1, ...(stats?.by_group ?? []).map((g) => Math.abs(g.total))));
@@ -183,8 +174,11 @@
 			<div class="card"><EmptyState title="Nema troškova u ovom periodu" icon={ChartColumn}>Izaberite drugi period ili skenirajte račun.</EmptyState></div>
 		{:else}
 			<section class="card stack">
-				<h2>Kroz vreme</h2>
-				<BarChart {bars} caption={`Potrošnja po ${stats.bucket === 'day' ? 'danima' : stats.bucket === 'week' ? 'nedeljama' : 'mesecima'}`} />
+				<div class="spread">
+					<h2>Kroz vreme</h2>
+					<ChartKind label="Prikaz grafikona" first={{ label: 'Stubići', icon: ChartColumn }} second={{ label: 'Linija', icon: ChartLine }} on={chart.line} set={showLine} />
+				</div>
+				<BarChart {bars} line={chart.line} caption={`Potrošnja po ${stats.bucket === 'day' ? 'danima' : stats.bucket === 'week' ? 'nedeljama' : 'mesecima'}`} />
 			</section>
 
 			{#if stats.by_group?.length}
@@ -463,12 +457,17 @@
 		gap: 6px;
 	}
 
-	.note p {
-		margin: 0 0 4px;
+	.note p,
+	.note ul {
+		margin: 0;
+	}
+
+	.note p + ul,
+	.note ul + p {
+		margin-top: 8px;
 	}
 
 	.note ul {
-		margin: 0;
 		padding-left: 1.2em;
 	}
 </style>

@@ -18,6 +18,16 @@
 	   root layout; the system font stands in while they load. */
 	--font: 'IBM Plex Sans Variable', 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 	--font-amount: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+	/* The page's column (the root layout's .page and its header). */
+	--page-w: 960px;
+}
+
+/* Widescreen displays (16:10 or wider, and wide enough beside the menu)
+   get a wider column. The width test keeps phones held sideways out. */
+@media (min-width: 1440px) and (min-aspect-ratio: 16/10) {
+	:root {
+		--page-w: 1200px;
+	}
 }
 
 /*
