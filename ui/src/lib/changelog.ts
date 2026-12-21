@@ -15,6 +15,16 @@ export interface Release {
 
 export const releases: Release[] = [
 	{
+		version: '1.6.0',
+		date: '2026-12-21',
+		highlights: [
+			'Na telefonu birate četiri stranice u donjoj traci, oko dugmeta Skeniraj, u Podešavanjima → Izgled; ostale su u meniju ⋮.',
+			'Pretraga na telefonu: nova stranica Pretraga, podrazumevano u donjoj traci.',
+			'Fiskalni račun možete da odštampate ili sačuvate kao PDF, sa QR kodom, npr. kao dokaz o kupovini za reklamaciju.',
+			'Dugme Dodaj je meni: račun unet ručno ili pretplata.'
+		]
+	},
+	{
 		version: '1.5.5',
 		date: '2026-12-21',
 		highlights: [
