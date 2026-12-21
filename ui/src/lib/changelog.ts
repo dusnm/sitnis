@@ -15,6 +15,14 @@ export interface Release {
 
 export const releases: Release[] = [
 	{
+		version: '1.5.5',
+		date: '2026-12-21',
+		highlights: [
+			'Na telefonu su kartice „Računi ovog meseca“ i „Obaveze do kraja meseca“ jedna pored druge na Početnoj.',
+			'Na telefonu se podaci o stubiću zatvaraju dodirom na isti stubić ili bilo gde drugde; prvi dodir na deo pite prikazuje njegov iznos, a drugi otvara troškove.'
+		]
+	},
+	{
 		version: '1.5.4',
 		date: '2026-12-21',
 		highlights: [
