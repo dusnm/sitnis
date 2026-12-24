@@ -33,6 +33,7 @@
 	import { greeting } from '#lib/greeting.ts';
 	import TimeOfDay from '#lib/components/TimeOfDay.svelte';
 	import type { Expense, ItemDetails, Obligations, Stats } from '#lib/types.ts';
+	import { meterLevel, type BudgetOverview } from '#lib/budget.ts';
 
 	const LATEST = 5;
 	const LEGEND = 4;
@@ -128,6 +129,25 @@
 	// Each charge from today to the month's end, soonest first.
 	const due = $derived(obligations ? upcoming(obligations, belgradeToday()) : []);
 	const obligationsLink = $derived(`/obligations${shared && household ? '?scope=household' : ''}`);
+
+	// The household's budget: always the household's, whichever way the
+	// switch is.
+	let budget = $state<BudgetOverview | null>(null);
+	let budgetLoaded = $state(false);
+	$effect(() => {
+		const currency = reportCurrency();
+		let cancelled = false;
+		get<BudgetOverview>('/budget', { query: { currency } })
+			.then(({ data }) => !cancelled && (budget = data))
+			.catch(() => !cancelled && (budget = null))
+			.finally(() => !cancelled && (budgetLoaded = true));
+
+		return () => (cancelled = true);
+	});
+	// Named so while the rest of the page is the user's own.
+	const ofHousehold = $derived(shared && !household ? ' domaćinstva' : '');
+	const budgetOver = $derived(!!budget?.budget && budget.remaining < 0);
+	const budgetUsed = $derived(budget?.budget ? Math.min(budget.spent / budget.budget.amount, 1) : 0);
 
 	function setScope(h: boolean) {
 		goto(h ? '?scope=household' : page.url.pathname, { replace: true, reset: false });
@@ -227,6 +247,23 @@
 						· <a class="iconic" href={statsLink}>Detaljno <ArrowRight size={16} aria-hidden="true" /></a>
 					</div>
 				{:else if loading}
+					<Skeleton variant="lines" />
+				{/if}
+			</section>
+
+			<section class="card figure budget" class:over={budgetOver}>
+				<span class="small muted">{budgetOver ? `Budžet${ofHousehold} je prekoračen za` : `Preostalo od budžeta${ofHousehold}`}</span>
+				{#if budget?.budget}
+					<div class="total num"><BigMoney amount={Math.abs(budget.remaining)} currency={budget.currency} /></div>
+					<div class={`budget-meter ${meterLevel(budget.spent, budget.budget.amount)}`} aria-hidden="true"><span style:width={`${budgetUsed * 100}%`}></span></div>
+					<div class="small muted foot">
+						od <span class="nowrap">{money(budget.budget.amount, budget.currency)}</span> · još {count(budget.days_left, 'dan', 'dana', 'dana')} ·
+						<a class="iconic" href="/household/budget">Budžet <ArrowRight size={16} aria-hidden="true" /></a>
+					</div>
+				{:else if budgetLoaded}
+					<div class="total none">Nije postavljen</div>
+					<a class="small iconic foot" href="/household/budget">Postavite budžet <ArrowRight size={16} aria-hidden="true" /></a>
+				{:else}
 					<Skeleton variant="lines" />
 				{/if}
 			</section>
@@ -465,16 +502,35 @@
 		container-type: inline-size;
 	}
 
-	/* Spent across the top, receipts and what's still to pay side by
-	   side under it; all three in a row from 700px. */
+	/* Spent across the top and the budget under it, then receipts and
+	   what's still to pay side by side; all four in a row from 700px,
+	   the budget right after spent. */
 	.figures {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
 		gap: var(--space);
 	}
 
-	.figures .spent {
+	.figures .spent,
+	.figures .budget {
 		grid-column: 1 / -1;
+	}
+
+	.figure .total.none {
+		font-size: 1.1rem;
+		font-weight: 600;
+		color: var(--muted);
+	}
+
+	.figure .budget-meter {
+		align-self: stretch;
+		height: 6px;
+		margin-top: 6px;
+	}
+
+	.figure.over .total,
+	.figure.over > .small {
+		color: var(--budget-over);
 	}
 
 	.figure {
@@ -531,10 +587,11 @@
 
 	@container (min-width: 700px) {
 		.figures {
-			grid-template-columns: 1.4fr 1fr 1fr;
+			grid-template-columns: 1.4fr 1.2fr 1fr 1fr;
 		}
 
-		.figures .spent {
+		.figures .spent,
+		.figures .budget {
 			grid-column: auto;
 		}
 

@@ -3,6 +3,7 @@ package container
 import (
 	"sitnis/pkg/repositories/accounts"
 	authrepo "sitnis/pkg/repositories/auth"
+	budgetsrepo "sitnis/pkg/repositories/budgets"
 	"sitnis/pkg/repositories/categories"
 	"sitnis/pkg/repositories/choices"
 	"sitnis/pkg/repositories/companies"
@@ -35,6 +36,7 @@ type repositoryGetters struct {
 	companies   lazy[*companies.Repository]
 	households  lazy[*households.Repository]
 	settings    lazy[*settings.Repository]
+	budgets     lazy[*budgetsrepo.Repository]
 	invites     lazy[*invites.Repository]
 	rates       lazy[*rates.Repository]
 	stats       lazy[*stats.Repository]
@@ -82,6 +84,11 @@ func (c *Container) RatesRepository() *rates.Repository {
 // InvitesRepository stores registration invites.
 func (c *Container) InvitesRepository() *invites.Repository {
 	return c.repos.invites.get(func() *invites.Repository { return invites.New(c.dbtx()) })
+}
+
+// BudgetsRepository stores households' budgets.
+func (c *Container) BudgetsRepository() *budgetsrepo.Repository {
+	return c.repos.budgets.get(func() *budgetsrepo.Repository { return budgetsrepo.New(c.dbtx()) })
 }
 
 // SettingsRepository stores interface settings.

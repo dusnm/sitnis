@@ -3,19 +3,14 @@
 	import { ask } from '#lib/dialog.svelte.ts';
 	import { del, post, put } from '#lib/api.ts';
 	import Avatar from '#lib/components/Avatar.svelte';
-	import { categories, loadCategories } from '#lib/categories.svelte.ts';
-	import { count, date, dateTime } from '#lib/format.ts';
+	import HouseholdHeader from '#lib/household/HouseholdHeader.svelte';
+	import { loadCategories } from '#lib/categories.svelte.ts';
+	import { date, dateTime } from '#lib/format.ts';
 	import { message } from '#lib/messages.ts';
 	import { loadHousehold, session, setHousehold } from '#lib/session.svelte.ts';
 	import type { Household, Invite } from '#lib/types.ts';
 
 	const household = $derived(session.household);
-
-	$effect(() => {
-		loadCategories().catch(() => {});
-	});
-
-	const own = $derived(categories.list.filter((c) => !c.code).length);
 
 	let name = $state('');
 	let renaming = $state(false);
@@ -129,9 +124,9 @@
 	};
 </script>
 
-<svelte:head><title>Domaćinstvo · Sitniš</title></svelte:head>
+<svelte:head><title>Upravljanje · Domaćinstvo · Sitniš</title></svelte:head>
 
-<h1>Domaćinstvo</h1>
+<HouseholdHeader view="manage" />
 <p class="muted">Članovi domaćinstva vide i uređuju troškove jedni drugih i dele kategorije.</p>
 
 {#if error}<div class="alert" role="alert">{error}</div>{/if}
@@ -180,18 +175,6 @@
 			{/if}
 		</section>
 
-		<section class="card stack">
-			<div class="spread">
-				<h2>Kategorije</h2>
-				<a class="btn small" href="/categories">Uredi kategorije</a>
-			</div>
-			<p class="muted small">
-				{#if categories.loaded}
-					{count(categories.list.length, 'kategorija', 'kategorije', 'kategorija')}, od toga {count(own, 'vaša', 'vaše', 'vaših')}.
-				{/if}
-				Zajedničke su za celo domaćinstvo; nalaze se pod Troškovi → Kategorije.
-			</p>
-		</section>
 
 		<section class="card stack">
 			<h2>Pozovite člana</h2>

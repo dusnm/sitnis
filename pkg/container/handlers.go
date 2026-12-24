@@ -2,6 +2,7 @@ package container
 
 import (
 	"github.com/dusnm/sienna"
+	"sitnis/pkg/handlers/budgets"
 
 	"sitnis/pkg/handlers/auth"
 	"sitnis/pkg/handlers/categories"
@@ -149,6 +150,17 @@ func (c *Container) SubscriptionIconHandler() sienna.HandlerFunc {
 // SetItemCategoryHandler handles PUT /api/v1/items/{id}/category.
 func (c *Container) SetItemCategoryHandler() sienna.HandlerFunc {
 	return expenses.SetItemCategory(c.ExpensesService())
+}
+
+// BudgetHandler handles GET /api/v1/budget.
+func (c *Container) BudgetHandler() sienna.HandlerFunc { return budgets.Get(c.BudgetsService()) }
+
+// PutBudgetHandler handles PUT /api/v1/budget.
+func (c *Container) PutBudgetHandler() sienna.HandlerFunc { return budgets.Put(c.BudgetsService()) }
+
+// DeleteBudgetHandler handles DELETE /api/v1/budget.
+func (c *Container) DeleteBudgetHandler() sienna.HandlerFunc {
+	return budgets.Delete(c.BudgetsService())
 }
 
 // ReceiptJournalHandler handles GET /api/v1/expenses/{id}/journal.

@@ -42,6 +42,8 @@ const byCode: Record<string, string> = {
 	no_journal: 'Portal Poreske uprave nema tekst ovog računa, pa ne može da se odštampa.',
 	invalid_portal_receipt: 'Račun na portalu Poreske uprave se ne poklapa sa QR kodom, pa ne može da se odštampa.',
 	not_a_receipt: 'Ovaj trošak je unet ručno, pa nema fiskalni račun.',
+	no_budget: 'Domaćinstvo nema budžet.',
+	invalid_budget_shares: 'Raspodela budžeta se promenila u međuvremenu. Osvežite stranicu i pokušajte ponovo.',
 	no_photo: 'Fotografija nije pronađena.',
 	email_unverified: 'Prvo potvrdite adresu e-pošte.',
 	invalid_link: 'Link nije važeći, istekao je ili je već iskorišćen.',

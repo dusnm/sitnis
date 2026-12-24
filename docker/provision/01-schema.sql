@@ -257,6 +257,36 @@ CREATE TABLE categories (
 );
 CREATE INDEX categories_group_idx ON categories (group_id);
 
+-- A household's budget: how much it means to spend in a month that starts
+-- on start_day (1-28; e.g. the 15th, for a payday), against the
+-- household's spending as Statistika counts it, in currency. Any member
+-- can change it.
+CREATE TABLE budgets (
+    household_id uuid PRIMARY KEY REFERENCES households (id) ON DELETE CASCADE,
+    -- In minor units of currency.
+    amount       bigint NOT NULL CHECK (amount > 0),
+    currency     char(3) NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
+    start_day    smallint NOT NULL DEFAULT 1 CHECK (start_day BETWEEN 1 AND 28),
+    -- Whether it is split by category group (budget_groups); the split is
+    -- kept while it isn't.
+    advanced     boolean NOT NULL DEFAULT false,
+    updated_at   timestamptz NOT NULL DEFAULT now()
+);
+
+-- A budget's split by category group: each group's share in basis points
+-- (10000 is all of it), so a new total keeps the split. Shares of groups
+-- since deleted go to the rest in proportion; a new group starts at 0.
+CREATE TABLE budget_groups (
+    household_id uuid NOT NULL REFERENCES budgets (household_id) ON DELETE CASCADE,
+    group_id     uuid NOT NULL,
+    share        integer NOT NULL CHECK (share BETWEEN 0 AND 10000),
+    -- A locked share stays put while the others are moved.
+    locked       boolean NOT NULL DEFAULT false,
+    PRIMARY KEY (household_id, group_id),
+    FOREIGN KEY (group_id, household_id) REFERENCES category_groups (id, household_id)
+        ON DELETE CASCADE
+);
+
 -- A recurring payment that never ends by itself (Netflix, a gym, an
 -- insurance policy): every period it becomes an expense of its owner, by
 -- the daily charge job (pkg/services/subscriptions), until it is

@@ -756,3 +756,41 @@ textarea:focus,
 [data-theme='kontrast'] textarea:focus {
 	outline-width: 3px;
 }
+
+/* A budget's meter (Budžet on Domaćinstvo, its card on Početna): fills
+   green, then yellow from 75 %, red from 90 %, and striped overdrawn at
+   the cap or past it (lib/budget.ts meterLevel). */
+.budget-meter {
+	--fill: var(--budget-ok);
+	height: 10px;
+	border-radius: 5px;
+	overflow: hidden;
+	background: var(--surface-2);
+}
+
+.budget-meter > span {
+	display: block;
+	height: 100%;
+	border-radius: inherit;
+	background: var(--fill);
+	transition: width 0.3s ease;
+}
+
+.budget-meter.warn {
+	--fill: var(--budget-warn);
+}
+
+.budget-meter.high {
+	--fill: var(--budget-high);
+}
+
+.budget-meter.over > span {
+	background: repeating-linear-gradient(-45deg, var(--budget-over) 0 6px, color-mix(in srgb, var(--budget-over) 70%, #000) 6px 12px);
+}
+
+:root {
+	--budget-ok: light-dark(#2f9e5b, #4fbf86);
+	--budget-warn: light-dark(#c99a06, #e8c33f);
+	--budget-high: light-dark(#d4483b, #f0705f);
+	--budget-over: light-dark(#8e1330, #d9465f);
+}

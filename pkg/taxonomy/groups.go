@@ -50,3 +50,23 @@ func GroupOf(code int) int {
 
 	return Other
 }
+
+// BudgetShares are a typical household's budget split by default group, in
+// percent, indexed by group code (index 0 unused): the split a budget
+// starts from when the household has no spending to go by. They add up
+// to 100.
+var BudgetShares = [MaxGroup + 1]int{
+	1:     35, // Namirnice
+	2:     1,  // Alkohol i duvan
+	3:     5,  // Higijena i kućna hemija
+	4:     3,  // Deca
+	5:     1,  // Ljubimci
+	6:     5,  // Odeća i obuća
+	7:     7,  // Dom i tehnika
+	8:     5,  // Zdravlje
+	9:     4,  // Obrazovanje i slobodno vreme
+	10:    10, // Prevoz
+	11:    8,  // Kafići i restorani
+	12:    15, // Računi i komunalije
+	Other: 1,
+}

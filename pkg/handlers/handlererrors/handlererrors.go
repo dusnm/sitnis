@@ -13,6 +13,7 @@ import (
 	expensesrepo "sitnis/pkg/repositories/expenses"
 	invitesrepo "sitnis/pkg/repositories/invites"
 	"sitnis/pkg/services/auth"
+	"sitnis/pkg/services/budgets"
 	categorysvc "sitnis/pkg/services/categories"
 	"sitnis/pkg/services/dataexport"
 	"sitnis/pkg/services/expenses"
@@ -127,6 +128,9 @@ var rules = []rule{
 	{monthlyreports.ErrNotFound, http.StatusNotFound, "The report was not found.", ""},
 	{notifications.ErrSubscription, http.StatusUnprocessableEntity, "The push subscription is not valid or not from a known push service.", "invalid_subscription"},
 	{notifications.ErrPushDisabled, http.StatusConflict, "Push notifications are not set up on this server.", "push_disabled"},
+
+	{budgets.ErrNotFound, http.StatusNotFound, "The household has no budget.", "no_budget"},
+	{budgets.ErrInvalidShares, http.StatusUnprocessableEntity, "The budget's split must give each of the household's category groups a share, adding up to 10000.", "invalid_budget_shares"},
 
 	{receipts.ErrPortalUnavailable, http.StatusServiceUnavailable, "The Tax Administration portal is unavailable; try again later.", "portal_unavailable"},
 	{receipts.ErrNotFound, http.StatusNotFound, "The expense was not found.", ""},

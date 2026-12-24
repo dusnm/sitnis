@@ -33,6 +33,145 @@ definitions:
           and forgotten passwords can be reset by email.
         type: boolean
     type: object
+  Budget:
+    properties:
+      advanced:
+        description: Advanced is set when the budget is split by category group.
+        type: boolean
+      amount:
+        description: Amount is in minor units of Currency.
+        example: 8000000
+        type: integer
+      currency:
+        example: RSD
+        type: string
+      start_day:
+        description: StartDay is the day of the month the budget's month starts on.
+        example: 1
+        maximum: 28
+        minimum: 1
+        type: integer
+      updated_at:
+        type: string
+    type: object
+  BudgetGroup:
+    properties:
+      allotted:
+        description: Allotted is the budget's amount by the share; 0 without a budget.
+        type: integer
+      code:
+        description: |-
+          Code is the default group it stands for (13 is Ostalo, which also
+          counts spending in no group); 0 for the household's own.
+        type: integer
+      id:
+        format: uuid
+        type: string
+      locked:
+        description: Locked keeps the share put while the others are moved.
+        type: boolean
+      name:
+        type: string
+      share:
+        description: |-
+          Share is in basis points (10000 is all of it): the stored split,
+          or the suggested one until there is one.
+        example: 3500
+        type: integer
+      spent:
+        type: integer
+    type: object
+  BudgetOverview:
+    properties:
+      budget:
+        allOf:
+        - $ref: '#/definitions/Budget'
+        description: |-
+          Budget is null when the household has none: the rest is then about
+          the calendar month, with a proposed amount and split.
+      currency:
+        example: RSD
+        type: string
+      days_left:
+        description: DaysLeft counts the days left in the period, today included.
+        example: 21
+        type: integer
+      groups:
+        items:
+          $ref: '#/definitions/BudgetGroup'
+        type: array
+      period:
+        $ref: '#/definitions/BudgetPeriod'
+      proposed:
+        description: |-
+          Proposed is an amount by the last three months: their average,
+          rounded to a thousand; 0 without spending.
+        type: integer
+      remaining:
+        description: 'Remaining is the budget less what was spent: negative when it''s
+          over.'
+        type: integer
+      spent:
+        type: integer
+      suggested:
+        description: |-
+          Suggested is the split by the last three months' spending (a typical
+          household's without any).
+        items:
+          $ref: '#/definitions/BudgetShare'
+        type: array
+    type: object
+  BudgetPeriod:
+    properties:
+      from:
+        example: "2026-12-15"
+        format: date
+        type: string
+      to:
+        example: "2027-01-14"
+        format: date
+        type: string
+    type: object
+  BudgetRequest:
+    properties:
+      advanced:
+        type: boolean
+      amount:
+        description: Amount is in minor units of Currency.
+        example: 8000000
+        type: integer
+      currency:
+        example: RSD
+        type: string
+      shares:
+        description: |-
+          Shares replace the split: every share of the household's groups,
+          each once, adding up to 10000. Left out, the split stays as it is.
+        items:
+          $ref: '#/definitions/BudgetShare'
+        type: array
+      start_day:
+        description: |-
+          StartDay is the day of the month the budget's month starts on; 1
+          when left out.
+        maximum: 28
+        minimum: 1
+        type: integer
+    type: object
+  BudgetShare:
+    properties:
+      group_id:
+        format: uuid
+        type: string
+      locked:
+        description: Locked keeps the share put while the others are moved.
+        type: boolean
+      share:
+        example: 3500
+        maximum: 10000
+        minimum: 0
+        type: integer
+    type: object
   Category:
     properties:
       code:
@@ -3069,6 +3208,100 @@ paths:
       summary: Start TOTP setup
       tags:
       - totp
+  /api/v1/budget:
+    delete:
+      description: Removes the household's budget and its split.
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "404":
+          description: The household has no budget
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: Remove the household's budget
+      tags:
+      - budget
+    get:
+      description: 'The household''s budget and its month so far: what the household
+        spent (as Statistika counts it, when paid), what''s left, and the split by
+        category group. Without a budget, the calendar month in the currency asked
+        for, with a proposed amount and split from the last three months.'
+      parameters:
+      - description: Currency without a budget; yours by default
+        enum:
+        - RSD
+        - EUR
+        - USD
+        - CHF
+        - GBP
+        in: query
+        name: currency
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/BudgetOverview'
+              type: object
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: Get the household's budget
+      tags:
+      - budget
+    put:
+      consumes:
+      - application/json
+      description: Creates or replaces the household's budget; any member may. Shares,
+        when given, replace the split by category group.
+      parameters:
+      - description: Budget
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/BudgetRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/BudgetOverview'
+              type: object
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "422":
+          description: A value out of range (code validation_error), or a split that
+            isn't of the household's groups or doesn't add up to 10000 (code invalid_budget_shares)
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: Set the household's budget
+      tags:
+      - budget
   /api/v1/categories:
     get:
       description: 'Your household''s categories, shared by its members, with how

@@ -15,6 +15,7 @@ import (
 	"sitnis/pkg/repositories/pricedownloads"
 	subsrepo "sitnis/pkg/repositories/subscriptions"
 	"sitnis/pkg/services/auth"
+	"sitnis/pkg/services/budgets"
 	categorysvc "sitnis/pkg/services/categories"
 	"sitnis/pkg/services/categorize"
 	"sitnis/pkg/services/chequereminders"
@@ -43,6 +44,7 @@ type serviceGetters struct {
 	expenses         lazy[*expenses.Service]
 	receipts         lazy[*receipts.Service]
 	reports          lazy[*reports.Service]
+	budgets          lazy[*budgets.Service]
 	users            lazy[*users.Service]
 	httpClient       lazy[*httpclient.Service]
 	httpCachedClient lazy[*httpclient.Cached]
@@ -346,6 +348,18 @@ func (c *Container) ReportsService() *reports.Service {
 		}
 
 		return reports.New(c.StatsRepository(), c.RatesService(), c.UsersRepository(), loc)
+	})
+}
+
+// BudgetsService keeps households' budgets.
+func (c *Container) BudgetsService() *budgets.Service {
+	return c.services.budgets.get(func() *budgets.Service {
+		loc, err := time.LoadLocation("Europe/Belgrade")
+		if err != nil {
+			loc = time.FixedZone("CET", 3600)
+		}
+
+		return budgets.New(c.BudgetsRepository(), c.CategoriesRepository(), c.ReportsService(), loc)
 	})
 }
 
