@@ -35,3 +35,12 @@ __debug_bin*
 /packaging/aur/pkg/
 /packaging/aur/src/
 /packaging/aur/*.pkg.tar.*
+
+# sitnisctl on a server run from a checkout (docker/ as its directory):
+# backups, the borg passphrase, its settings and upgrade state
+/docker/backups/
+/docker/provision.new/
+/docker/prod/borg-passphrase
+/docker/prod/sitnisctl.conf
+/docker/prod/.last-deploy
+/docker/prod/.sitnisctl.lock

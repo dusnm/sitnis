@@ -1,0 +1,33 @@
+# Settings for sitnisctl (backups and upgrades). Copy to
+# prod/sitnisctl.conf, which upgrades keep. It is read by sh: KEY=value,
+# no spaces around =. Everything is optional.
+
+# Backups (sitnisctl backup, daily with sitnisctl timers). The local borg
+# repository, encrypted with prod/borg-passphrase (sitnisctl borg-init).
+# It is on the same disk as the data: add BorgBase (or any borg server)
+# for a copy elsewhere.
+#BACKUP_DIR=/usr/local/docker/sitnis/backups
+#BORG_LOCAL_REPO=/usr/local/docker/sitnis/backups/borg
+
+# A second, offsite repository, e.g. at BorgBase
+# (ssh://xxxxxxxx@xxxxxxxx.repo.borgbase.com/./repo); sitnisctl borg-init
+# --borgbase URL creates it and sets this. Give root's SSH key access to
+# it, and BORG_RSH when it isn't root's default key.
+#BORGBASE_REPO=
+#BORG_RSH="ssh -i /root/.ssh/borgbase -o BatchMode=yes"
+
+# How long backups are kept. Keep it at most 30 days, so deleted accounts
+# disappear from backups too (docs/deployment.md, "Personal data").
+#BORG_KEEP_WITHIN=30d
+
+# Upgrades: how long the new release has to become healthy before it is
+# rolled back, in seconds.
+#HEALTH_TIMEOUT=180
+
+# The Compose volume of stored files (the project's name, sitnis, and the
+# volume's).
+#STORAGE_VOLUME=sitnis_storage
+
+# Where releases come from.
+#SITNIS_REPO=dusnm/sitnis
+#SITNIS_TARBALL_URL=https://github.com/dusnm/sitnis/archive/refs/tags/v%s.tar.gz

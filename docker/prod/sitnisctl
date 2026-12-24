@@ -1,0 +1,575 @@
+#!/bin/sh
+# sitnisctl: installs, upgrades, backs up and restores a Sitniš server run
+# with this directory's docker-compose.yml. Run it as root from anywhere;
+# it works on the directory it is in (prod/) and the provision/ beside it,
+# as a release's docker/prod and docker/provision unpack:
+#
+#   /usr/local/docker/sitnis/prod/sitnisctl help
+#
+# Settings for backups and upgrades are in prod/sitnisctl.conf (see
+# sitnisctl.conf.example); the app's own in prod/.env. Upgrading replaces
+# this directory's release files (this script too) and keeps your own:
+# .env, sitnisctl.conf, borg-passphrase, backups/.
+set -eu
+
+PROD=$(cd "$(dirname "$0")" && pwd)
+ROOT=$(dirname "$PROD")
+ENV_FILE=$PROD/.env
+CONF_FILE=$PROD/sitnisctl.conf
+STATE_FILE=$PROD/.last-deploy
+
+# Defaults; sitnisctl.conf overrides them.
+SITNIS_REPO=dusnm/sitnis
+# Where a release's files come from; %s is the version.
+SITNIS_TARBALL_URL=https://github.com/dusnm/sitnis/archive/refs/tags/v%s.tar.gz
+BACKUP_DIR=$ROOT/backups
+BORG_LOCAL_REPO=$ROOT/backups/borg
+BORGBASE_REPO=
+BORG_KEEP_WITHIN=30d
+HEALTH_TIMEOUT=180
+# The volume of profile photos, reports and exports (Compose's project
+# name, sitnis, and the volume's).
+STORAGE_VOLUME=sitnis_storage
+# shellcheck source=/dev/null
+[ -f "$CONF_FILE" ] && . "$CONF_FILE"
+
+PASSPHRASE_FILE=$PROD/borg-passphrase
+
+log() { printf '%s sitnisctl: %s\n' "$(date '+%F %T')" "$*" >&2; }
+die() { log "error: $*"; exit 1; }
+
+compose() { docker compose -f "$PROD/docker-compose.yml" "$@"; }
+
+# env_get KEY: a value from .env (it isn't sourced: values may hold spaces
+# and < >).
+env_get() { [ -f "$ENV_FILE" ] && sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1; }
+
+# env_set KEY VALUE in .env, adding the line when it's missing.
+env_set() {
+	if grep -q "^$1=" "$ENV_FILE"; then
+		sed -i "s|^$1=.*|$1=$2|" "$ENV_FILE"
+	else
+		printf '%s=%s\n' "$1" "$2" >> "$ENV_FILE"
+	fi
+}
+
+is_version() { printf '%s' "$1" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; }
+
+need_root() { [ "$(id -u)" = 0 ] || die "run it as root (sudo $0 ...)"; }
+
+need() {
+	for c in "$@"; do
+		command -v "$c" >/dev/null 2>&1 || die "$c is not installed"
+	done
+}
+
+# lock: one sitnisctl at a time (a timer's backup during an upgrade).
+lock() {
+	exec 9> "$PROD/.sitnisctl.lock"
+	flock -w 600 9 || die "another sitnisctl is still running"
+}
+
+# latest_version: the newest server release on GitHub (desktop releases,
+# tagged desktop-v…, aren't).
+latest_version() {
+	curl -fsSL "https://api.github.com/repos/$SITNIS_REPO/releases?per_page=30" |
+		sed -n 's/.*"tag_name": *"v\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)".*/\1/p' | head -n 1
+}
+
+# fetch VERSION DIR: the release's docker/prod and docker/provision into
+# DIR/prod and DIR/provision.
+fetch() {
+	# shellcheck disable=SC2059 # the URL is the format
+	curl -fsSL "$(printf "$SITNIS_TARBALL_URL" "$1")" |
+		tar -xz -C "$2" --strip-components=2 "sitnis-$1/docker/prod" "sitnis-$1/docker/provision"
+}
+
+# install_files FROM: the release files in FROM/prod and FROM/provision
+# replace this installation's. Each file is renamed into place, so the
+# running copy of this script stays intact; files of your own stay.
+install_files() {
+	for f in "$1"/prod/* "$1"/prod/.env.example; do
+		[ -f "$f" ] || continue
+		n=$(basename "$f")
+		cp -p "$f" "$PROD/.$n.new" && mv -f "$PROD/.$n.new" "$PROD/$n"
+	done
+	chmod 755 "$PROD/sitnisctl" 2>/dev/null || true
+	rm -rf "$ROOT/provision.new"
+	cp -Rp "$1/provision" "$ROOT/provision.new"
+	rm -rf "$ROOT/provision"
+	mv "$ROOT/provision.new" "$ROOT/provision"
+}
+
+# save_files DIR: a copy of the current release files, for a rollback.
+save_files() {
+	rm -rf "$1" && mkdir -p "$1/prod"
+	for f in "$PROD"/*; do
+		case $(basename "$f") in
+		.env | sitnisctl.conf | borg-passphrase) ;;
+		*) [ -f "$f" ] && cp -p "$f" "$1/prod/" ;;
+		esac
+	done
+	[ -f "$PROD/.env.example" ] && cp -p "$PROD/.env.example" "$1/prod/"
+	cp -Rp "$ROOT/provision" "$1/provision"
+}
+
+sitnis_container() { compose ps -q sitnis 2>/dev/null; }
+
+# wait_healthy [VERSION]: the app's container is healthy (the image's
+# HEALTHCHECK on /healthz) within HEALTH_TIMEOUT seconds, and serves
+# VERSION when given.
+wait_healthy() {
+	waited=0
+	while :; do
+		id=$(sitnis_container)
+		status=$( [ -n "$id" ] && docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$id" 2>/dev/null || echo missing)
+		[ "$status" = healthy ] && break
+		if [ "$waited" -ge "$HEALTH_TIMEOUT" ]; then
+			log "the app isn't healthy after ${HEALTH_TIMEOUT}s (status: $status)"
+			return 1
+		fi
+		sleep 5
+		waited=$((waited + 5))
+	done
+
+	[ -n "${1:-}" ] || return 0
+
+	port=$(env_get SITNIS_PORT)
+	got=$(curl -fsS -H 'X-Real-IP: 127.0.0.1' "http://127.0.0.1:${port:-8080}/_app/version.json" 2>/dev/null || true)
+	case $got in
+	*"\"version\":\"$1\""*) return 0 ;;
+	*)
+		log "the app is healthy but serves ${got:-nothing} at /_app/version.json, not $1"
+		return 1
+		;;
+	esac
+}
+
+# dump FILE: the database as plain SQL, gzipped.
+dump() {
+	compose exec -T db pg_dump -U sitnis -d sitnis | gzip > "$1.tmp"
+	mv "$1.tmp" "$1"
+}
+
+# load_dump FILE: the database recreated from a dump (gzipped or plain
+# SQL), with the app stopped. Dropping the database also drops tables a
+# failed upgrade made, which restoring over it would leave behind.
+load_dump() {
+	compose stop sitnis
+	compose exec -T db psql -U sitnis -d postgres -v ON_ERROR_STOP=1 -q >/dev/null <<-'SQL'
+		SELECT pg_drop_replication_slot(slot_name) FROM pg_replication_slots WHERE database = 'sitnis';
+		DROP DATABASE IF EXISTS sitnis WITH (FORCE);
+		CREATE DATABASE sitnis OWNER sitnis;
+	SQL
+	case $1 in
+	*.gz) gzip -dc "$1" ;;
+	*) cat "$1" ;;
+	esac | compose exec -T db psql -U sitnis -d sitnis -v ON_ERROR_STOP=1 -q >/dev/null
+}
+
+storage_dir() { docker volume inspect -f '{{.Mountpoint}}' "$STORAGE_VOLUME"; }
+
+# ---------------------------------------------------------------- borg
+
+borg_env() {
+	[ -f "$PASSPHRASE_FILE" ] || die "no borg repository yet: run $0 borg-init"
+	BORG_PASSCOMMAND="cat $PASSPHRASE_FILE"
+	export BORG_PASSCOMMAND
+	[ -n "${BORG_RSH:-}" ] && export BORG_RSH
+	return 0
+}
+
+# borg_repos: the repositories a backup goes to.
+borg_repos() {
+	echo "$BORG_LOCAL_REPO"
+	[ -n "$BORGBASE_REPO" ] && echo "$BORGBASE_REPO"
+	return 0
+}
+
+cmd_borg_init() {
+	need_root
+	need borg
+	while [ $# -gt 0 ]; do
+		case $1 in
+		--borgbase) BORGBASE_REPO=${2:?--borgbase needs the repository URL}; shift 2 ;;
+		*) die "borg-init: unknown argument $1" ;;
+		esac
+	done
+
+	if [ ! -f "$PASSPHRASE_FILE" ]; then
+		(umask 077 && head -c 32 /dev/urandom | base64 > "$PASSPHRASE_FILE")
+		log "made a passphrase in $PASSPHRASE_FILE"
+	fi
+	borg_env
+
+	for repo in $(borg_repos); do
+		if borg info "$repo" >/dev/null 2>&1; then
+			log "$repo is a borg repository already"
+		else
+			case $repo in */*) mkdir -p "$BORG_LOCAL_REPO" 2>/dev/null || true ;; esac
+			borg init --encryption=repokey-blake2 "$repo"
+			log "made the borg repository $repo"
+		fi
+	done
+
+	if [ -n "$BORGBASE_REPO" ] && ! grep -q '^BORGBASE_REPO=.' "$CONF_FILE" 2>/dev/null; then
+		printf 'BORGBASE_REPO=%s\n' "$BORGBASE_REPO" >> "$CONF_FILE"
+		log "saved BORGBASE_REPO in $CONF_FILE"
+	fi
+
+	key=$BACKUP_DIR/borg-key.txt
+	borg key export --paper "$BORG_LOCAL_REPO" "$key"
+	chmod 600 "$key"
+	cat >&2 <<-EOF
+
+		Keep these three somewhere other than this server (a password manager,
+		paper), or the backups can't be read when the server is lost:
+		  - the passphrase:   $PASSPHRASE_FILE
+		  - the key:          $key  (then delete it from here)
+		  - prod/.env, above all APP_TOTP_KEY, which no backup holds.
+	EOF
+}
+
+cmd_backup() {
+	need_root
+	need borg
+	tag=daily
+	[ "${1:-}" = --tag ] && tag=${2:?--tag needs a name}
+	[ "${SITNIS_LOCKED:-}" = 1 ] || lock
+	borg_env
+
+	work=$BACKUP_DIR/.work
+	if mountpoint -q "$work/storage" 2>/dev/null; then umount "$work/storage"; fi
+	rm -rf "$work" && mkdir -p "$work/storage"
+	(umask 077 && compose exec -T db pg_dump -U sitnis -d sitnis > "$work/sitnis.sql")
+	# The volume's files appear as storage/ in the archive.
+	mount --bind "$(storage_dir)" "$work/storage"
+	name="$tag-$(date +%Y-%m-%dT%H-%M-%S)"
+
+	rc=0
+	for repo in $(borg_repos); do
+		if (cd "$work" &&
+			borg create --compression zstd "$repo::$name" sitnis.sql storage &&
+			borg prune --keep-within "$BORG_KEEP_WITHIN" "$repo" &&
+			borg compact "$repo"); then
+			log "backed up to $repo::$name"
+		else
+			log "backing up to $repo failed"
+			rc=1
+		fi
+	done
+	umount "$work/storage"
+	rm -rf "$work"
+	return $rc
+}
+
+cmd_backups() {
+	need_root
+	need borg
+	borg_env
+	for repo in $(borg_repos); do
+		echo "$repo:"
+		borg list "$repo"
+	done
+}
+
+cmd_restore() {
+	need_root
+	need borg
+	repo=$BORG_LOCAL_REPO
+	if [ "${1:-}" = --borgbase ]; then
+		repo=${BORGBASE_REPO:?no BORGBASE_REPO in $CONF_FILE}
+		shift
+	fi
+	archive=${1:?give the archive to restore, from $0 backups}
+	lock
+	borg_env
+
+	work=$BACKUP_DIR/.restore
+	rm -rf "$work" && mkdir -p "$work"
+	(cd "$work" && borg extract "$repo::$archive")
+	[ -f "$work/sitnis.sql" ] || die "$archive has no sitnis.sql"
+
+	log "restoring $archive: the app stops until it's done"
+	load_dump "$work/sitnis.sql"
+	if [ -d "$work/storage" ]; then
+		storage=$(storage_dir)
+		find "$storage" -mindepth 1 -delete
+		cp -a "$work/storage/." "$storage/"
+	fi
+	rm -rf "$work"
+	# A backup from an older release gets this release's schema changes.
+	compose run --rm --no-deps -T sitnis /bin/sitnis migrate || die "restored, but migrating it failed"
+	compose up -d
+	wait_healthy || die "restored, but the app isn't healthy: check $0 logs"
+	log "restored $archive. Users who deleted their account since are back: delete them again."
+}
+
+# ------------------------------------------------------------- upgrade
+
+# rollback_to: back to the release, files and database the last upgrade
+# saved in $STATE_FILE.
+rollback_to() {
+	[ -f "$STATE_FILE" ] || die "nothing to roll back to ($STATE_FILE is missing)"
+	# shellcheck source=/dev/null
+	. "$STATE_FILE"
+	log "rolling back to $PREV_VERSION"
+	compose stop sitnis || true
+	# shellcheck disable=SC2153 # set by the state file
+	[ -d "$PREV_FILES" ] && install_files "$PREV_FILES"
+	env_set SITNIS_VERSION "$PREV_VERSION"
+	if [ "${MIGRATED:-0}" = 1 ]; then
+		log "restoring the database from $PREV_DUMP"
+		load_dump "$PREV_DUMP"
+	fi
+	compose up -d
+	if is_version "$PREV_VERSION"; then
+		wait_healthy "$PREV_VERSION"
+	else
+		wait_healthy
+	fi
+}
+
+cmd_upgrade() {
+	need_root
+	need docker curl tar gzip flock
+	to=${1:-}
+	[ -n "$to" ] || to=$(latest_version)
+	is_version "$to" || die "not a release version: $to"
+	[ -f "$ENV_FILE" ] || die "no $ENV_FILE: run $0 install first"
+	lock
+	export SITNIS_LOCKED=1
+
+	from=$(env_get SITNIS_VERSION)
+	if [ "$from" = "$to" ] && wait_healthy "$to" 2>/dev/null; then
+		log "already running $to"
+		return 0
+	fi
+	log "upgrading ${from:-?} to $to"
+
+	mkdir -p "$BACKUP_DIR"
+	stage=$BACKUP_DIR/.stage-$to
+	rm -rf "$stage" && mkdir -p "$stage"
+	fetch "$to" "$stage" || die "couldn't download the $to release files"
+
+	# Pulled while the old release keeps serving.
+	if ! SITNIS_VERSION=$to compose pull --quiet sitnis; then
+		docker image inspect "dusnm1/sitnis:$to" >/dev/null 2>&1 || die "couldn't pull dusnm1/sitnis:$to"
+		log "couldn't pull dusnm1/sitnis:$to; using the local image"
+	fi
+
+	# What a rollback returns to.
+	prev_files=$BACKUP_DIR/previous-release
+	save_files "$prev_files"
+	dumpfile=$BACKUP_DIR/pre-upgrade-${from:-unknown}-to-$to.sql.gz
+	rm -f "$BACKUP_DIR"/pre-upgrade-*.sql.gz
+	log "backing up the database to $dumpfile"
+	dump "$dumpfile" || die "the backup failed; nothing was changed"
+	cat > "$STATE_FILE" <<-EOF
+		PREV_VERSION=${from:-latest}
+		PREV_FILES=$prev_files
+		PREV_DUMP=$dumpfile
+		NEW_VERSION=$to
+		MIGRATED=0
+	EOF
+	if [ -f "$PASSPHRASE_FILE" ] && command -v borg >/dev/null 2>&1; then
+		cmd_backup --tag "pre-upgrade-$to" || log "the borg backup failed; going on with the local dump"
+	fi
+
+	compose stop sitnis
+	sed -i 's/^MIGRATED=0/MIGRATED=1/' "$STATE_FILE"
+	log "migrating the database"
+	if ! SITNIS_VERSION=$to compose run --rm --no-deps -T sitnis /bin/sitnis migrate; then
+		log "the migration failed"
+		rollback_to || die "the rollback failed too: restore $dumpfile by hand ($0 help)"
+		die "upgrading to $to failed and was rolled back to ${from:-latest}"
+	fi
+
+	install_files "$stage"
+	env_set SITNIS_VERSION "$to"
+	compose up -d --remove-orphans
+	if ! wait_healthy "$to"; then
+		compose logs --tail 100 sitnis >&2 || true
+		rollback_to || die "the rollback failed too: restore $dumpfile by hand ($0 help)"
+		die "$to didn't start and was rolled back to ${from:-latest}"
+	fi
+
+	rm -rf "$stage"
+	log "running $to"
+}
+
+# ci-deploy VERSION: for a deploy key's forced command
+# (command="sudo -n …/sitnisctl ci-deploy \"$SSH_ORIGINAL_COMMAND\"").
+# It takes nothing but a version, and upgrades to it.
+cmd_ci_deploy() {
+	v=${1:-${SSH_ORIGINAL_COMMAND:-}}
+	v=${v#upgrade }
+	is_version "$v" || die "ci-deploy takes a version X.Y.Z, not '$v'"
+	cmd_upgrade "$v"
+}
+
+cmd_rollback() {
+	need_root
+	lock
+	rollback_to
+}
+
+# ------------------------------------------------------------- install
+
+gen_hex() { head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
+gen_b64() { head -c 32 /dev/urandom | base64; }
+
+cmd_install() {
+	need_root
+	need docker curl
+	docker compose version >/dev/null 2>&1 || die "the Docker Compose plugin (docker compose) is not installed"
+	domain=
+	while [ $# -gt 0 ]; do
+		case $1 in
+		--domain) domain=${2:?--domain needs a name}; shift 2 ;;
+		*) die "install: unknown argument $1" ;;
+		esac
+	done
+	command -v borg >/dev/null 2>&1 || log "note: borg isn't installed, so there are no backups yet (apt install borgbackup, then $0 borg-init)"
+
+	if [ ! -f "$ENV_FILE" ]; then
+		cp "$PROD/.env.example" "$ENV_FILE"
+		chmod 600 "$ENV_FILE"
+		env_set POSTGRES_PASSWORD "$(gen_hex)"
+		env_set POWERSYNC_DB_PASSWORD "$(gen_hex)"
+		env_set APP_SIGNING_KEY "$(gen_b64)"
+		env_set APP_TOTP_KEY "$(gen_b64)"
+		[ -n "$domain" ] && env_set APP_PUBLIC_URL "https://$domain"
+		log "made $ENV_FILE with new secrets; keep a copy of it elsewhere (APP_TOTP_KEY above all)"
+	else
+		log "keeping the existing $ENV_FILE"
+	fi
+
+	compose up -d
+	wait_healthy || die "the app isn't healthy: check $0 logs"
+	log "running $(env_get SITNIS_VERSION)"
+
+	if [ -n "$domain" ]; then
+		if command -v nginx >/dev/null 2>&1; then
+			conf=/etc/nginx/conf.d/sitnis.conf
+			if [ -f "$conf" ]; then
+				log "keeping the existing $conf"
+			else
+				sed "s/sitnis.example.com/$domain/g" "$PROD/nginx.conf" > "$conf"
+				nginx -t && systemctl reload nginx
+				log "wrote $conf"
+			fi
+			if command -v certbot >/dev/null 2>&1; then
+				certbot --nginx -d "$domain" || log "certbot failed; run certbot --nginx -d $domain once DNS points here"
+			else
+				log "certbot isn't installed: HTTPS is needed (apt install certbot python3-certbot-nginx; certbot --nginx -d $domain)"
+			fi
+		else
+			log "nginx isn't installed; see docs/deployment.md for the HTTPS proxy"
+		fi
+		echo "The first account's invite:"
+		compose exec -T sitnis /bin/sitnis invite -url "https://$domain"
+	fi
+
+	cat >&2 <<-EOF
+
+		Next:
+		  $0 borg-init [--borgbase ssh://…]   an encrypted backup repository
+		  $0 timers                           daily backups at 03:30
+	EOF
+}
+
+cmd_timers() {
+	need_root
+	cat > /etc/systemd/system/sitnis-backup.service <<-EOF
+		[Unit]
+		Description=Back up Sitniš (database and stored files) with borg
+		After=docker.service
+		Requires=docker.service
+
+		[Service]
+		Type=oneshot
+		ExecStart=$PROD/sitnisctl backup
+	EOF
+	cat > /etc/systemd/system/sitnis-backup.timer <<-EOF
+		[Unit]
+		Description=Daily Sitniš backup
+
+		[Timer]
+		OnCalendar=*-*-* 03:30
+		RandomizedDelaySec=10m
+		Persistent=true
+
+		[Install]
+		WantedBy=timers.target
+	EOF
+	systemctl daemon-reload
+	systemctl enable --now sitnis-backup.timer
+	systemctl list-timers sitnis-backup.timer --no-pager
+}
+
+cmd_status() {
+	echo "release:  $(env_get SITNIS_VERSION)"
+	id=$(sitnis_container)
+	if [ -n "$id" ]; then
+		echo "app:      $(docker inspect -f '{{.State.Status}} {{if .State.Health}}({{.State.Health.Status}}){{end}}' "$id")"
+		echo "schema:"
+		compose exec -T sitnis /bin/sitnis migrate -status | sed 's/^/  /' || true
+	else
+		echo "app:      not running"
+	fi
+	if [ -f "$PASSPHRASE_FILE" ] && command -v borg >/dev/null 2>&1; then
+		borg_env
+		for repo in $(borg_repos); do
+			echo "last backup in $repo: $(borg list --last 1 --format '{archive} {time}' "$repo" 2>/dev/null || echo unreadable)"
+		done
+	else
+		echo "backups:  none set up ($0 borg-init)"
+	fi
+	[ -f "$STATE_FILE" ] && echo "last upgrade: $(sed -n 's/^PREV_VERSION=//p' "$STATE_FILE") → $(sed -n 's/^NEW_VERSION=//p' "$STATE_FILE")"
+	return 0
+}
+
+usage() {
+	cat <<-EOF
+		Usage: $0 COMMAND
+
+		  install [--domain D]     start a new server: .env with new secrets, the
+		                           containers, NGINX and HTTPS for D, a first invite
+		  upgrade [X.Y.Z]          upgrade to a release (default: the latest):
+		                           back up, migrate, restart, check; rolls back on failure
+		  rollback                 go back to the release and database before the
+		                           last upgrade
+		  backup [--tag T]         back up the database and stored files with borg
+		  backups                  list the backups
+		  restore [--borgbase] A   restore backup A (the app stops meanwhile)
+		  borg-init [--borgbase R] make the encrypted borg repository (and BorgBase's)
+		  timers                   install the daily backup timer (systemd)
+		  status                   release, health, schema and last backup
+		  logs                     follow the app's log
+		  ci-deploy X.Y.Z          upgrade, for a deploy key's forced command
+
+		Settings: $CONF_FILE (see sitnisctl.conf.example).
+	EOF
+}
+
+cmd=${1:-help}
+[ $# -gt 0 ] && shift
+case $cmd in
+install) cmd_install "$@" ;;
+upgrade) cmd_upgrade "$@" ;;
+rollback) cmd_rollback ;;
+backup) cmd_backup "$@" ;;
+backups) cmd_backups ;;
+restore) cmd_restore "$@" ;;
+borg-init) cmd_borg_init "$@" ;;
+timers) cmd_timers ;;
+status) cmd_status ;;
+logs) compose logs -f --tail 100 sitnis ;;
+ci-deploy) cmd_ci_deploy "$@" ;;
+help | -h | --help) usage ;;
+*)
+	usage >&2
+	exit 2
+	;;
+esac

@@ -85,66 +85,40 @@
 
 				<h3>1. Preuzmite fajlove za instalaciju</h3>
 				<p>
-					Slika je na Docker Hubu kao <code>dusnm1/sitnis</code>. Compose fajl, šema baze i NGINX konfiguracija dolaze iz
-					repozitorijuma, iz izdanja koje instalirate (spisak je na
-					<a href="https://github.com/dusnm/sitnis/releases">GitHubu</a>):
+					Slika je na Docker Hubu kao <code>dusnm1/sitnis</code>. Compose fajl, šema baze, NGINX konfiguracija i
+					<code>sitnisctl</code>, koji instalira, nadograđuje i pravi rezervne kopije, dolaze iz repozitorijuma, iz izdanja koje
+					instalirate (spisak je na <a href="https://github.com/dusnm/sitnis/releases">GitHubu</a>):
 				</p>
-				<pre><code>sudo git clone --branch v1.7.1 https://github.com/dusnm/sitnis.git /opt/sitnis
-cd /opt/sitnis</code></pre>
+				<pre><code>sudo mkdir -p /usr/local/docker/sitnis &amp;&amp; cd /usr/local/docker/sitnis
+curl -fsSL https://github.com/dusnm/sitnis/archive/refs/tags/v1.8.0.tar.gz |
+  sudo tar -xz --strip-components=2 sitnis-1.8.0/docker/prod sitnis-1.8.0/docker/provision</code></pre>
 
-				<h3>2. Podesite tajne</h3>
-				<pre><code>sudo cp docker/prod/.env.example docker/prod/.env
-sudo chmod 600 docker/prod/.env</code></pre>
-				<p>Svaka tajna je 32 nasumična bajta: lozinke heksadecimalno, a ključevi u base64 obliku.</p>
-				<div class="table">
-					<table>
-						<thead>
-							<tr><th>Podešavanje</th><th>Čemu služi</th><th>Oblik</th></tr>
-						</thead>
-						<tbody>
-							<tr><td><code>POSTGRES_PASSWORD</code></td><td>Lozinka baze.</td><td>hex</td></tr>
-							<tr><td><code>POWERSYNC_DB_PASSWORD</code></td><td>Lozinka uloge za buduću sinhronizaciju mobilne aplikacije (PowerSync).</td><td>hex</td></tr>
-							<tr><td><code>APP_SIGNING_KEY</code></td><td>Potpisuje sesije. Ako ga promenite, svi se odjavljuju.</td><td>base64</td></tr>
-							<tr><td><code>APP_TOTP_KEY</code></td><td>Šifruje tajne za dvostepenu prijavu. <strong>Ako ga izgubite, niko više ne može da se prijavi dvostepeno</strong>, pa čuvajte kopiju odvojeno od rezervnih kopija baze.</td><td>base64</td></tr>
-							<tr><td><code>SITNIS_VERSION</code></td><td>Izdanje koje se pokreće, npr. <code>1.7.1</code>.</td><td></td></tr>
-						</tbody>
-					</table>
-				</div>
-				<p>Sve četiri tajne odjednom:</p>
-				<pre><code>hex() { head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
-b64() { head -c 32 /dev/urandom | base64; }
-sudo sed -i -e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(hex)|" \
-  -e "s|^POWERSYNC_DB_PASSWORD=.*|POWERSYNC_DB_PASSWORD=$(hex)|" \
-  -e "s|^APP_SIGNING_KEY=.*|APP_SIGNING_KEY=$(b64)|" \
-  -e "s|^APP_TOTP_KEY=.*|APP_TOTP_KEY=$(b64)|" docker/prod/.env</code></pre>
+				<h3>2. Instalirajte</h3>
+				<pre><code>sudo prod/sitnisctl install --domain sitnis.example.rs</code></pre>
+				<p>
+					Upisuje nove tajne u <code>prod/.env</code> i pokreće aplikaciju i bazu. Podešava NGINX i, uz certbot, HTTPS za vaš
+					domen. Na kraju ispisuje pozivnicu za prvi nalog: otvorite je i registrujte se. Pri prvom pokretanju baza sama pravi
+					šemu, a aplikacija preuzima kursnu listu NBS i, u pozadini, cenovnike i registar privrednih društava.
+				</p>
 				<p class="note">
-					Lozinka baze mora biti heksadecimalna: ulazi u adresu baze (<code>postgres://sitnis:LOZINKA@db…</code>), a znak
-					<code>/</code> iz base64 je kvari.
+					Sačuvajte kopiju <code>prod/.env</code> van servera. Najvažniji je <code>APP_TOTP_KEY</code>: bez njega niko ne može
+					da se prijavi dvofaktorski, a nijedna rezervna kopija ga ne sadrži. Ostala podešavanja (email, ko vodi instancu) su u
+					istom fajlu. Primenite ih sa <code>sudo docker compose -f prod/docker-compose.yml up -d</code>.
 				</p>
 
-				<h3>3. Pokrenite</h3>
-				<pre><code>sudo docker compose -f docker/prod/docker-compose.yml up -d
-sudo docker compose -f docker/prod/docker-compose.yml ps</code></pre>
+				<h3>3. Rezervne kopije</h3>
+				<pre><code>sudo apt install borgbackup
+sudo prod/sitnisctl borg-init
+sudo prod/sitnisctl timers</code></pre>
 				<p>
-					Pri prvom pokretanju baza sama pravi šemu, a aplikacija preuzima kursnu listu NBS i, u pozadini, cenovnike i registar
-					privrednih društava. Aplikacija sluša na <code>127.0.0.1:8080</code>.
+					Šifrovani <a href="https://www.borgbackup.org">borg</a> repozitorijum na serveru i kopija baze i fotografija svake
+					noći, koja se čuva 30 dana. Kopiju na <a href="https://www.borgbase.com">BorgBase</a> dodajete sa
+					<code>borg-init --borgbase …</code>.
 				</p>
-
-				<h3>4. NGINX i HTTPS</h3>
-				<pre><code>sudo sed 's/sitnis.example.com/sitnis.example.rs/' docker/prod/nginx.conf \
-  | sudo tee /etc/nginx/sites-available/sitnis.conf &gt;/dev/null
-sudo ln -s /etc/nginx/sites-available/sitnis.conf /etc/nginx/sites-enabled/sitnis.conf
-sudo nginx -t &amp;&amp; sudo systemctl reload nginx
-sudo certbot --nginx -d sitnis.example.rs</code></pre>
 				<p>
-					Ako vaš NGINX koristi <code>conf.d/</code>, postavite konfiguraciju tamo. Ona prosleđuje adresu posetioca i dozvoljava
-					zahteve do 16 MB, zbog profilnih fotografija.
+					Svaki korak ručno, podešavanja i NGINX na serveru koji već ima svoj su u
+					<a href="https://github.com/dusnm/sitnis/blob/main/docs/deployment.md">uputstvu u repozitorijumu</a>.
 				</p>
-
-				<h3>5. Prvi nalog</h3>
-				<p>Registracija je samo uz pozivnicu. Prvu napravite iz kontejnera, pa otvorite link koji ispiše:</p>
-				<pre><code>sudo docker compose -f docker/prod/docker-compose.yml exec sitnis \
-  sitnis invite -url https://sitnis.example.rs</code></pre>
 			</section>
 
 			<section id="rucno">
@@ -257,18 +231,18 @@ journalctl -u sitnis -f</code></pre>
 
 				<h3>Nova izdanja</h3>
 				<p>
-					Uz Docker: preuzmite fajlove novog izdanja (<code>git fetch --tags &amp;&amp; git checkout vX.Y.Z</code>), upišite
-					<code>SITNIS_VERSION</code> u <code>docker/prod/.env</code> i pokrenite
-					<code>docker compose … pull</code> i <code>up -d</code>. Ručno: izgradite novo izdanje, zamenite program i
-					<code>/usr/share/sitnis/ui</code>, pa <code>systemctl restart sitnis</code>. Izdanje koje menja šemu baze to piše u
-					napomenama, sa uputstvom i skriptom za nadogradnju u <code>docs/upgrade</code>; pokrenite redom skripte svih preskočenih
-					izdanja. Pre svake nadogradnje napravite rezervnu kopiju.
+					Uz Docker: <code>sudo prod/sitnisctl upgrade</code>. Preuzima najnovije izdanje, pravi rezervnu kopiju baze i redom
+					primenjuje izmene baze svih preskočenih izdanja. Zatim ponovo pokreće i proverava aplikaciju, a ako se ne podigne,
+					vraća prethodno izdanje. Ručno: izgradite novo izdanje i zamenite program i <code>/usr/share/sitnis/ui</code>.
+					Napravite rezervnu kopiju, pokrenite <code>sitnis migrate</code> (primenjuje izmene baze), pa
+					<code>systemctl restart sitnis</code>.
 				</p>
 
 				<h3>Rezervne kopije</h3>
 				<p>
-					Čuvajte bazu (<code>pg_dump -Fc</code>) i fotografije (<code>/var/lib/sitnis/storage</code>, odnosno Docker volume
-					<code>sitnis_storage</code>), a <code>APP_TOTP_KEY</code> odvojeno od njih. Tačne komande za Docker su u
+					Uz Docker, <code>sitnisctl</code> pravi kopiju svake noći kad ga podesite (gore). <code>sitnisctl restore</code> vraća
+					kopiju. Ručno: čuvajte bazu (<code>pg_dump</code>) i fotografije (<code>/var/lib/sitnis/storage</code>), a
+					<code>APP_TOTP_KEY</code> odvojeno od njih. Detalji su u
 					<a href="https://github.com/dusnm/sitnis/blob/main/docs/deployment.md#backups">uputstvu u repozitorijumu</a>.
 				</p>
 

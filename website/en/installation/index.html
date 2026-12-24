@@ -86,66 +86,41 @@
 
 				<h3>1. Get the deployment files</h3>
 				<p>
-					The image is on Docker Hub as <code>dusnm1/sitnis</code>. The compose file, the database schema and the NGINX config
-					come from the repository, at the release you install (see the list on
-					<a href="https://github.com/dusnm/sitnis/releases">GitHub</a>):
+					The image is on Docker Hub as <code>dusnm1/sitnis</code>. The compose file, the database schema, the NGINX config and
+					<code>sitnisctl</code>, which installs, upgrades and backs up the server, come from the repository, at the release you
+					install (see the list on <a href="https://github.com/dusnm/sitnis/releases">GitHub</a>):
 				</p>
-				<pre><code>sudo git clone --branch v1.7.1 https://github.com/dusnm/sitnis.git /opt/sitnis
-cd /opt/sitnis</code></pre>
+				<pre><code>sudo mkdir -p /usr/local/docker/sitnis &amp;&amp; cd /usr/local/docker/sitnis
+curl -fsSL https://github.com/dusnm/sitnis/archive/refs/tags/v1.8.0.tar.gz |
+  sudo tar -xz --strip-components=2 sitnis-1.8.0/docker/prod sitnis-1.8.0/docker/provision</code></pre>
 
-				<h3>2. Set the secrets</h3>
-				<pre><code>sudo cp docker/prod/.env.example docker/prod/.env
-sudo chmod 600 docker/prod/.env</code></pre>
-				<p>Each secret is 32 random bytes: the passwords in hex, the keys in base64.</p>
-				<div class="table">
-					<table>
-						<thead>
-							<tr><th>Setting</th><th>What it is</th><th>Format</th></tr>
-						</thead>
-						<tbody>
-							<tr><td><code>POSTGRES_PASSWORD</code></td><td>The database password.</td><td>hex</td></tr>
-							<tr><td><code>POWERSYNC_DB_PASSWORD</code></td><td>The password of a role for the mobile app's future sync (PowerSync).</td><td>hex</td></tr>
-							<tr><td><code>APP_SIGNING_KEY</code></td><td>Signs sessions. Changing it signs everyone out.</td><td>base64</td></tr>
-							<tr><td><code>APP_TOTP_KEY</code></td><td>Encrypts two-factor secrets. <strong>Losing it disables everyone's two-factor sign-in</strong>, so keep a copy apart from the database backups.</td><td>base64</td></tr>
-							<tr><td><code>SITNIS_VERSION</code></td><td>The release to run, e.g. <code>1.7.1</code>.</td><td></td></tr>
-						</tbody>
-					</table>
-				</div>
-				<p>All four secrets at once:</p>
-				<pre><code>hex() { head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
-b64() { head -c 32 /dev/urandom | base64; }
-sudo sed -i -e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(hex)|" \
-  -e "s|^POWERSYNC_DB_PASSWORD=.*|POWERSYNC_DB_PASSWORD=$(hex)|" \
-  -e "s|^APP_SIGNING_KEY=.*|APP_SIGNING_KEY=$(b64)|" \
-  -e "s|^APP_TOTP_KEY=.*|APP_TOTP_KEY=$(b64)|" docker/prod/.env</code></pre>
+				<h3>2. Install</h3>
+				<pre><code>sudo prod/sitnisctl install --domain sitnis.example.rs</code></pre>
+				<p>
+					It fills <code>prod/.env</code> with new secrets and starts the app and the database. It sets up NGINX and, with certbot,
+					HTTPS for your domain. Then it prints the first account's invite: open it and register. On the first start the
+					database creates its schema, and the app fetches the NBS exchange rates and, in the background, the price lists and the
+					business register.
+				</p>
 				<p class="note">
-					The database password must be hex: it goes into the database URL (<code>postgres://sitnis:PASSWORD@db…</code>), and a
-					<code>/</code> from base64 breaks it.
+					Keep a copy of <code>prod/.env</code> off the server. Above all keep <code>APP_TOTP_KEY</code>: losing it disables
+					everyone's two-factor sign-in, and no backup holds it. Other settings (email, who runs the instance) go in the same
+					file. Apply them with <code>sudo docker compose -f prod/docker-compose.yml up -d</code>.
 				</p>
 
-				<h3>3. Start</h3>
-				<pre><code>sudo docker compose -f docker/prod/docker-compose.yml up -d
-sudo docker compose -f docker/prod/docker-compose.yml ps</code></pre>
+				<h3>3. Backups</h3>
+				<pre><code>sudo apt install borgbackup
+sudo prod/sitnisctl borg-init
+sudo prod/sitnisctl timers</code></pre>
 				<p>
-					On the first start the database creates its schema, and the app fetches the NBS exchange rates and, in the background,
-					the price lists and the business register. The app listens on <code>127.0.0.1:8080</code>.
+					An encrypted <a href="https://www.borgbackup.org">borg</a> repository on the server, and a backup of the database and
+					the photos every night, kept for 30 days. Add a copy at <a href="https://www.borgbase.com">BorgBase</a> with
+					<code>borg-init --borgbase …</code>.
 				</p>
-
-				<h3>4. NGINX and HTTPS</h3>
-				<pre><code>sudo sed 's/sitnis.example.com/sitnis.example.rs/' docker/prod/nginx.conf \
-  | sudo tee /etc/nginx/sites-available/sitnis.conf &gt;/dev/null
-sudo ln -s /etc/nginx/sites-available/sitnis.conf /etc/nginx/sites-enabled/sitnis.conf
-sudo nginx -t &amp;&amp; sudo systemctl reload nginx
-sudo certbot --nginx -d sitnis.example.rs</code></pre>
 				<p>
-					If your NGINX uses <code>conf.d/</code>, put the config there instead. It passes the visitor's address to the app and
-					allows requests up to 16 MB, for profile photos.
+					Each step done by hand, the settings, and NGINX on a server that has its own are in the
+					<a href="https://github.com/dusnm/sitnis/blob/main/docs/deployment.md">guide in the repository</a>.
 				</p>
-
-				<h3>5. The first account</h3>
-				<p>Registration is invite-only. Create the first invite from the container, then open the link it prints:</p>
-				<pre><code>sudo docker compose -f docker/prod/docker-compose.yml exec sitnis \
-  sitnis invite -url https://sitnis.example.rs</code></pre>
 			</section>
 
 			<section id="manual">
@@ -258,18 +233,18 @@ journalctl -u sitnis -f</code></pre>
 
 				<h3>New releases</h3>
 				<p>
-					With Docker: get the new release's files (<code>git fetch --tags &amp;&amp; git checkout vX.Y.Z</code>), set
-					<code>SITNIS_VERSION</code> in <code>docker/prod/.env</code>, then run <code>docker compose … pull</code> and
-					<code>up -d</code>. By hand: build the new release, replace the program and <code>/usr/share/sitnis/ui</code>, then
-					<code>systemctl restart sitnis</code>. A release that changes the database schema says so in its notes, with
-					instructions and an upgrade script in <code>docs/upgrade</code>; run the scripts of every release you skipped, in order. Back up before every upgrade.
+					With Docker: <code>sudo prod/sitnisctl upgrade</code>. It downloads the latest release, backs up the database, and
+					applies the database changes of every release you skipped, in order. Then it restarts and checks the app, and rolls back
+					if it doesn't come up. By hand: build the new release and replace the program and <code>/usr/share/sitnis/ui</code>.
+					Back up, run <code>sitnis migrate</code> (it applies the database changes), then <code>systemctl restart sitnis</code>.
 				</p>
 
 				<h3>Backups</h3>
 				<p>
-					Keep the database (<code>pg_dump -Fc</code>) and the photos (<code>/var/lib/sitnis/storage</code>, or the Docker
-					volume <code>sitnis_storage</code>), and <code>APP_TOTP_KEY</code> apart from both. The exact commands for Docker are
-					in the <a href="https://github.com/dusnm/sitnis/blob/main/docs/deployment.md#backups">guide in the repository</a>.
+					With Docker, <code>sitnisctl</code> backs up every night once it's set up (above). <code>sitnisctl restore</code>
+					restores a backup. By hand, keep the database (<code>pg_dump</code>) and the photos
+					(<code>/var/lib/sitnis/storage</code>), and <code>APP_TOTP_KEY</code> apart from both. Details are in the
+					<a href="https://github.com/dusnm/sitnis/blob/main/docs/deployment.md#backups">guide in the repository</a>.
 				</p>
 
 				<h3>Personal data</h3>
