@@ -230,6 +230,15 @@ cmd_borg_init() {
 	EOF
 }
 
+# borg_compact REPO: frees what prune deleted. Borg 1.2 and later need it
+# (1.1, Debian 11's, frees it in prune and has no compact). In an
+# append-only repository (BorgBase's) it frees nothing; BorgBase's
+# server-side compaction does. Either way a failure here loses no backup.
+borg_compact() {
+	borg help compact >/dev/null 2>&1 || return 0
+	borg compact "$1" 2>/dev/null || log "note: couldn't compact $1 (append-only?); its server-side compaction frees the space"
+}
+
 cmd_backup() {
 	need_root
 	need borg
@@ -250,9 +259,9 @@ cmd_backup() {
 	for repo in $(borg_repos); do
 		if (cd "$work" &&
 			borg create --compression zstd "$repo::$name" sitnis.sql storage &&
-			borg prune --keep-within "$BORG_KEEP_WITHIN" "$repo" &&
-			borg compact "$repo"); then
+			borg prune --keep-within "$BORG_KEEP_WITHIN" "$repo"); then
 			log "backed up to $repo::$name"
+			borg_compact "$repo"
 		else
 			log "backing up to $repo failed"
 			rc=1
