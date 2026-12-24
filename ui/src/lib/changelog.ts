@@ -15,6 +15,17 @@ export interface Release {
 
 export const releases: Release[] = [
 	{
+		version: '1.7.0',
+		date: '2026-12-24',
+		highlights: [
+			'Budžet domaćinstva, u Domaćinstvu → Budžet: iznos za mesec od izabranog dana (npr. 15., za platu), koliko je potrošeno i koliko ostaje, sa trakom koja se puni zeleno, žuto i crveno, a posle prekoračenja menja boju.',
+			'Po grupama: budžet podelite po grupama kategorija klizačima u njihovim bojama; ostale grupe se srazmerno prilagođavaju, pa zbir ostaje isti. Katanac čuva iznos grupe dok pomerate ostale, svaka grupa pokazuje koliko joj ostaje, a „Podrazumevana raspodela“ vraća predlog po potrošnji.',
+			'Na Početnoj je kartica sa onim što je ostalo od budžeta, odmah posle potrošnje ovog meseca.',
+			'Domaćinstvo ima tri kartice: Upravljanje (članovi i poziv), Kategorije i grupe i Budžet.',
+			'Statistika, Početna i budžet se brže učitavaju: rezultati se čuvaju dok se nešto u domaćinstvu ne promeni.'
+		]
+	},
+	{
 		version: '1.6.0',
 		date: '2026-12-21',
 		highlights: [
