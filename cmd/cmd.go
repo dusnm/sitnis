@@ -16,6 +16,7 @@ type Command string
 const (
 	serve         Command = "serve"
 	seed          Command = "seed"
+	migrateCmd    Command = "migrate"
 	invite        Command = "invite"
 	refreshPrices Command = "refresh-prices"
 	refreshRates  Command = "refresh-rates"
@@ -31,12 +32,14 @@ const (
 	help          Command = "help"
 )
 
-var commands = []Command{serve, seed, invite, refreshPrices, refreshRates, monthly, cheques, charge, vapidKeys, mailTest, verifyEmail, storageCmd, routes, versionCmd, help}
+var commands = []Command{serve, migrateCmd, seed, invite, refreshPrices, refreshRates, monthly, cheques, charge, vapidKeys, mailTest, verifyEmail, storageCmd, routes, versionCmd, help}
 
 func (c Command) description() string {
 	switch c {
 	case serve:
 		return "start the HTTP server"
+	case migrateCmd:
+		return "apply the schema upgrade scripts the database hasn't had (-status, -dry-run, -baseline X.Y.Z)"
 	case seed:
 		return "load development demo data (-dir docker/seeds; needs APP_DEV=1)"
 	case invite:
@@ -98,6 +101,8 @@ func Run(args []string, version string, res container.Resources) int {
 	switch Command(args[0]) {
 	case serve:
 		return Serve(res, version, args[1:])
+	case migrateCmd:
+		return Migrate(res, args[1:])
 	case seed:
 		return Seed(res, args[1:])
 	case invite:

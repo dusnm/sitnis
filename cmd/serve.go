@@ -44,6 +44,13 @@ func Serve(res container.Resources, version string, _ []string) int {
 		return 1
 	}
 
+	if err := schemaReady(c); err != nil {
+		logger.Error("checking the database's schema", slog.Any("error", err))
+		_ = c.Close()
+
+		return 1
+	}
+
 	router, err := app.New(c)
 	if err != nil {
 		logger.Error("building the router", slog.Any("error", err))
@@ -131,6 +138,19 @@ func Serve(res container.Resources, version string, _ []string) int {
 
 // pingDB fails fast when the database is missing or unreachable, rather
 // than serving requests that cannot succeed.
+// schemaReady checks that the database has had every upgrade script.
+func schemaReady(c *container.Container) error {
+	pool, err := c.DB()
+	if err != nil {
+		return err
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	return checkSchema(ctx, pool, c)
+}
+
 func pingDB(c *container.Container) error {
 	pool, err := c.DB()
 	if err != nil {

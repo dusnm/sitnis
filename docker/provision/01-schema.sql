@@ -761,4 +761,30 @@ CREATE TABLE seed_state (
     seeded_at  timestamptz NOT NULL
 );
 
+-- The upgrade scripts (docs/upgrade/X.Y.Z.sql) the database has had, one
+-- row each, written by `sitnis migrate` in the script's transaction. The
+-- server won't start while one built into it is missing. Server-only.
+CREATE TABLE schema_migrations (
+    version    text PRIMARY KEY,
+    applied_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- This schema already includes every script up to this release. Keep the
+-- list in step with docs/upgrade (pkg/migrate's tests check it).
+INSERT INTO schema_migrations (version) VALUES
+    ('0.0.5'),
+    ('0.0.8'),
+    ('0.0.12'),
+    ('0.0.17'),
+    ('0.0.19'),
+    ('0.0.20'),
+    ('1.0.0'),
+    ('1.1.0'),
+    ('1.2.0'),
+    ('1.3.0'),
+    ('1.5.0'),
+    ('1.6.0'),
+    ('1.7.0'),
+    ('1.8.0');
+
 COMMIT;

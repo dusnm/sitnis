@@ -20,6 +20,12 @@ var version = "dev"
 //go:embed docs/api/swagger.json
 var apiDocs embed.FS
 
+// upgrades are the per-release schema upgrade scripts, which
+// `sitnis migrate` applies.
+//
+//go:embed docs/upgrade/*.sql
+var upgrades embed.FS
+
 // The general API information below is read by swag (task swagger) to
 // generate docs/api/swagger.{json,yaml}.
 //
@@ -41,5 +47,10 @@ func main() {
 		panic(err)
 	}
 
-	os.Exit(cmd.Run(os.Args[1:], version, container.Resources{APIDocs: docs}))
+	migrations, err := fs.Sub(upgrades, "docs/upgrade")
+	if err != nil {
+		panic(err)
+	}
+
+	os.Exit(cmd.Run(os.Args[1:], version, container.Resources{APIDocs: docs, Migrations: migrations}))
 }
