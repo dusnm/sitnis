@@ -130,6 +130,12 @@
 				<strong>Narodnoj banci Srbije</strong> ne šalje se ništa: server od nje samo preuzima kursnu listu.
 			</li>
 			<li><strong>Članovima vašeg domaćinstva:</strong> vaše ime, fotografija i zajednički troškovi.</li>
+			<li>
+				<strong>Administratorima instance</strong> (koje operater odredi na serveru): vaše ime, adresa e-pošte, da li je
+				potvrđena i da li je uključena prijava u dva koraka, broj prijavljenih uređaja i vreme poslednje aktivnosti, i koliko
+				troškova i pretplata vaše domaćinstvo ima, i reviziju: kada ste se prijavili, promenili lozinku, adresu ili prijavu
+				u dva koraka, i sa koje IP adrese — nikada same troškove, iznose, prodavnice ni stavke.
+			</li>
 		</ul>
 		<p class="small muted">
 			Neki od ovih servisa nalaze se van Srbije i Evropske unije (npr. u SAD). Podatke ne prodajemo i ne delimo ni sa kim
@@ -145,8 +151,9 @@
 			<li>Poslata e-pošta: {days(retention.sent_mail_days)}.</li>
 			<li>Kopija vaših podataka za preuzimanje: {days(retention.export_days)}.</li>
 			<li>
-				Zapisi pristupa: smenjuju se po veličini, a najstariji se brišu (podrazumevano pet datoteka do 10 MB); operater
-				može da ih podesi drugačije.
+				Zapisi pristupa i revizija (prijave i promene naloga): smenjuju se po veličini, a najstariji se brišu
+				(podrazumevano pet datoteka do 10 MB, a dnevnik i revizija koje čita stranica za administratore i posle 14 dana);
+				operater može da ih podesi drugačije.
 			</li>
 			<li>
 				Rezervne kopije: koliko odredi operater. Obrisani podaci nestaju iz njih kada istekne najstarija kopija.

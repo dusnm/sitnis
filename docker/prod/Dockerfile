@@ -49,7 +49,7 @@ RUN apt-get update && \
     apt-get install -y --no-install-recommends ca-certificates tzdata curl && \
     rm -rf /var/lib/apt/lists/* && \
     useradd --system --home-dir /var/lib/sitnis --shell /usr/sbin/nologin sitnis && \
-    install -d -o sitnis -g sitnis /var/lib/sitnis /var/lib/sitnis/storage
+    install -d -o sitnis -g sitnis /var/lib/sitnis /var/lib/sitnis/storage /var/log/sitnis
 
 COPY --from=build /bin/sitnis /bin/sitnis
 COPY --from=ui /src/ui/build /usr/share/sitnis/ui
@@ -58,11 +58,16 @@ ENV TZ=Europe/Belgrade \
     APP_NETWORK=tcp \
     APP_ADDR=0.0.0.0:8080 \
     APP_UI_DIR=/usr/share/sitnis/ui \
-    APP_STORAGE_DIR=/var/lib/sitnis/storage
+    APP_STORAGE_DIR=/var/lib/sitnis/storage \
+    APP_LOG_DIR=/var/log/sitnis
 
 USER sitnis
 WORKDIR /var/lib/sitnis
 VOLUME /var/lib/sitnis
+# The application log's files (APP_LOG_DIR), which the admin page reads;
+# a volume of their own, so they outlive the container but stay out of
+# backups.
+VOLUME /var/log/sitnis
 
 EXPOSE 8080
 

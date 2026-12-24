@@ -12,6 +12,7 @@ import (
 	categoriesrepo "sitnis/pkg/repositories/categories"
 	expensesrepo "sitnis/pkg/repositories/expenses"
 	invitesrepo "sitnis/pkg/repositories/invites"
+	adminsvc "sitnis/pkg/services/admin"
 	"sitnis/pkg/services/auth"
 	"sitnis/pkg/services/budgets"
 	categorysvc "sitnis/pkg/services/categories"
@@ -76,6 +77,11 @@ var rules = []rule{
 	{expenses.ErrHasItems, http.StatusConflict, "An expense with items can't be put in a group; categorize its items instead.", "has_items"},
 	{expensesrepo.ErrIDTaken, http.StatusConflict, "An expense with this ID already exists.", "id_taken"},
 	{auth.ErrEmailTaken, http.StatusConflict, "An account with this email already exists.", "email_taken"},
+
+	{adminsvc.ErrNotRetryable, http.StatusConflict, "The mail can't be sent again: it wasn't given up on, or its link no longer works.", "not_retryable"},
+	{adminsvc.ErrJobRunning, http.StatusConflict, "The job is running.", "job_running"},
+	{adminsvc.ErrJobNotRunnable, http.StatusConflict, "This job can't be started by hand.", "job_not_runnable"},
+	{adminsvc.ErrUnknownJob, http.StatusNotFound, "There is no such job.", ""},
 
 	{auth.ErrInvalidCredentials, http.StatusUnauthorized, "The email, password or code is incorrect.", "invalid_credentials"},
 	{auth.ErrPendingToken, http.StatusUnauthorized, "Complete the TOTP step first.", "totp_required"},

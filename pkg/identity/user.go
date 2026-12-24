@@ -33,10 +33,17 @@ type User struct {
 	// EmailVerified is whether the user's address is confirmed, read
 	// when the request is authenticated (see app.Gate).
 	EmailVerified bool
+	// IsAdmin is whether the user administers the instance
+	// (users.is_admin), read when the request is authenticated, so a
+	// revoke takes effect on the next request.
+	IsAdmin bool
 }
 
 // IsEmailVerified reports whether the user's address is confirmed.
 func (u User) IsEmailVerified() bool { return u.EmailVerified }
+
+// IsAdministrator reports whether the user administers the instance.
+func (u User) IsAdministrator() bool { return u.IsAdmin }
 
 // PrincipalID implements auth.Principal.
 func (u User) PrincipalID() string { return "user:" + u.ID.String() }
@@ -77,10 +84,10 @@ type Authenticator interface {
 	Authenticate(ctx context.Context, token string) (authsvc.Principal, error)
 }
 
-// Households finds a user's household;
-// *repositories/households.Repository implements it.
+// Households finds a user's household and whether they are an
+// administrator; *repositories/households.Repository implements it.
 type Households interface {
-	HouseholdOf(ctx context.Context, userID pgtype.UUID) (pgtype.UUID, error)
+	Membership(ctx context.Context, userID pgtype.UUID) (pgtype.UUID, bool, error)
 }
 
 // Sessions authenticates "Authorization: Bearer <session token>". It
@@ -131,13 +138,14 @@ func (s *Sessions) Authenticate(r *http.Request) (auth.Principal, error) {
 		return nil, err
 	}
 
-	// Read on every request: a join or leave takes effect at once.
-	household, err := s.households.HouseholdOf(r.Context(), p.UserID)
+	// Read on every request: a join or leave, or a grant or revoke of
+	// admin, takes effect at once.
+	household, admin, err := s.households.Membership(r.Context(), p.UserID)
 	if err != nil {
 		return nil, fmt.Errorf("finding the user's household: %w", err)
 	}
 
-	return User{ID: p.UserID, SessionID: p.SessionID, HouseholdID: household, EmailVerified: p.EmailVerified}, nil
+	return User{ID: p.UserID, SessionID: p.SessionID, HouseholdID: household, EmailVerified: p.EmailVerified, IsAdmin: admin}, nil
 }
 
 // Challenge implements auth.Challenger.

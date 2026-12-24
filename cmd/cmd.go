@@ -18,6 +18,7 @@ const (
 	seed          Command = "seed"
 	migrateCmd    Command = "migrate"
 	invite        Command = "invite"
+	adminCmd      Command = "admin"
 	refreshPrices Command = "refresh-prices"
 	refreshRates  Command = "refresh-rates"
 	monthly       Command = "monthly-reports"
@@ -32,7 +33,7 @@ const (
 	help          Command = "help"
 )
 
-var commands = []Command{serve, migrateCmd, seed, invite, refreshPrices, refreshRates, monthly, cheques, charge, vapidKeys, mailTest, verifyEmail, storageCmd, routes, versionCmd, help}
+var commands = []Command{serve, migrateCmd, seed, invite, adminCmd, refreshPrices, refreshRates, monthly, cheques, charge, vapidKeys, mailTest, verifyEmail, storageCmd, routes, versionCmd, help}
 
 func (c Command) description() string {
 	switch c {
@@ -44,6 +45,8 @@ func (c Command) description() string {
 		return "load development demo data (-dir docker/seeds; needs APP_DEV=1)"
 	case invite:
 		return "print registration invite links outside any user's limit (-n 1, -url https://…)"
+	case adminCmd:
+		return "administrators, who may open the Administracija page: list | grant EMAIL | revoke EMAIL"
 	case refreshPrices:
 		return "download the price lists that changed from data.gov.rs and import them now"
 	case refreshRates:
@@ -107,6 +110,8 @@ func Run(args []string, version string, res container.Resources) int {
 		return Seed(res, args[1:])
 	case invite:
 		return Invite(res, args[1:])
+	case adminCmd:
+		return Admin(res, args[1:])
 	case refreshPrices:
 		return RefreshPrices(res, args[1:])
 	case refreshRates:

@@ -9,10 +9,15 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"sitnis/pkg/config"
+	"sitnis/pkg/jobs"
+	"sitnis/pkg/logfile"
+	adminrepo "sitnis/pkg/repositories/admin"
+	adminsvc "sitnis/pkg/services/admin"
 )
 
 // Resources are the files embedded in the binary.
@@ -74,6 +79,19 @@ type Container struct {
 	auditLoggerOnce sync.Once
 	auditLogger     *slog.Logger
 
+	logToFile bool
+	logDir    string
+	auditDir  string
+
+	jobsOnce sync.Once
+	jobs     *jobs.Registry
+
+	// started is when the container was made: the server's start.
+	started   time.Time
+	adminOnce struct{ repo, svc sync.Once }
+	adminRepo *adminrepo.Repository
+	adminSvc  *adminsvc.Service
+
 	security securityGetters
 
 	dbOnce sync.Once
@@ -94,32 +112,85 @@ type Container struct {
 
 // New creates a container.
 func New(cfg *config.Config, res Resources) *Container {
-	return &Container{Config: cfg, res: res}
+	return &Container{Config: cfg, res: res, started: time.Now()}
 }
 
 // Logger is the application logger (stderr): text in development, JSON
-// otherwise.
+// otherwise. After WriteLogFile, it also writes JSON to the log file.
 func (c *Container) Logger() *slog.Logger {
 	c.loggerOnce.Do(func() {
 		opts := &slog.HandlerOptions{Level: c.Config.LogLevel}
+		var h slog.Handler = slog.NewJSONHandler(os.Stderr, opts)
 		if c.Config.Dev {
-			c.logger = slog.New(slog.NewTextHandler(os.Stderr, opts))
-		} else {
-			c.logger = slog.New(slog.NewJSONHandler(os.Stderr, opts))
+			h = slog.NewTextHandler(os.Stderr, opts)
+		}
+
+		var fileErr error
+		if c.logToFile && c.Config.LogDir != "" {
+			w, err := logfile.Open(c.Config.LogDir, logfile.DefaultOptions())
+			if err == nil {
+				h = slog.NewMultiHandler(h, slog.NewJSONHandler(w, opts))
+				c.logDir = c.Config.LogDir
+				c.OnClose(w)
+			}
+			fileErr = err
+		}
+
+		c.logger = slog.New(h)
+		if fileErr != nil {
+			c.logger.Warn("not writing the log file; the admin page won't show the log",
+				slog.String("dir", c.Config.LogDir), slog.Any("error", fileErr))
 		}
 	})
 
 	return c.logger
 }
 
+// WriteLogFile makes Logger also write to the log file in APP_LOG_DIR,
+// when set. Only the server calls it, before its first Logger call: one
+// process writes the files.
+func (c *Container) WriteLogFile() { c.logToFile = true }
+
+// LogDir is the directory the log file is written to; empty when it
+// isn't (APP_LOG_DIR unset, the directory unusable, or not the server).
+func (c *Container) LogDir() string {
+	c.Logger()
+
+	return c.logDir
+}
+
 // AuditLogger writes audit events as JSON to stdout, separate from the
-// application log on stderr.
+// application log on stderr, and for the server (WriteLogFile) also to
+// the audit log file in APP_LOG_DIR, for the admin page.
 func (c *Container) AuditLogger() *slog.Logger {
 	c.auditLoggerOnce.Do(func() {
-		c.auditLogger = slog.New(slog.NewJSONHandler(os.Stdout, nil))
+		var h slog.Handler = slog.NewJSONHandler(os.Stdout, nil)
+		if c.logToFile && c.Config.LogDir != "" {
+			opts := logfile.DefaultOptions()
+			opts.Name = logfile.Audit
+			w, err := logfile.Open(c.Config.LogDir, opts)
+			if err != nil {
+				c.Logger().Warn("not writing the audit log file; the admin page won't show it",
+					slog.String("dir", c.Config.LogDir), slog.Any("error", err))
+			} else {
+				h = slog.NewMultiHandler(h, slog.NewJSONHandler(w, nil))
+				c.auditDir = c.Config.LogDir
+				c.OnClose(w)
+			}
+		}
+
+		c.auditLogger = slog.New(h)
 	})
 
 	return c.auditLogger
+}
+
+// AuditDir is the directory the audit log file is written to; empty when
+// it isn't.
+func (c *Container) AuditDir() string {
+	c.AuditLogger()
+
+	return c.auditDir
 }
 
 // OnClose registers a resource (database, client, ...) to be closed on

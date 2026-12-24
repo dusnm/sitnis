@@ -3,7 +3,7 @@ import { ApiError } from './api';
 import { cooldownLeft, emailGated, emailMessage, gateAllows, gateRedirect, INVALID_LINK, notificationKinds } from './email';
 import { fieldMessage, message } from './messages';
 
-const me = (verified: boolean, required: boolean) => ({ id: 'u', email_verified: verified, email_required: required });
+const me = (verified: boolean, required: boolean) => ({ id: 'u', email_verified: verified, email_required: required, is_admin: false });
 
 describe('gate', () => {
 	it('blocks only an unconfirmed address on a server that sends mail', () => {

@@ -85,6 +85,10 @@ type Service struct {
 	// cached amounts converted at the lists known before. Set it before
 	// Start.
 	OnSave func()
+	// Track, when set, is called when the scheduled fetch of today's list
+	// starts, and what it returns with its outcome when it ends (see
+	// pkg/jobs). Set it before Start.
+	Track func() func(error)
 
 	mu     sync.Mutex
 	cached *models.RateList
@@ -274,6 +278,12 @@ func (s *Service) Convert(ctx context.Context, amount int64, from, to string) (i
 	return v, list, err
 }
 
+// RefreshToday fetches and stores the list in effect today, as the daily
+// refresh does, e.g. when an administrator asks for it.
+func (s *Service) RefreshToday(ctx context.Context) (models.RateList, error) {
+	return s.Refresh(ctx, s.today())
+}
+
 // Refresh fetches the NBS list for date and stores it. It reports the
 // list's own date, which is earlier when the NBS has none for date. A
 // past date is recorded as asked for (see Store.Uncovered); today isn't
@@ -433,8 +443,14 @@ func (s *Service) attempt() bool {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 
+	done := func(error) {}
+	if s.Track != nil {
+		done = s.Track()
+	}
+
 	today := s.today()
 	list, err := s.Refresh(ctx, today)
+	done(err)
 	if err != nil {
 		s.logger.Warn("fetching the NBS exchange rates failed", slog.Any("error", err))
 		return false

@@ -136,7 +136,7 @@
 	<p class="muted"><span class="spinner"></span> Učitavanje…</p>
 {:else}
 	<div class="stack">
-		<section class="card stack">
+		<section class="card glow stack">
 			{#if renaming}
 				<form class="row" onsubmit={rename}>
 					<input class="grow" bind:value={name} maxlength="100" required aria-label="Naziv domaćinstva" />

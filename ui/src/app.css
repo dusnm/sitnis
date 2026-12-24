@@ -330,6 +330,25 @@ h2 {
 	padding: var(--space);
 }
 
+/* A screen's headline card (the month's spending, the period's summary,
+   a receipt): a soft glow of the accent from its corner. Keep it to one
+   or two cards a screen, or nothing stands out. .over tints it like an
+   overspent budget. */
+.card.glow {
+	--glow: var(--accent);
+	background:
+		radial-gradient(
+			circle at 0 0,
+			light-dark(color-mix(in srgb, var(--glow) 9%, transparent), color-mix(in srgb, var(--glow) 12%, transparent)),
+			transparent 60%
+		),
+		var(--surface);
+}
+
+.card.glow.over {
+	--glow: var(--budget-over);
+}
+
 .stack > * + * {
 	margin-top: var(--space);
 }

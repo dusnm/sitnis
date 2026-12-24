@@ -78,12 +78,18 @@ func CreatePersonal(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, displayN
 	return id, categories.New(tx).InsertDefaults(ctx, id)
 }
 
-// HouseholdOf returns the user's household, or repositories.ErrNotFound.
-func (r *Repository) HouseholdOf(ctx context.Context, userID pgtype.UUID) (pgtype.UUID, error) {
+// Membership returns a user's household and whether the user is an
+// administrator (users.is_admin), in one query: request authentication
+// needs both. repositories.ErrNotFound when the user has no household.
+func (r *Repository) Membership(ctx context.Context, userID pgtype.UUID) (pgtype.UUID, bool, error) {
 	var id pgtype.UUID
-	err := r.db.QueryRow(ctx, `SELECT household_id FROM household_members WHERE user_id = $1`, userID).Scan(&id)
+	var admin bool
+	err := r.db.QueryRow(ctx, `
+		SELECT m.household_id, u.is_admin
+		FROM household_members m JOIN users u ON u.id = m.user_id
+		WHERE m.user_id = $1`, userID).Scan(&id, &admin)
 
-	return id, repositories.NotFound(err)
+	return id, admin, repositories.NotFound(err)
 }
 
 // Get returns a household with its members, earliest first.

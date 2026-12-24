@@ -180,7 +180,9 @@ func TestPostgresRetryAndGiveUp(t *testing.T) {
 		t.Fatalf("temporary failure: %+v", q)
 	}
 
-	if q := got["gone"]; q.Attempts != 1 || q.FailedAt.IsZero() || q.Text != "" || q.HTML != "" ||
+	// Given up on, it keeps its bodies, so an administrator can queue it
+	// again.
+	if q := got["gone"]; q.Attempts != 1 || q.FailedAt.IsZero() || q.Text == "" || q.HTML == "" ||
 		!strings.Contains(q.LastError, "550") {
 		t.Fatalf("permanent failure: %+v", q)
 	}
@@ -210,7 +212,7 @@ func TestPostgresRetryAndGiveUp(t *testing.T) {
 		t.Fatalf("sent after retries: %+v", q)
 	}
 
-	if q := got["never"]; q.FailedAt.IsZero() || q.Attempts != 3 || q.Text != "" {
+	if q := got["never"]; q.FailedAt.IsZero() || q.Attempts != 3 || q.Text == "" {
 		t.Fatalf("given up after the last backoff: %+v", q)
 	}
 

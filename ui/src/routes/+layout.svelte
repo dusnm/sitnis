@@ -40,6 +40,7 @@
 	import LogOut from '@lucide/svelte/icons/log-out';
 	import Server from '@lucide/svelte/icons/server';
 	import ShieldCheck from '@lucide/svelte/icons/shield-check';
+	import ShieldUser from '@lucide/svelte/icons/shield-user';
 	import Plus from '@lucide/svelte/icons/plus';
 	import ScanQrCode from '@lucide/svelte/icons/scan-qr-code';
 	import PanelLeftClose from '@lucide/svelte/icons/panel-left-close';
@@ -192,6 +193,9 @@
 	const pages = [P.obligations, P.household, P.files];
 	const settingsPage = P.settings;
 
+	// For the server's administrators, right above Podešavanja.
+	const adminPage: Place = { href: '/admin', label: 'Administracija', icon: ShieldUser };
+
 	// The phone's bottom bar: the four chosen, with Skeniraj in the middle
 	// as a raised round button.
 	const scanTab = { ...tabs[2], main: true, inbox: false };
@@ -200,8 +204,16 @@
 		return [...chosen.slice(0, 2), scanTab, ...chosen.slice(2)];
 	});
 
-	// The rest are in the top bar's "more" menu, Podešavanja last.
-	const morePages = $derived(PHONE_TABS.filter((t) => !settings.phone_tabs.includes(t)).map((t) => ({ ...PHONE_PLACES[t], inbox: t === 'inbox' })));
+	// The rest are in the top bar's "more" menu, Podešavanja last, with
+	// Administracija right above it (or last, with Podešavanja in the bar).
+	const morePages = $derived.by(() => {
+		const rest = PHONE_TABS.filter((t) => !settings.phone_tabs.includes(t)).map((t) => ({ ...PHONE_PLACES[t], inbox: t === 'inbox' }));
+		if (!session.me?.is_admin) return rest;
+
+		const at = rest.findIndex((p) => p.href === settingsPage.href);
+		rest.splice(at < 0 ? rest.length : at, 0, { ...adminPage, inbox: false });
+		return rest;
+	});
 	const inboxInMore = $derived(!settings.phone_tabs.includes('inbox'));
 
 	const under = (href: string) => page.url.pathname === href || page.url.pathname.startsWith(href + '/');
@@ -440,6 +452,7 @@
 			{@render sideLink(p)}
 		{/each}
 		<div class="pinned">
+			{#if session.me?.is_admin}{@render sideLink(adminPage)}{/if}
 			{@render sideLink(settingsPage)}
 			<button
 				type="button"

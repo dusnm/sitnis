@@ -43,6 +43,7 @@ type Cache[V any] struct {
 	gens   *Generations
 	lru    *LRU[V]
 	logger *slog.Logger
+	count  counters
 }
 
 // New creates a cache of one kind of read; gens must be the generations
@@ -55,6 +56,7 @@ func New[V any](kind string, gens *Generations, cfg Config, logger *slog.Logger)
 	c := &Cache[V]{kind: kind, gens: gens, logger: logger}
 	if cfg.Entries > 0 && cfg.TTL > 0 && gens != nil {
 		c.lru = NewLRU[V](cfg.Entries, cfg.TTL)
+		gens.register(c.stats)
 	}
 
 	return c
@@ -73,6 +75,12 @@ func (c *Cache[V]) Get(ctx context.Context, household pgtype.UUID, key string, f
 
 	start := time.Now()
 	v, hit, err := c.lru.GetOrCompute(ctx, full, fn)
+	if hit {
+		c.count.hits.Add(1)
+	} else {
+		c.count.misses.Add(1)
+	}
+
 	if err == nil && c.logger.Enabled(ctx, slog.LevelDebug) {
 		c.logger.DebugContext(ctx, "cache",
 			slog.String("kind", c.kind), slog.Bool("hit", hit), slog.Duration("took", time.Since(start)))

@@ -30,6 +30,8 @@ type Generations struct {
 	mu     sync.Mutex
 	global uint64
 	byID   map[pgtype.UUID]uint64
+	// stats are the caches' numbers, for Stats.
+	stats []func() Stats
 }
 
 // NewGenerations creates the counters, all at zero.

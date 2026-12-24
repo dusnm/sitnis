@@ -34,6 +34,841 @@
                 }
             }
         },
+        "/api/v1/admin/audit": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Events of the server's audit log file (in APP_LOG_DIR), newest first: sign-ins and refusals, exports, and every administrator request. Filter by outcome, by action (a name or its start: admin matches admin.users), by user (events by or about them) or by text; before= pages to older ones. The users an event mentions are named. Administrators only.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Admin: the audit log",
+                "parameters": [
+                    {
+                        "enum": [
+                            "success",
+                            "denied",
+                            "failure"
+                        ],
+                        "type": "string",
+                        "description": "Outcome",
+                        "name": "outcome",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Action, or the start of one (e.g. admin or auth)",
+                        "name": "action",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "A user's ID: events by them or about them (signed in, signed out by an administrator)",
+                        "name": "actor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Include refused tokens (auth.invalid_credentials, auth.unauthenticated), which an app's expired token makes most of the log",
+                        "name": "tokens",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Text the event contains",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "Only events before this time (the previous page's before)",
+                        "name": "before",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Events per page, 1-200 (default 100)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AdminAudit"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "403": {
+                        "description": "Not an administrator (code admin_only)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "422": {
+                        "description": "A parameter isn't valid",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/email": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Mail waiting to be sent (status=queued, the default) or given up on (status=failed), newest first (200 at most): kind, recipient, attempts, the last error. Never the subject, text or links. Administrators only.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Admin: outgoing mail",
+                "parameters": [
+                    {
+                        "enum": [
+                            "queued",
+                            "failed"
+                        ],
+                        "type": "string",
+                        "description": "queued or failed",
+                        "name": "status",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AdminMailList"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "403": {
+                        "description": "Not an administrator (code admin_only)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "422": {
+                        "description": "Unknown status",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/email/retry": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Queues every mail that was given up on and can be sent again (its link, if any, still works). Administrators only; audited.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Admin: send all failed mail again",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AdminMailRetried"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "403": {
+                        "description": "Not an administrator (code admin_only)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/email/{id}/retry": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Queues a mail that was given up on again, with no attempts made. Refused when its one-time link no longer works. Administrators only; audited.",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Admin: send a failed mail again",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Mail ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "403": {
+                        "description": "Not an administrator (code admin_only)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "409": {
+                        "description": "Not failed, gone, or its link expired (code not_retryable)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/households": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Households, newest first: their members and how many expenses and subscriptions they hold, never which. Administrators only.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Admin: households",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AdminHouseholds"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "403": {
+                        "description": "Not an administrator (code admin_only)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/invites": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Every registration invite, newest first (500 at most): who made it (empty: the server), its state, who used it. Administrators only.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Admin: registration invites",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AdminInvites"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "403": {
+                        "description": "Not an administrator (code admin_only)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/jobs": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Each background job: whether it's on, how its runs since the server started went, whether it can be started by hand, and what the database says (the latest exchange rates, price lists, monthly reports, pending exports, receipts and icons). Administrators only.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Admin: background jobs",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AdminJobs"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "403": {
+                        "description": "Not an administrator (code admin_only)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/jobs/{name}/run": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Starts the exchange rate or price list refresh now, in the background; GET /api/v1/admin/jobs shows how it went. Administrators only; audited.",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Admin: run a job now",
+                "parameters": [
+                    {
+                        "enum": [
+                            "rates",
+                            "prices"
+                        ],
+                        "type": "string",
+                        "description": "The job",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "Accepted"
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "403": {
+                        "description": "Not an administrator (code admin_only)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "404": {
+                        "description": "No such job",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "409": {
+                        "description": "It's running (code job_running), or can't be started by hand (code job_not_runnable)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/logs": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Records of the server's log file (APP_LOG_DIR), newest first, at least level (default WARN), containing q, without the request log unless requests=true; before= pages to older ones. Fields that look secret are blanked. Administrators only.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Admin: the application log",
+                "parameters": [
+                    {
+                        "enum": [
+                            "DEBUG",
+                            "INFO",
+                            "WARN",
+                            "ERROR"
+                        ],
+                        "type": "string",
+                        "description": "Least level",
+                        "name": "level",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Text the record contains",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Include the request log",
+                        "name": "requests",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "Only records before this time (the previous page's before)",
+                        "name": "before",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Records per page, 1-200 (default 100)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AdminLogs"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "403": {
+                        "description": "Not an administrator (code admin_only)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "422": {
+                        "description": "A parameter isn't valid",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/memory": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "What the server's process uses now: its resident memory, what the Go runtime holds and its heap, the container's limit, goroutines and garbage collections. Cheap to read (it doesn't stop the program), so the admin page polls it every few seconds; for the same reason it isn't audited. Administrators only.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Admin: memory",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AdminMemory"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "403": {
+                        "description": "Not an administrator (code admin_only)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/overview": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The server's release, schema, what it was configured to do, counts of accounts and stored data, mail and data export trouble, the cache and the jobs whose last run failed. Administrators only.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Admin: overview",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AdminOverview"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "403": {
+                        "description": "Not an administrator (code admin_only)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/push": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "How many devices get push notifications, by push service; never their addresses. Administrators only.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Admin: push subscriptions",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AdminPush"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "403": {
+                        "description": "Not an administrator (code admin_only)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/users": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Accounts, newest first (500 at most): email, name, whether the address is confirmed, two-factor, admin, household, sessions, last activity. Never a household's data. Administrators only.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Admin: accounts",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Part of the email or display name",
+                        "name": "q",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AdminUsers"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "403": {
+                        "description": "Not an administrator (code admin_only)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/users/{id}/sign-out": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Ends all of the user's sessions (and so their push notifications), e.g. for a lost phone. Their data is untouched; they can sign in again. Administrators only; audited.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Admin: sign a user out everywhere",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "User ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AdminSignedOut"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "403": {
+                        "description": "Not an administrator (code admin_only)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "404": {
+                        "description": "No such user",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/auth/email/confirm": {
             "post": {
                 "description": "Send the token from the link mailed to the new address (/confirm-email?token=…); the account's address changes to it, verified. The user's other sessions end; the caller's stays when signed in as that user. Each link works once, for 24 hours.",
@@ -3645,7 +4480,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "email_verified is whether the address is confirmed; email_required is whether the server sends email, in which case an unverified user may only verify it (other requests answer 403 email_unverified).",
+                "description": "email_verified is whether the address is confirmed; email_required is whether the server sends email, in which case an unverified user may only verify it (other requests answer 403 email_unverified). is_admin is whether the user administers the instance.",
                 "produces": [
                     "application/json"
                 ],
@@ -5614,6 +6449,727 @@
         }
     },
     "definitions": {
+        "AdminAudit": {
+            "type": "object",
+            "properties": {
+                "before": {
+                    "description": "Before, when More, is the before= of the next (older) page.",
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "enabled": {
+                    "description": "Enabled is false when the server doesn't keep the audit log file\n(APP_LOG_DIR); Events is empty then.",
+                    "type": "boolean"
+                },
+                "events": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/AdminAuditEvent"
+                    }
+                },
+                "more": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "AdminAuditEvent": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "description": "Action is what was done, e.g. auth.login or admin.users.sign_out.",
+                    "type": "string",
+                    "example": "admin.users.sign_out"
+                },
+                "actor": {
+                    "description": "Actor is who did it; absent when no one was signed in.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/AdminAuditUser"
+                        }
+                    ]
+                },
+                "details": {
+                    "description": "Details are what the handler added (e.g. how many sessions ended).",
+                    "type": "object",
+                    "additionalProperties": {}
+                },
+                "ip": {
+                    "type": "string"
+                },
+                "method": {
+                    "type": "string"
+                },
+                "outcome": {
+                    "type": "string",
+                    "enum": [
+                        "success",
+                        "denied",
+                        "failure"
+                    ]
+                },
+                "path": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string",
+                    "example": "invalid credentials"
+                },
+                "request_id": {
+                    "description": "RequestID matches the request's line in the application log.",
+                    "type": "string"
+                },
+                "status": {
+                    "type": "integer"
+                },
+                "time": {
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "user": {
+                    "description": "User is the user acted on, when there is one.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/AdminAuditUser"
+                        }
+                    ]
+                }
+            }
+        },
+        "AdminAuditUser": {
+            "type": "object",
+            "properties": {
+                "email": {
+                    "description": "Email and Name are empty when the user has been deleted.",
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "AdminCacheStats": {
+            "type": "object",
+            "properties": {
+                "entries": {
+                    "type": "integer"
+                },
+                "hits": {
+                    "type": "integer"
+                },
+                "kind": {
+                    "type": "string",
+                    "example": "report"
+                },
+                "misses": {
+                    "type": "integer"
+                }
+            }
+        },
+        "AdminCounts": {
+            "type": "object",
+            "properties": {
+                "active_sessions": {
+                    "type": "integer"
+                },
+                "admins": {
+                    "type": "integer"
+                },
+                "database_bytes": {
+                    "type": "integer"
+                },
+                "expenses": {
+                    "type": "integer"
+                },
+                "export_bytes": {
+                    "type": "integer"
+                },
+                "export_files": {
+                    "type": "integer"
+                },
+                "exports_failed": {
+                    "type": "integer"
+                },
+                "exports_stuck": {
+                    "description": "ExportsStuck are data exports pending for over an hour.",
+                    "type": "integer"
+                },
+                "households": {
+                    "type": "integer"
+                },
+                "mail_failed": {
+                    "type": "integer"
+                },
+                "mail_queued": {
+                    "type": "integer"
+                },
+                "mail_sent": {
+                    "description": "MailSent is mail sent in the last 30 days.",
+                    "type": "integer"
+                },
+                "photos": {
+                    "type": "integer"
+                },
+                "push_subscriptions": {
+                    "type": "integer"
+                },
+                "report_bytes": {
+                    "type": "integer"
+                },
+                "report_files": {
+                    "type": "integer"
+                },
+                "users": {
+                    "type": "integer"
+                },
+                "verified_users": {
+                    "type": "integer"
+                }
+            }
+        },
+        "AdminFeatures": {
+            "type": "object",
+            "properties": {
+                "cache": {
+                    "type": "boolean"
+                },
+                "email": {
+                    "type": "boolean"
+                },
+                "log_file": {
+                    "type": "boolean"
+                },
+                "monthly_reports": {
+                    "type": "boolean"
+                },
+                "price_refresh": {
+                    "type": "boolean"
+                },
+                "push": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "AdminHousehold": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "expenses": {
+                    "description": "Expenses and Subscriptions are counts; nothing else of a\nhousehold's data is shown to administrators.",
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "members": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "subscriptions": {
+                    "type": "integer"
+                }
+            }
+        },
+        "AdminHouseholds": {
+            "type": "object",
+            "properties": {
+                "households": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/AdminHousehold"
+                    }
+                }
+            }
+        },
+        "AdminInvite": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "created_by": {
+                    "description": "CreatedBy is the inviter's display name; empty for invites made on\nthe server (sitnis invite).",
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "revoked_at": {
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "unused",
+                        "used",
+                        "revoked"
+                    ]
+                },
+                "used_at": {
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "used_by": {
+                    "type": "string"
+                }
+            }
+        },
+        "AdminInvites": {
+            "type": "object",
+            "properties": {
+                "invites": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/AdminInvite"
+                    }
+                },
+                "limit": {
+                    "type": "integer",
+                    "example": 500
+                }
+            }
+        },
+        "AdminJob": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
+                },
+                "failures": {
+                    "type": "integer"
+                },
+                "last_error": {
+                    "type": "string"
+                },
+                "last_finish": {
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "last_start": {
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "name": {
+                    "type": "string",
+                    "enum": [
+                        "rates",
+                        "prices",
+                        "monthly_reports",
+                        "subscription_charges",
+                        "cheque_reminders",
+                        "data_exports",
+                        "receipts",
+                        "subscription_icons",
+                        "email",
+                        "session_purge"
+                    ]
+                },
+                "runnable": {
+                    "description": "Runnable is whether POST .../run can start it.",
+                    "type": "boolean"
+                },
+                "running": {
+                    "type": "boolean"
+                },
+                "runs": {
+                    "description": "Runs and Failures count finished runs since the server started.",
+                    "type": "integer"
+                },
+                "tracked": {
+                    "description": "Tracked is whether the server records its runs (the fields below);\nthe others are queues.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "AdminJobFacts": {
+            "type": "object",
+            "properties": {
+                "export_error": {
+                    "type": "string"
+                },
+                "exports_failed": {
+                    "type": "integer"
+                },
+                "exports_pending": {
+                    "type": "integer"
+                },
+                "icons_pending": {
+                    "type": "integer"
+                },
+                "price_sources": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/AdminPriceSource"
+                    }
+                },
+                "prices_categorized": {
+                    "type": "integer"
+                },
+                "prices_checked": {
+                    "type": "integer"
+                },
+                "prices_failed": {
+                    "type": "integer"
+                },
+                "prices_finished_at": {
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "prices_imported": {
+                    "type": "integer"
+                },
+                "prices_started_at": {
+                    "description": "The latest price list refresh run.",
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "rates_date": {
+                    "description": "RatesDate is the latest exchange rate list's date.",
+                    "type": "string",
+                    "format": "date"
+                },
+                "rates_fetched_at": {
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "receipts_pending": {
+                    "type": "integer"
+                },
+                "reports_made": {
+                    "type": "integer"
+                },
+                "reports_month": {
+                    "description": "ReportsMonth is the latest month with monthly reports (its first\nday), ReportsMade how many were made for it.",
+                    "type": "string",
+                    "format": "date"
+                }
+            }
+        },
+        "AdminJobs": {
+            "type": "object",
+            "properties": {
+                "facts": {
+                    "$ref": "#/definitions/AdminJobFacts"
+                },
+                "jobs": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/AdminJob"
+                    }
+                }
+            }
+        },
+        "AdminLogRecord": {
+            "type": "object",
+            "properties": {
+                "attrs": {
+                    "description": "Attrs are the record's other fields, with secrets blanked.",
+                    "type": "object",
+                    "additionalProperties": {}
+                },
+                "level": {
+                    "type": "string",
+                    "example": "WARN"
+                },
+                "message": {
+                    "type": "string",
+                    "example": "mail not sent; will retry"
+                },
+                "time": {
+                    "type": "string",
+                    "format": "date-time"
+                }
+            }
+        },
+        "AdminLogs": {
+            "type": "object",
+            "properties": {
+                "before": {
+                    "description": "Before, when More, is the before= of the next (older) page.",
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "enabled": {
+                    "description": "Enabled is false when the server doesn't keep the log file\n(APP_LOG_DIR); Records is empty then.",
+                    "type": "boolean"
+                },
+                "more": {
+                    "type": "boolean"
+                },
+                "records": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/AdminLogRecord"
+                    }
+                }
+            }
+        },
+        "AdminMail": {
+            "type": "object",
+            "properties": {
+                "attempts": {
+                    "type": "integer"
+                },
+                "created_at": {
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "failed_at": {
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string",
+                    "example": "verify"
+                },
+                "last_error": {
+                    "type": "string"
+                },
+                "next_attempt_at": {
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "retryable": {
+                    "description": "Retryable is whether it can be queued again (POST .../retry).",
+                    "type": "boolean"
+                },
+                "to": {
+                    "type": "string",
+                    "example": "ana@example.com"
+                }
+            }
+        },
+        "AdminMailList": {
+            "type": "object",
+            "properties": {
+                "email": {
+                    "description": "Email is false when the server doesn't send mail (APP_SMTP_*).",
+                    "type": "boolean"
+                },
+                "limit": {
+                    "type": "integer",
+                    "example": 200
+                },
+                "mail": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/AdminMail"
+                    }
+                }
+            }
+        },
+        "AdminMailRetried": {
+            "type": "object",
+            "properties": {
+                "queued": {
+                    "description": "Queued is how many mails were queued again.",
+                    "type": "integer"
+                }
+            }
+        },
+        "AdminMemory": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "gc_runs": {
+                    "type": "integer"
+                },
+                "goroutines": {
+                    "type": "integer"
+                },
+                "heap_bytes": {
+                    "description": "HeapBytes is the heap's live objects and garbage not yet collected.",
+                    "type": "integer"
+                },
+                "limit_bytes": {
+                    "description": "LimitBytes is the container's memory limit (or GOMEMLIMIT); 0 when\nthere is none.",
+                    "type": "integer"
+                },
+                "rss_bytes": {
+                    "description": "RSSBytes is the process's resident memory; 0 when the system\ndoesn't say (no /proc).",
+                    "type": "integer"
+                },
+                "runtime_bytes": {
+                    "description": "RuntimeBytes is what the Go runtime holds from the system.",
+                    "type": "integer"
+                }
+            }
+        },
+        "AdminOverview": {
+            "type": "object",
+            "properties": {
+                "cache": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/AdminCacheStats"
+                    }
+                },
+                "counts": {
+                    "$ref": "#/definitions/AdminCounts"
+                },
+                "failed_jobs": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "features": {
+                    "$ref": "#/definitions/AdminFeatures"
+                },
+                "schema": {
+                    "description": "Schema is the latest upgrade script the database has had.",
+                    "type": "string",
+                    "example": "1.9.0"
+                },
+                "schema_at": {
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "started_at": {
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "version": {
+                    "description": "Version is the server's release; empty for a development build.",
+                    "type": "string",
+                    "example": "1.9.0"
+                }
+            }
+        },
+        "AdminPriceSource": {
+            "type": "object",
+            "properties": {
+                "checked_at": {
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "imported_at": {
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "last_error": {
+                    "type": "string"
+                },
+                "source": {
+                    "type": "string"
+                }
+            }
+        },
+        "AdminPush": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "description": "Enabled is false when the server doesn't push (APP_VAPID_*).",
+                    "type": "boolean"
+                },
+                "services": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/AdminPushService"
+                    }
+                }
+            }
+        },
+        "AdminPushService": {
+            "type": "object",
+            "properties": {
+                "count": {
+                    "type": "integer"
+                },
+                "host": {
+                    "type": "string",
+                    "example": "fcm.googleapis.com"
+                }
+            }
+        },
+        "AdminSignedOut": {
+            "type": "object",
+            "properties": {
+                "sessions": {
+                    "description": "Sessions is how many sessions were ended.",
+                    "type": "integer"
+                }
+            }
+        },
+        "AdminUser": {
+            "type": "object",
+            "properties": {
+                "admin": {
+                    "type": "boolean"
+                },
+                "created_at": {
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "display_name": {
+                    "type": "string"
+                },
+                "email": {
+                    "type": "string"
+                },
+                "email_verified": {
+                    "type": "boolean"
+                },
+                "household_id": {
+                    "type": "string"
+                },
+                "household_members": {
+                    "description": "HouseholdMembers counts the household's members, the user included.",
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "last_active_at": {
+                    "description": "LastActiveAt is when a session of the user's was last refreshed\n(to within a few minutes); absent without sessions.",
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "push_devices": {
+                    "description": "PushDevices are devices that get push notifications.",
+                    "type": "integer"
+                },
+                "sessions": {
+                    "description": "Sessions are the user's signed-in devices.",
+                    "type": "integer"
+                },
+                "totp": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "AdminUsers": {
+            "type": "object",
+            "properties": {
+                "limit": {
+                    "description": "Limit is the most listed at once; narrow the search for others.",
+                    "type": "integer",
+                    "example": 500
+                },
+                "users": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/AdminUser"
+                    }
+                }
+            }
+        },
         "AppNotifications": {
             "type": "object",
             "properties": {
@@ -6792,6 +8348,10 @@
                 },
                 "id": {
                     "type": "string"
+                },
+                "is_admin": {
+                    "description": "IsAdmin is true for the instance's administrators, who may open\nthe Administracija page (/api/v1/admin/...).",
+                    "type": "boolean"
                 }
             }
         },

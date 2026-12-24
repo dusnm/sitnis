@@ -2,6 +2,523 @@ basePath: /
 consumes:
 - application/json
 definitions:
+  AdminAudit:
+    properties:
+      before:
+        description: Before, when More, is the before= of the next (older) page.
+        format: date-time
+        type: string
+      enabled:
+        description: |-
+          Enabled is false when the server doesn't keep the audit log file
+          (APP_LOG_DIR); Events is empty then.
+        type: boolean
+      events:
+        items:
+          $ref: '#/definitions/AdminAuditEvent'
+        type: array
+      more:
+        type: boolean
+    type: object
+  AdminAuditEvent:
+    properties:
+      action:
+        description: Action is what was done, e.g. auth.login or admin.users.sign_out.
+        example: admin.users.sign_out
+        type: string
+      actor:
+        allOf:
+        - $ref: '#/definitions/AdminAuditUser'
+        description: Actor is who did it; absent when no one was signed in.
+      details:
+        additionalProperties: {}
+        description: Details are what the handler added (e.g. how many sessions ended).
+        type: object
+      ip:
+        type: string
+      method:
+        type: string
+      outcome:
+        enum:
+        - success
+        - denied
+        - failure
+        type: string
+      path:
+        type: string
+      reason:
+        example: invalid credentials
+        type: string
+      request_id:
+        description: RequestID matches the request's line in the application log.
+        type: string
+      status:
+        type: integer
+      time:
+        format: date-time
+        type: string
+      user:
+        allOf:
+        - $ref: '#/definitions/AdminAuditUser'
+        description: User is the user acted on, when there is one.
+    type: object
+  AdminAuditUser:
+    properties:
+      email:
+        description: Email and Name are empty when the user has been deleted.
+        type: string
+      id:
+        format: uuid
+        type: string
+      name:
+        type: string
+    type: object
+  AdminCacheStats:
+    properties:
+      entries:
+        type: integer
+      hits:
+        type: integer
+      kind:
+        example: report
+        type: string
+      misses:
+        type: integer
+    type: object
+  AdminCounts:
+    properties:
+      active_sessions:
+        type: integer
+      admins:
+        type: integer
+      database_bytes:
+        type: integer
+      expenses:
+        type: integer
+      export_bytes:
+        type: integer
+      export_files:
+        type: integer
+      exports_failed:
+        type: integer
+      exports_stuck:
+        description: ExportsStuck are data exports pending for over an hour.
+        type: integer
+      households:
+        type: integer
+      mail_failed:
+        type: integer
+      mail_queued:
+        type: integer
+      mail_sent:
+        description: MailSent is mail sent in the last 30 days.
+        type: integer
+      photos:
+        type: integer
+      push_subscriptions:
+        type: integer
+      report_bytes:
+        type: integer
+      report_files:
+        type: integer
+      users:
+        type: integer
+      verified_users:
+        type: integer
+    type: object
+  AdminFeatures:
+    properties:
+      cache:
+        type: boolean
+      email:
+        type: boolean
+      log_file:
+        type: boolean
+      monthly_reports:
+        type: boolean
+      price_refresh:
+        type: boolean
+      push:
+        type: boolean
+    type: object
+  AdminHousehold:
+    properties:
+      created_at:
+        format: date-time
+        type: string
+      expenses:
+        description: |-
+          Expenses and Subscriptions are counts; nothing else of a
+          household's data is shown to administrators.
+        type: integer
+      id:
+        type: string
+      members:
+        items:
+          type: string
+        type: array
+      subscriptions:
+        type: integer
+    type: object
+  AdminHouseholds:
+    properties:
+      households:
+        items:
+          $ref: '#/definitions/AdminHousehold'
+        type: array
+    type: object
+  AdminInvite:
+    properties:
+      created_at:
+        format: date-time
+        type: string
+      created_by:
+        description: |-
+          CreatedBy is the inviter's display name; empty for invites made on
+          the server (sitnis invite).
+        type: string
+      id:
+        type: string
+      revoked_at:
+        format: date-time
+        type: string
+      status:
+        enum:
+        - unused
+        - used
+        - revoked
+        type: string
+      used_at:
+        format: date-time
+        type: string
+      used_by:
+        type: string
+    type: object
+  AdminInvites:
+    properties:
+      invites:
+        items:
+          $ref: '#/definitions/AdminInvite'
+        type: array
+      limit:
+        example: 500
+        type: integer
+    type: object
+  AdminJob:
+    properties:
+      enabled:
+        type: boolean
+      failures:
+        type: integer
+      last_error:
+        type: string
+      last_finish:
+        format: date-time
+        type: string
+      last_start:
+        format: date-time
+        type: string
+      name:
+        enum:
+        - rates
+        - prices
+        - monthly_reports
+        - subscription_charges
+        - cheque_reminders
+        - data_exports
+        - receipts
+        - subscription_icons
+        - email
+        - session_purge
+        type: string
+      runnable:
+        description: Runnable is whether POST .../run can start it.
+        type: boolean
+      running:
+        type: boolean
+      runs:
+        description: Runs and Failures count finished runs since the server started.
+        type: integer
+      tracked:
+        description: |-
+          Tracked is whether the server records its runs (the fields below);
+          the others are queues.
+        type: boolean
+    type: object
+  AdminJobFacts:
+    properties:
+      export_error:
+        type: string
+      exports_failed:
+        type: integer
+      exports_pending:
+        type: integer
+      icons_pending:
+        type: integer
+      price_sources:
+        items:
+          $ref: '#/definitions/AdminPriceSource'
+        type: array
+      prices_categorized:
+        type: integer
+      prices_checked:
+        type: integer
+      prices_failed:
+        type: integer
+      prices_finished_at:
+        format: date-time
+        type: string
+      prices_imported:
+        type: integer
+      prices_started_at:
+        description: The latest price list refresh run.
+        format: date-time
+        type: string
+      rates_date:
+        description: RatesDate is the latest exchange rate list's date.
+        format: date
+        type: string
+      rates_fetched_at:
+        format: date-time
+        type: string
+      receipts_pending:
+        type: integer
+      reports_made:
+        type: integer
+      reports_month:
+        description: |-
+          ReportsMonth is the latest month with monthly reports (its first
+          day), ReportsMade how many were made for it.
+        format: date
+        type: string
+    type: object
+  AdminJobs:
+    properties:
+      facts:
+        $ref: '#/definitions/AdminJobFacts'
+      jobs:
+        items:
+          $ref: '#/definitions/AdminJob'
+        type: array
+    type: object
+  AdminLogRecord:
+    properties:
+      attrs:
+        additionalProperties: {}
+        description: Attrs are the record's other fields, with secrets blanked.
+        type: object
+      level:
+        example: WARN
+        type: string
+      message:
+        example: mail not sent; will retry
+        type: string
+      time:
+        format: date-time
+        type: string
+    type: object
+  AdminLogs:
+    properties:
+      before:
+        description: Before, when More, is the before= of the next (older) page.
+        format: date-time
+        type: string
+      enabled:
+        description: |-
+          Enabled is false when the server doesn't keep the log file
+          (APP_LOG_DIR); Records is empty then.
+        type: boolean
+      more:
+        type: boolean
+      records:
+        items:
+          $ref: '#/definitions/AdminLogRecord'
+        type: array
+    type: object
+  AdminMail:
+    properties:
+      attempts:
+        type: integer
+      created_at:
+        format: date-time
+        type: string
+      failed_at:
+        format: date-time
+        type: string
+      id:
+        type: string
+      kind:
+        example: verify
+        type: string
+      last_error:
+        type: string
+      next_attempt_at:
+        format: date-time
+        type: string
+      retryable:
+        description: Retryable is whether it can be queued again (POST .../retry).
+        type: boolean
+      to:
+        example: ana@example.com
+        type: string
+    type: object
+  AdminMailList:
+    properties:
+      email:
+        description: Email is false when the server doesn't send mail (APP_SMTP_*).
+        type: boolean
+      limit:
+        example: 200
+        type: integer
+      mail:
+        items:
+          $ref: '#/definitions/AdminMail'
+        type: array
+    type: object
+  AdminMailRetried:
+    properties:
+      queued:
+        description: Queued is how many mails were queued again.
+        type: integer
+    type: object
+  AdminMemory:
+    properties:
+      at:
+        format: date-time
+        type: string
+      gc_runs:
+        type: integer
+      goroutines:
+        type: integer
+      heap_bytes:
+        description: HeapBytes is the heap's live objects and garbage not yet collected.
+        type: integer
+      limit_bytes:
+        description: |-
+          LimitBytes is the container's memory limit (or GOMEMLIMIT); 0 when
+          there is none.
+        type: integer
+      rss_bytes:
+        description: |-
+          RSSBytes is the process's resident memory; 0 when the system
+          doesn't say (no /proc).
+        type: integer
+      runtime_bytes:
+        description: RuntimeBytes is what the Go runtime holds from the system.
+        type: integer
+    type: object
+  AdminOverview:
+    properties:
+      cache:
+        items:
+          $ref: '#/definitions/AdminCacheStats'
+        type: array
+      counts:
+        $ref: '#/definitions/AdminCounts'
+      failed_jobs:
+        items:
+          type: string
+        type: array
+      features:
+        $ref: '#/definitions/AdminFeatures'
+      schema:
+        description: Schema is the latest upgrade script the database has had.
+        example: 1.9.0
+        type: string
+      schema_at:
+        format: date-time
+        type: string
+      started_at:
+        format: date-time
+        type: string
+      version:
+        description: Version is the server's release; empty for a development build.
+        example: 1.9.0
+        type: string
+    type: object
+  AdminPriceSource:
+    properties:
+      checked_at:
+        format: date-time
+        type: string
+      imported_at:
+        format: date-time
+        type: string
+      last_error:
+        type: string
+      source:
+        type: string
+    type: object
+  AdminPush:
+    properties:
+      enabled:
+        description: Enabled is false when the server doesn't push (APP_VAPID_*).
+        type: boolean
+      services:
+        items:
+          $ref: '#/definitions/AdminPushService'
+        type: array
+    type: object
+  AdminPushService:
+    properties:
+      count:
+        type: integer
+      host:
+        example: fcm.googleapis.com
+        type: string
+    type: object
+  AdminSignedOut:
+    properties:
+      sessions:
+        description: Sessions is how many sessions were ended.
+        type: integer
+    type: object
+  AdminUser:
+    properties:
+      admin:
+        type: boolean
+      created_at:
+        format: date-time
+        type: string
+      display_name:
+        type: string
+      email:
+        type: string
+      email_verified:
+        type: boolean
+      household_id:
+        type: string
+      household_members:
+        description: HouseholdMembers counts the household's members, the user included.
+        type: integer
+      id:
+        type: string
+      last_active_at:
+        description: |-
+          LastActiveAt is when a session of the user's was last refreshed
+          (to within a few minutes); absent without sessions.
+        format: date-time
+        type: string
+      push_devices:
+        description: PushDevices are devices that get push notifications.
+        type: integer
+      sessions:
+        description: Sessions are the user's signed-in devices.
+        type: integer
+      totp:
+        type: boolean
+    type: object
+  AdminUsers:
+    properties:
+      limit:
+        description: Limit is the most listed at once; narrow the search for others.
+        example: 500
+        type: integer
+      users:
+        items:
+          $ref: '#/definitions/AdminUser'
+        type: array
+    type: object
   AppNotifications:
     properties:
       cheque_due:
@@ -957,6 +1474,11 @@ definitions:
         type: boolean
       id:
         type: string
+      is_admin:
+        description: |-
+          IsAdmin is true for the instance's administrators, who may open
+          the Administracija page (/api/v1/admin/...).
+        type: boolean
     type: object
   Merchant:
     properties:
@@ -2555,6 +3077,537 @@ paths:
       summary: Token signing keys
       tags:
       - auth
+  /api/v1/admin/audit:
+    get:
+      description: 'Events of the server''s audit log file (in APP_LOG_DIR), newest
+        first: sign-ins and refusals, exports, and every administrator request. Filter
+        by outcome, by action (a name or its start: admin matches admin.users), by
+        user (events by or about them) or by text; before= pages to older ones. The
+        users an event mentions are named. Administrators only.'
+      parameters:
+      - description: Outcome
+        enum:
+        - success
+        - denied
+        - failure
+        in: query
+        name: outcome
+        type: string
+      - description: Action, or the start of one (e.g. admin or auth)
+        in: query
+        name: action
+        type: string
+      - description: 'A user''s ID: events by them or about them (signed in, signed
+          out by an administrator)'
+        format: uuid
+        in: query
+        name: actor
+        type: string
+      - description: Include refused tokens (auth.invalid_credentials, auth.unauthenticated),
+          which an app's expired token makes most of the log
+        in: query
+        name: tokens
+        type: boolean
+      - description: Text the event contains
+        in: query
+        name: q
+        type: string
+      - description: Only events before this time (the previous page's before)
+        format: date-time
+        in: query
+        name: before
+        type: string
+      - description: Events per page, 1-200 (default 100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdminAudit'
+              type: object
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "403":
+          description: Not an administrator (code admin_only)
+          schema:
+            $ref: '#/definitions/Problem'
+        "422":
+          description: A parameter isn't valid
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: 'Admin: the audit log'
+      tags:
+      - admin
+  /api/v1/admin/email:
+    get:
+      description: 'Mail waiting to be sent (status=queued, the default) or given
+        up on (status=failed), newest first (200 at most): kind, recipient, attempts,
+        the last error. Never the subject, text or links. Administrators only.'
+      parameters:
+      - description: queued or failed
+        enum:
+        - queued
+        - failed
+        in: query
+        name: status
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdminMailList'
+              type: object
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "403":
+          description: Not an administrator (code admin_only)
+          schema:
+            $ref: '#/definitions/Problem'
+        "422":
+          description: Unknown status
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: 'Admin: outgoing mail'
+      tags:
+      - admin
+  /api/v1/admin/email/{id}/retry:
+    post:
+      description: Queues a mail that was given up on again, with no attempts made.
+        Refused when its one-time link no longer works. Administrators only; audited.
+      parameters:
+      - description: Mail ID
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "403":
+          description: Not an administrator (code admin_only)
+          schema:
+            $ref: '#/definitions/Problem'
+        "409":
+          description: Not failed, gone, or its link expired (code not_retryable)
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: 'Admin: send a failed mail again'
+      tags:
+      - admin
+  /api/v1/admin/email/retry:
+    post:
+      description: Queues every mail that was given up on and can be sent again (its
+        link, if any, still works). Administrators only; audited.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdminMailRetried'
+              type: object
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "403":
+          description: Not an administrator (code admin_only)
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: 'Admin: send all failed mail again'
+      tags:
+      - admin
+  /api/v1/admin/households:
+    get:
+      description: 'Households, newest first: their members and how many expenses
+        and subscriptions they hold, never which. Administrators only.'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdminHouseholds'
+              type: object
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "403":
+          description: Not an administrator (code admin_only)
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: 'Admin: households'
+      tags:
+      - admin
+  /api/v1/admin/invites:
+    get:
+      description: 'Every registration invite, newest first (500 at most): who made
+        it (empty: the server), its state, who used it. Administrators only.'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdminInvites'
+              type: object
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "403":
+          description: Not an administrator (code admin_only)
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: 'Admin: registration invites'
+      tags:
+      - admin
+  /api/v1/admin/jobs:
+    get:
+      description: 'Each background job: whether it''s on, how its runs since the
+        server started went, whether it can be started by hand, and what the database
+        says (the latest exchange rates, price lists, monthly reports, pending exports,
+        receipts and icons). Administrators only.'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdminJobs'
+              type: object
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "403":
+          description: Not an administrator (code admin_only)
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: 'Admin: background jobs'
+      tags:
+      - admin
+  /api/v1/admin/jobs/{name}/run:
+    post:
+      description: Starts the exchange rate or price list refresh now, in the background;
+        GET /api/v1/admin/jobs shows how it went. Administrators only; audited.
+      parameters:
+      - description: The job
+        enum:
+        - rates
+        - prices
+        in: path
+        name: name
+        required: true
+        type: string
+      responses:
+        "202":
+          description: Accepted
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "403":
+          description: Not an administrator (code admin_only)
+          schema:
+            $ref: '#/definitions/Problem'
+        "404":
+          description: No such job
+          schema:
+            $ref: '#/definitions/Problem'
+        "409":
+          description: It's running (code job_running), or can't be started by hand
+            (code job_not_runnable)
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: 'Admin: run a job now'
+      tags:
+      - admin
+  /api/v1/admin/logs:
+    get:
+      description: Records of the server's log file (APP_LOG_DIR), newest first, at
+        least level (default WARN), containing q, without the request log unless requests=true;
+        before= pages to older ones. Fields that look secret are blanked. Administrators
+        only.
+      parameters:
+      - description: Least level
+        enum:
+        - DEBUG
+        - INFO
+        - WARN
+        - ERROR
+        in: query
+        name: level
+        type: string
+      - description: Text the record contains
+        in: query
+        name: q
+        type: string
+      - description: Include the request log
+        in: query
+        name: requests
+        type: boolean
+      - description: Only records before this time (the previous page's before)
+        format: date-time
+        in: query
+        name: before
+        type: string
+      - description: Records per page, 1-200 (default 100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdminLogs'
+              type: object
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "403":
+          description: Not an administrator (code admin_only)
+          schema:
+            $ref: '#/definitions/Problem'
+        "422":
+          description: A parameter isn't valid
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: 'Admin: the application log'
+      tags:
+      - admin
+  /api/v1/admin/memory:
+    get:
+      description: 'What the server''s process uses now: its resident memory, what
+        the Go runtime holds and its heap, the container''s limit, goroutines and
+        garbage collections. Cheap to read (it doesn''t stop the program), so the
+        admin page polls it every few seconds; for the same reason it isn''t audited.
+        Administrators only.'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdminMemory'
+              type: object
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "403":
+          description: Not an administrator (code admin_only)
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: 'Admin: memory'
+      tags:
+      - admin
+  /api/v1/admin/overview:
+    get:
+      description: The server's release, schema, what it was configured to do, counts
+        of accounts and stored data, mail and data export trouble, the cache and the
+        jobs whose last run failed. Administrators only.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdminOverview'
+              type: object
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "403":
+          description: Not an administrator (code admin_only)
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: 'Admin: overview'
+      tags:
+      - admin
+  /api/v1/admin/push:
+    get:
+      description: How many devices get push notifications, by push service; never
+        their addresses. Administrators only.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdminPush'
+              type: object
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "403":
+          description: Not an administrator (code admin_only)
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: 'Admin: push subscriptions'
+      tags:
+      - admin
+  /api/v1/admin/users:
+    get:
+      description: 'Accounts, newest first (500 at most): email, name, whether the
+        address is confirmed, two-factor, admin, household, sessions, last activity.
+        Never a household''s data. Administrators only.'
+      parameters:
+      - description: Part of the email or display name
+        in: query
+        name: q
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdminUsers'
+              type: object
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "403":
+          description: Not an administrator (code admin_only)
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: 'Admin: accounts'
+      tags:
+      - admin
+  /api/v1/admin/users/{id}/sign-out:
+    post:
+      description: Ends all of the user's sessions (and so their push notifications),
+        e.g. for a lost phone. Their data is untouched; they can sign in again. Administrators
+        only; audited.
+      parameters:
+      - description: User ID
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdminSignedOut'
+              type: object
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "403":
+          description: Not an administrator (code admin_only)
+          schema:
+            $ref: '#/definitions/Problem'
+        "404":
+          description: No such user
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: 'Admin: sign a user out everywhere'
+      tags:
+      - admin
   /api/v1/auth/email/confirm:
     post:
       consumes:
@@ -4953,7 +6006,8 @@ paths:
     get:
       description: email_verified is whether the address is confirmed; email_required
         is whether the server sends email, in which case an unverified user may only
-        verify it (other requests answer 403 email_unverified).
+        verify it (other requests answer 403 email_unverified). is_admin is whether
+        the user administers the instance.
       produces:
       - application/json
       responses:

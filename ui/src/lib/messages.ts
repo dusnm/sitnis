@@ -61,7 +61,11 @@ const byCode: Record<string, string> = {
 	past_date: 'Sledeća naplata može biti danas ili kasnije.',
 	subscription_cancelled: 'Pretplata je otkazana. Obnovite je da biste je menjali.',
 	subscription_active: 'Pretplata nije otkazana.',
-	no_icon: 'Pretplata nema ikonicu.'
+	no_icon: 'Pretplata nema ikonicu.',
+	admin_only: 'Ovo mogu samo administratori servera.',
+	not_retryable: 'Ova poruka ne može ponovo da se pošalje: nije odbačena ili joj je link istekao.',
+	job_running: 'Ovaj posao je upravo u toku.',
+	job_not_runnable: 'Ovaj posao ne može da se pokrene ručno.'
 };
 
 /** A Serbian message for an error; `context` picks messages that depend on the screen. */

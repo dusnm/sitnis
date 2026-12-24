@@ -165,7 +165,7 @@ func TestOutbox(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got, _ := repo.Get(ctx, id2); got.FailedAt.IsZero() || got.Attempts != 3 || got.Text != "" || got.LastError != "550" {
+	if got, _ := repo.Get(ctx, id2); got.FailedAt.IsZero() || got.Attempts != 3 || got.Text != "a" || got.LastError != "550" {
 		t.Fatalf("after MarkFailed %+v", got)
 	}
 }

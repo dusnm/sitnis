@@ -64,6 +64,10 @@ services:
     environment:
       TZ: Europe/Belgrade
       APP_LOG_LEVEL: ${APP_LOG_LEVEL:-info}
+      # The application log is also kept here, in files that outlive the
+      # container (5 of up to 10 MB, none older than 14 days), for the
+      # admin page; empty to keep it in Docker's log only.
+      APP_LOG_DIR: ${APP_LOG_DIR-/var/log/sitnis}
       APP_DATABASE_URL: postgres://sitnis:${POSTGRES_PASSWORD}@db:5432/sitnis?sslmode=disable
       APP_SIGNING_KEY: ${APP_SIGNING_KEY:?set APP_SIGNING_KEY in docker/prod/.env}
       APP_TOTP_KEY: ${APP_TOTP_KEY:?set APP_TOTP_KEY in docker/prod/.env}
@@ -103,7 +107,10 @@ services:
     volumes:
       # Profile photos, monthly reports and data exports.
       - storage:/var/lib/sitnis
+      # The application log's files (APP_LOG_DIR); not backed up.
+      - logs:/var/log/sitnis
 
 volumes:
   pgdata:
   storage:
+  logs:

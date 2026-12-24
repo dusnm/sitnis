@@ -32,6 +32,7 @@ const (
 	EnvTrustedProxies  = "APP_TRUSTED_PROXIES"
 	EnvTrustedOrigins  = "APP_TRUSTED_ORIGINS"
 	EnvLogLevel        = "APP_LOG_LEVEL"
+	EnvLogDir          = "APP_LOG_DIR"
 	EnvRequestIDHeader = "APP_REQUEST_ID_HEADER"
 	EnvDatabaseURL     = "APP_DATABASE_URL"
 	EnvSigningKey      = "APP_SIGNING_KEY"
@@ -89,8 +90,12 @@ type Config struct {
 	// TrustedOrigins may make cross-origin, state-changing requests from a
 	// browser (e.g. a web client on another domain); CSRF protection
 	// rejects all others. Each is scheme://host[:port].
-	TrustedOrigins  []string
-	LogLevel        slog.Level
+	TrustedOrigins []string
+	LogLevel       slog.Level
+	// LogDir (APP_LOG_DIR), when set, is where the application log is
+	// also written, in rotated files the admin page reads (see
+	// pkg/logfile); the log still goes to stderr. Empty: stderr only.
+	LogDir          string
 	RequestIDHeader string
 
 	// DatabaseURL is the Postgres connection string, e.g.
@@ -289,6 +294,8 @@ func New() (*Config, error) {
 	if err := cfg.LogLevel.UnmarshalText([]byte(getenv(EnvLogLevel, "info"))); err != nil {
 		errs = append(errs, fmt.Errorf("%s: %w", EnvLogLevel, err))
 	}
+
+	cfg.LogDir = strings.TrimSpace(os.Getenv(EnvLogDir))
 
 	cfg.SigningKey, err = cfg.secret(EnvSigningKey, "session tokens stop working after a restart")
 	if err != nil {

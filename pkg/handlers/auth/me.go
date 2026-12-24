@@ -16,12 +16,18 @@ type EmailVerifier interface {
 	IsEmailVerified() bool
 }
 
+// Administrator is a principal that knows whether it administers the
+// instance; identity.User implements it.
+type Administrator interface {
+	IsAdministrator() bool
+}
+
 // Me returns the authenticated principal, with whether its address is
 // verified and whether the server requires that (it sends email). A nil
 // svc means a server without email.
 //
 //	@Summary		Current principal
-//	@Description	email_verified is whether the address is confirmed; email_required is whether the server sends email, in which case an unverified user may only verify it (other requests answer 403 email_unverified).
+//	@Description	email_verified is whether the address is confirmed; email_required is whether the server sends email, in which case an unverified user may only verify it (other requests answer 403 email_unverified). is_admin is whether the user administers the instance.
 //	@Tags			auth
 //	@Produce		json
 //	@Security		BearerAuth
@@ -38,6 +44,10 @@ func Me(svc EmailService) sienna.HandlerFunc {
 		out := dto.Me{ID: p.PrincipalID(), EmailRequired: svc != nil && svc.EmailEnabled()}
 		if v, ok := p.(EmailVerifier); ok {
 			out.EmailVerified = v.IsEmailVerified()
+		}
+
+		if a, ok := p.(Administrator); ok {
+			out.IsAdmin = a.IsAdministrator()
 		}
 
 		return sienna.OK(w, out)

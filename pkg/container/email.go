@@ -8,6 +8,7 @@ import (
 
 	"sitnis/pkg/emaildomains"
 	"sitnis/pkg/handlers/unsubscribe"
+	"sitnis/pkg/jobs"
 	"sitnis/pkg/mailer"
 	authrepo "sitnis/pkg/repositories/auth"
 	emailrepo "sitnis/pkg/repositories/email"
@@ -87,12 +88,15 @@ func (c *Container) EmailTokensRepository() *authrepo.EmailTokens {
 type purger struct {
 	auth   *auth.Service
 	email  *email.Service
+	jobs   *jobs.Registry
 	logger *slog.Logger
 }
 
 // PurgeExpiredSessions implements auth.Purger.
 func (p purger) PurgeExpiredSessions(ctx context.Context) (int64, error) {
+	done := p.jobs.Begin(JobSessionPurge)
 	n, err := p.auth.PurgeExpiredSessions(ctx)
+	done(err)
 	if err := p.email.Purge(ctx); err != nil {
 		p.logger.Warn("purging old email failed", slog.Any("error", err))
 	}

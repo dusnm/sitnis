@@ -97,6 +97,11 @@ with `docker compose -f prod/docker-compose.yml down -v`.
 Optional settings:
 - `SITNIS_PORT`: the port on 127.0.0.1 that NGINX connects to; default 8080.
 - `APP_LOG_LEVEL`: `debug`, `info`, `warn` or `error`; default `info`.
+- `APP_LOG_DIR`: where the app also keeps its log and its audit log, in
+  files that outlive the container (`app.jsonl` and `audit.jsonl`, each
+  five of up to 10 MB, none older than 14 days), for the admin page's
+  **Dnevnik** and **Revizija**; default `/var/log/sitnis`, on the `logs`
+  volume, which backups leave out. Empty keeps both in Docker's log only.
 - `APP_PRICE_REFRESH`: `off` disables the nightly retail price-list
   download; default `on`.
 - `APP_TRUSTED_PROXIES`: by default, trusts NGINX reaching the app through
@@ -223,6 +228,30 @@ docker compose -f prod/docker-compose.yml exec sitnis \
 Open the printed link and register. After that, members invite others
 from **Podešavanja → Pozivnice**, and share expenses through
 **Domaćinstvo**.
+
+### Administrators
+
+Make your account an administrator to get the **Administracija** page
+(in the menu, above Podešavanja): the server's release, schema, live memory, storage and
+features; accounts, households and invites; outgoing mail and push;
+the background jobs; the app's log; and the audit log (sign-ins,
+password and two-factor changes, accounts, households, invites, and
+every administrator request). Only this command, on the
+server, makes one:
+
+```sh
+docker compose -f prod/docker-compose.yml exec sitnis sitnis admin grant you@example.com
+docker compose -f prod/docker-compose.yml exec sitnis sitnis admin list
+docker compose -f prod/docker-compose.yml exec sitnis sitnis admin revoke you@example.com
+```
+
+Turn on two-factor sign-in for an administrator's account
+(**Podešavanja → Bezbednost**); `grant` warns when it's off. The page
+lets administrators sign a user out of every device, send failed mail
+again (after an SMTP outage, say) and run the exchange rate or price
+list refresh at once. It shows accounts and counts, never a household's
+expenses, amounts, shops or items, and every request to it is in the
+audit log.
 
 ## Installing on phones
 
@@ -441,7 +470,15 @@ how long; this section is what it expects of you.
   prod/docker-compose.yml up -d` after getting them) recreates the
   containers with it, which also deletes their old, unlimited logs. If you keep your own
   Compose file, add the block to each service. NGINX's own access log
-  holds IP addresses too; Debian's logrotate keeps it for 14 days.
+  holds IP addresses too; Debian's logrotate keeps it for 14 days. The
+  app's own copies for the admin page (`APP_LOG_DIR`, the `logs` volume:
+  the log and the audit log) are limited the same way and also deleted
+  after 14 days.
+- **Administrators see accounts, not expenses.** Whom you make an
+  administrator (`sitnis admin grant`) sees users' names and addresses,
+  their sign-in activity and how many expenses their household has, the
+  log, and the audit log (who signed in or changed what about their
+  account, and from which IP address); the privacy page says so.
 - **Keep backups for a limited time,** at most 30 days, so that deleted
   accounts disappear from them too. `sitnisctl backup` prunes its borg
   repositories to 30 days (`BORG_KEEP_WITHIN`). With backups made by hand,
@@ -454,8 +491,8 @@ how long; this section is what it expects of you.
 
   After restoring an older backup, users who deleted their account since
   are back: delete them again (and tell them).
-- **What the app deletes itself:** expired sessions, sent mail after 30
-  days, used or expired one-time links after 7 days, and downloadable
+- **What the app deletes itself:** expired sessions, sent mail (and mail
+  it gave up on) after 30 days, used or expired one-time links after 7 days, and downloadable
   copies of users' data after 7 days. Everything else is kept until users
   delete it or their account.
 - **Users serve themselves.** A user downloads a ZIP of all their data on

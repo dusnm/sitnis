@@ -188,3 +188,27 @@ func TestBumpInvalidHousehold(t *testing.T) {
 		t.Errorf("an invalid household was bumped: %d, %d", hh, all)
 	}
 }
+
+func TestStats(t *testing.T) {
+	gens := NewGenerations()
+	c := New[int]("report", gens, DefaultConfig(), nil)
+	New[int]("categories", gens, DefaultConfig(), nil)
+	New[int]("off", gens, Config{}, nil) // caching off: not counted
+
+	var n atomic.Int32
+	ctx := context.Background()
+	for range 3 {
+		if _, err := c.Get(ctx, uuid(1), "k", counting(&n, 1)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	got := gens.Stats()
+	if len(got) != 2 || got[0].Kind != "categories" || got[1].Kind != "report" {
+		t.Fatalf("Stats = %+v", got)
+	}
+
+	if r := got[1]; r.Hits != 2 || r.Misses != 1 || r.Entries != 1 {
+		t.Fatalf("report stats = %+v", r)
+	}
+}

@@ -1,9 +1,11 @@
 package auth
 
 import (
+	"log/slog"
 	"net/http"
 
 	"github.com/dusnm/sienna"
+	"github.com/dusnm/sienna/audit"
 
 	dto "sitnis/pkg/dto/auth"
 	"sitnis/pkg/handlers/handlererrors"
@@ -41,8 +43,11 @@ func Login(svc Service) sienna.HandlerFunc {
 		}
 
 		rememberDevice(w, r, d)
+		// No one is signed in yet, so the audit event names them here.
+		audit.Add(r.Context(), slog.String("user", s.UserID.String()))
 
 		if s.TOTPRequired {
+			audit.Add(r.Context(), slog.Bool("totp_required", true))
 			return sienna.Accepted(w, dto.FromSession(s))
 		}
 
@@ -80,6 +85,8 @@ func LoginTOTP(svc Service) sienna.HandlerFunc {
 		if err != nil {
 			return handlererrors.Map(err)
 		}
+
+		audit.Add(r.Context(), slog.String("user", s.UserID.String()))
 
 		return sienna.OK(w, dto.FromSession(s))
 	}

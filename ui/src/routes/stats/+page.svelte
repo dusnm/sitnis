@@ -157,7 +157,7 @@
 	{#if loading}<Skeleton variant="card" />{:else if choice.preset === 'custom'}<p class="muted">Izaberite period.</p>{/if}
 {:else}
 	<div class="stack" class:dim={loading}>
-		<section class="card summary">
+		<section class="card glow summary">
 			<div class="small muted">Ukupno potrošeno</div>
 			<div class="total num"><BigMoney amount={stats.total} currency={cur} /></div>
 			<div class="small muted">

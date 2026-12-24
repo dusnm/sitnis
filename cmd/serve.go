@@ -25,6 +25,7 @@ func Serve(res container.Resources, version string, _ []string) int {
 		return 1
 	}
 
+	c.WriteLogFile()
 	logger := c.Logger()
 	for _, w := range c.Config.Warnings {
 		logger.Warn(w)

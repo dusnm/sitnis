@@ -6,6 +6,7 @@ import (
 	"context"
 
 	"sitnis/pkg/favicon"
+	"sitnis/pkg/jobs"
 	"sitnis/pkg/models"
 	"sitnis/pkg/pricelists/fetch"
 	"sitnis/pkg/rates/nbs"
@@ -95,7 +96,8 @@ func (c *Container) SubscriptionCharger() *subscriptions.Charger {
 func (c *Container) SubscriptionScheduler() *subscriptions.Scheduler {
 	return c.services.subScheduler.get(func() *subscriptions.Scheduler {
 		charger := bumpingCharger{Runner: c.SubscriptionCharger(), bump: c.CacheGenerations()}
-		s := subscriptions.NewScheduler(charger, subscriptions.DefaultSchedule(), c.Logger())
+		tracked := jobs.Tracked[subscriptions.Summary]{Runner: charger, Jobs: c.Jobs(), Name: JobSubscriptions}
+		s := subscriptions.NewScheduler(tracked, subscriptions.DefaultSchedule(), c.Logger())
 		c.OnClose(s)
 
 		return s
@@ -166,7 +168,8 @@ func (c *Container) MonthlyReportsService() *monthlyreports.Service {
 // starts it and it stops when the container closes.
 func (c *Container) MonthlyReportsScheduler() *monthlyreports.Scheduler {
 	return c.services.reportScheduler.get(func() *monthlyreports.Scheduler {
-		s := monthlyreports.NewScheduler(c.MonthlyReportsService(), monthlyreports.DefaultSchedule(), c.Logger())
+		gen := trackedReports{Generator: c.MonthlyReportsService(), jobs: c.Jobs()}
+		s := monthlyreports.NewScheduler(gen, monthlyreports.DefaultSchedule(), c.Logger())
 		c.OnClose(s)
 
 		return s
@@ -197,7 +200,8 @@ func (c *Container) ChequeRemindersService() *chequereminders.Service {
 // it and it stops when the container closes.
 func (c *Container) ChequeRemindersScheduler() *chequereminders.Scheduler {
 	return c.services.chequeScheduler.get(func() *chequereminders.Scheduler {
-		s := chequereminders.NewScheduler(c.ChequeRemindersService(), chequereminders.DefaultSchedule(), c.Logger())
+		run := jobs.Tracked[chequereminders.Summary]{Runner: c.ChequeRemindersService(), Jobs: c.Jobs(), Name: JobCheques}
+		s := chequereminders.NewScheduler(run, chequereminders.DefaultSchedule(), c.Logger())
 		c.OnClose(s)
 
 		return s
@@ -219,7 +223,7 @@ func (c *Container) chequesLocker() chequereminders.Locker {
 // stops with the container.
 func (c *Container) SessionPurger() *auth.SessionPurger {
 	return c.services.sessionPurger.get(func() *auth.SessionPurger {
-		all := purger{auth: c.AuthService(), email: c.EmailService(), logger: c.Logger()}
+		all := purger{auth: c.AuthService(), email: c.EmailService(), jobs: c.Jobs(), logger: c.Logger()}
 		p := auth.NewSessionPurger(all, auth.PurgeInterval, c.Logger())
 		c.OnClose(p)
 
@@ -421,6 +425,7 @@ func (c *Container) RatesService() *ratesvc.Service {
 		s := ratesvc.New(c.RatesRepository(), nbs.New(c.ratesFetcher()), ratesvc.DefaultSchedule(), c.Logger())
 		// Amounts in reports are converted at the lists known.
 		s.OnSave = c.CacheGenerations().BumpAll
+		s.Track = func() func(error) { return c.Jobs().Begin(JobRates) }
 		c.OnClose(s)
 
 		return s
@@ -459,7 +464,7 @@ func (c *Container) PriceRefresher() *pricerefresh.Refresher {
 // when the container closes.
 func (c *Container) PriceScheduler() *pricerefresh.Scheduler {
 	return c.services.priceScheduler.get(func() *pricerefresh.Scheduler {
-		refresh := bumpingPriceRefresh{Runner: c.PriceRefresher(), bump: c.CacheGenerations()}
+		refresh := jobs.Tracked[pricerefresh.Summary]{Runner: c.priceRun(), Jobs: c.Jobs(), Name: JobPrices}
 		s := pricerefresh.NewScheduler(refresh, c.PriceDownloadsRepository(), pricerefresh.DefaultSchedule(), c.Logger())
 		c.OnClose(s)
 

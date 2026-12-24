@@ -241,7 +241,7 @@
 {#if error}<div class="alert" role="alert">{error}</div>{/if}
 
 {#if expense}
-	<div class="card stack">
+	<div class="card glow stack">
 		<div class="spread top">
 			<div>
 				<h1>{expense.merchant || 'Račun se učitava…'}</h1>

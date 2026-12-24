@@ -1,9 +1,11 @@
 package auth
 
 import (
+	"log/slog"
 	"net/http"
 
 	"github.com/dusnm/sienna"
+	"github.com/dusnm/sienna/audit"
 
 	dto "sitnis/pkg/dto/auth"
 	"sitnis/pkg/handlers/handlererrors"
@@ -38,6 +40,7 @@ func Register(svc Service) sienna.HandlerFunc {
 		}
 
 		rememberDevice(w, r, d)
+		audit.Add(r.Context(), slog.String("user", s.UserID.String()))
 
 		return sienna.Created(w, "", dto.FromSession(s))
 	}

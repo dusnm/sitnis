@@ -26,6 +26,9 @@ type Me struct {
 	// EmailRequired is true when the server sends email, so the address
 	// must be verified before the app can be used.
 	EmailRequired bool `json:"email_required"`
+	// IsAdmin is true for the instance's administrators, who may open
+	// the Administracija page (/api/v1/admin/...).
+	IsAdmin bool `json:"is_admin"`
 } //	@name	Me
 
 // RegisterRequest is the body of POST /api/v1/auth/register.

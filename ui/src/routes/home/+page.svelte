@@ -217,7 +217,7 @@
 
 {#if firstRun}
 	<!-- Nothing in the household yet: the ways to start. -->
-	<section class="card welcome">
+	<section class="card glow welcome">
 		<h2>Dobro došli u Sitniš</h2>
 		<p class="muted">
 			Skenirajte QR kod sa fiskalnog računa i Sitniš će sam upisati prodavca, stavke i njihove kategorije. Ovde ćete
@@ -233,7 +233,7 @@
 	<div class="stack home" class:dim={loading && stats}>
 		<!-- The month in three numbers: spent, receipts, still to pay. -->
 		<div class="figures">
-			<section class="card figure spent">
+			<section class="card glow figure spent">
 				<span class="small muted">Potrošeno ovog meseca</span>
 				{#if stats}
 					<div class="total num"><BigMoney amount={stats.total} currency={cur} /></div>
@@ -251,7 +251,7 @@
 				{/if}
 			</section>
 
-			<section class="card figure budget" class:over={budgetOver}>
+			<section class="card figure budget" class:glow={budgetOver} class:over={budgetOver}>
 				<span class="small muted">{budgetOver ? `Budžet${ofHousehold} je prekoračen za` : `Preostalo od budžeta${ofHousehold}`}</span>
 				{#if budget?.budget}
 					<div class="total num"><BigMoney amount={Math.abs(budget.remaining)} currency={budget.currency} /></div>

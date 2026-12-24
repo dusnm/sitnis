@@ -22,7 +22,7 @@ type Queued struct {
 	Kind    models.EmailKind
 	To      string
 	Subject string
-	// Text and HTML are empty once the mail was sent or given up on.
+	// Text and HTML are empty once the mail was sent.
 	Text           string
 	HTML           string
 	UnsubscribeURL string
@@ -166,14 +166,24 @@ func (r *Repository) MarkRetry(ctx context.Context, id pgtype.UUID, attempts int
 		WHERE id = $1`, id, attempts, next, lastErr)
 }
 
-// MarkFailed gives up on a mail: it records why and clears its bodies.
-// attempts is the number made so far.
+// MarkFailed gives up on a mail and records why. attempts is the number
+// made so far. Its bodies are kept, so an administrator can queue it
+// again (after an outage, say) until Purge deletes it, unless its
+// one-time link no longer works at at: then it can never be sent, and
+// they are cleared.
 func (r *Repository) MarkFailed(ctx context.Context, id pgtype.UUID, attempts int, at time.Time, lastErr string) error {
 	return r.exec(ctx, `
-		UPDATE email_outbox
-		SET attempts = $2, failed_at = $3, last_error = $4, text_body = NULL, html_body = NULL
+		UPDATE email_outbox o
+		SET attempts = $2, failed_at = $3, last_error = $4,
+		    text_body = CASE WHEN `+deadLink+` THEN NULL ELSE text_body END,
+		    html_body = CASE WHEN `+deadLink+` THEN NULL ELSE html_body END
 		WHERE id = $1`, id, attempts, at, lastErr)
 }
+
+// deadLink is true for an email_outbox row (o) whose one-time link no
+// longer works at $3.
+const deadLink = `(o.token_id IS NOT NULL AND NOT EXISTS (
+	SELECT 1 FROM email_tokens t WHERE t.id = o.token_id AND t.used_at IS NULL AND t.expires_at > $3))`
 
 func (r *Repository) exec(ctx context.Context, sql string, args ...any) error {
 	tag, err := r.db.Exec(ctx, sql, args...)

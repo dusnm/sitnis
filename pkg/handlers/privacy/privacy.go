@@ -24,8 +24,9 @@ type Operator struct {
 const SentMailDays = 30
 
 // LogRotation is the access logs' rotation in the Docker deployment
-// (docker/prod/docker-compose.yml).
-const LogRotation = "Docker json-file: 5 files of up to 10 MB, the oldest overwritten"
+// (docker/prod/docker-compose.yml) and of the app's own log files
+// (pkg/logfile), which the admin page reads.
+const LogRotation = "Docker json-file and the app's log and audit log files (APP_LOG_DIR): 5 files of up to 10 MB, the oldest deleted; the app's also after 14 days"
 
 // Get handles GET /api/v1/privacy.
 //

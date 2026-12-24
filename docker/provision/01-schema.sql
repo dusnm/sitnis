@@ -57,7 +57,11 @@ CREATE TABLE users (
     -- Whether the inbox (and the user's devices) gets a reminder the day
     -- before one of their cheques can be cashed ('cheque_due'). Off until
     -- the user turns it on, like app_expenses.
-    app_cheques     boolean NOT NULL DEFAULT false
+    app_cheques     boolean NOT NULL DEFAULT false,
+    -- Whether the user administers the instance: the Administracija page
+    -- (accounts, invites, mail, jobs, the log; counts of a household's
+    -- data, never the data). Only `sitnis admin grant` sets it.
+    is_admin        boolean NOT NULL DEFAULT false
 );
 CREATE UNIQUE INDEX users_email_key ON users (lower(email));
 
@@ -724,7 +728,9 @@ CREATE INDEX email_tokens_user_idx ON email_tokens (user_id, purpose);
 -- Outgoing mail, rendered, waiting to be sent or done with: a worker sends
 -- due rows (several servers share it with SKIP LOCKED) and retries
 -- temporary failures with backoff. The bodies are cleared once sent, as
--- they may hold one-time links; rows are purged after 30 days. A monthly
+-- they may hold one-time links; mail given up on keeps them, so an
+-- administrator can queue it again, unless its link no longer works (a
+-- link is checked before each attempt). Rows are purged after 30 days. A monthly
 -- report is attached from file storage (attachment_key) when it is sent.
 -- Server-only.
 CREATE TABLE email_outbox (
@@ -785,6 +791,7 @@ INSERT INTO schema_migrations (version) VALUES
     ('1.5.0'),
     ('1.6.0'),
     ('1.7.0'),
-    ('1.8.0');
+    ('1.8.0'),
+    ('1.9.0');
 
 COMMIT;

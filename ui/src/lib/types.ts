@@ -233,6 +233,8 @@ export interface Me {
 	email_verified: boolean;
 	/** The server sends email, so an unconfirmed address blocks the app. */
 	email_required: boolean;
+	/** The user administers the instance: the Administracija page (/admin). */
+	is_admin: boolean;
 }
 
 /** GET /auth/options: what the server offers before sign-in. */
