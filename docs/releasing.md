@@ -56,8 +56,12 @@ release-image` at the tag builds and pushes it from your machine.
 
 ### Docker Hub
 
-1. Create a Docker Hub access token with **Read & Write** on
-   `dusnm1/sitnis` only: Account settings → Personal access tokens.
+1. Create a Docker Hub personal access token with **Read & Write**
+   access: Account settings → Personal access tokens. A personal token
+   can't be limited to one repository; it can push to every repository
+   of the account, so make one for this workflow alone, with an
+   expiry date, and revoke it if it leaks. (Only an organization access
+   token can be limited to chosen repositories.)
 2. In GitHub, add the repository secrets `DOCKERHUB_USERNAME` (`dusnm1`)
    and `DOCKERHUB_TOKEN`: Settings → Secrets and variables → Actions.
 
