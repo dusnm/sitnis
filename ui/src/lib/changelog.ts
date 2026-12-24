@@ -15,6 +15,15 @@ export interface Release {
 
 export const releases: Release[] = [
 	{
+		version: '1.9.0',
+		date: '2026-12-24',
+		highlights: [
+			'Za administratore servera: stranica Administracija, iznad Podešavanja, sa stanjem servera i memorijom uživo, nalozima, pozivnicama, poštom, poslovima, dnevnikom i revizijom. Administratora određuje operater na serveru, a troškove domaćinstava ni oni ne vide.',
+			'Prijave, odjave, promene lozinke, adrese i prijave u dva koraka i izmene naloga i domaćinstva sada se beleže u reviziju; stranica Privatnost kaže šta administratori vide i koliko se dugo čuva.',
+			'Glavna kartica Početne, Statistike, računa i Domaćinstva ima blagi prelaz u boji teme.'
+		]
+	},
+	{
 		version: '1.8.0',
 		date: '2026-12-24',
 		highlights: [

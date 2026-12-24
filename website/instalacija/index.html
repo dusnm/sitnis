@@ -90,8 +90,8 @@
 					instalirate (spisak je na <a href="https://github.com/dusnm/sitnis/releases">GitHubu</a>):
 				</p>
 				<pre><code>sudo mkdir -p /usr/local/docker/sitnis &amp;&amp; cd /usr/local/docker/sitnis
-curl -fsSL https://github.com/dusnm/sitnis/archive/refs/tags/v1.8.0.tar.gz |
-  sudo tar -xz --strip-components=2 sitnis-1.8.0/docker/prod sitnis-1.8.0/docker/provision</code></pre>
+curl -fsSL https://github.com/dusnm/sitnis/archive/refs/tags/v1.9.0.tar.gz |
+  sudo tar -xz --strip-components=2 sitnis-1.9.0/docker/prod sitnis-1.9.0/docker/provision</code></pre>
 
 				<h3>2. Instalirajte</h3>
 				<pre><code>sudo prod/sitnisctl install --domain sitnis.example.rs</code></pre>
@@ -141,10 +141,10 @@ echo "$DB_PASSWORD"   # treba vam za APP_DATABASE_URL</code></pre>
 
 				<h3>2. Izgradite program</h3>
 				<p>Potrebni su Go 1.26 i Node.js 22:</p>
-				<pre><code>git clone --branch v1.8.0 https://github.com/dusnm/sitnis.git
+				<pre><code>git clone --branch v1.9.0 https://github.com/dusnm/sitnis.git
 cd sitnis
 (cd ui &amp;&amp; npm ci &amp;&amp; npm run build)
-CGO_ENABLED=0 go build -ldflags="-s -w -X main.version=v1.8.0" -o sitnis ./main.go</code></pre>
+CGO_ENABLED=0 go build -ldflags="-s -w -X main.version=v1.9.0" -o sitnis ./main.go</code></pre>
 
 				<h3>3. Šema baze</h3>
 				<p>
