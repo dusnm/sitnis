@@ -18,6 +18,7 @@
 	import { count, money, parseMoney } from '#lib/format.ts';
 	import { message } from '#lib/messages.ts';
 	import { reportCurrency } from '#lib/view.svelte.ts';
+	import { filterSearch, GROUP, noFilters } from '#lib/filters.ts';
 
 	let o = $state<BudgetOverview | null>(null);
 	let error = $state('');
@@ -134,6 +135,11 @@
 		save({ shares: true }, 'lock');
 	}
 
+	// Troškovi filtered to a group's receipts and items in the budget's
+	// month, every member's (an empty owner is all of them).
+	const spentHref = (groupID: string) =>
+		'/expenses' + filterSearch({ ...noFilters(), category: GROUP + groupID, from: o!.period.from, to: o!.period.to });
+
 	// Whether any group other than i is free to give way.
 	const canGive = (i: number) => locks.some((l, j) => j !== i && !l);
 
@@ -150,7 +156,7 @@
 	<div class="spread">
 		<h2 id="budget-title">Budžet</h2>
 		{#if budget && !editing}
-			<button class="btn small ghost" onclick={() => (editing = true)}>Izmeni</button>
+			<button class="btn small primary" onclick={() => (editing = true)}>Izmeni</button>
 		{/if}
 	</div>
 
@@ -262,7 +268,13 @@
 					{@const stuck = locks[i] || !canGive(i)}
 					<li style:--c={groupColorOf(g.id)} class:locked={locks[i]} class:overdrawn={advanced && left < 0}>
 						<div class="line">
-							<span class="name" id={`budget-group-${g.id}`}><span class="dot" aria-hidden="true"></span>{g.name}</span>
+							<a
+								class="name"
+								id={`budget-group-${g.id}`}
+								href={spentHref(g.id)}
+								title={`Računi i stavke grupe ${g.name} za ${periodText(o.period.from, o.period.to)}, svih članova`}
+								><span class="dot" aria-hidden="true"></span>{g.name}</a
+							>
 							<span class="num">{money(allotted[i], currency)} <span class="small muted">{percent(draft[i])}</span></span>
 						</div>
 						<div class="track">
@@ -571,8 +583,19 @@
 		color: var(--budget-over);
 	}
 
+
 	.overdrawn input[type='range'] {
 		--fill-c: var(--budget-over);
+	}
+
+	/* The group's name links to its receipts in Troškovi. */
+	a.name {
+		color: inherit;
+		text-decoration: none;
+	}
+
+	a.name:hover {
+		color: var(--tint, var(--accent));
 	}
 
 	.dot {
