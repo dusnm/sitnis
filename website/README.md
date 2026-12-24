@@ -3,11 +3,11 @@
 The site for [sitnis.rs](https://sitnis.rs): a static brochure page and an installation guide, each in Serbian (the default) and English, in the app's design language (the colours of `ui/src/app.css`'s default theme, Sitniš, with its teal accent, light and dark; the coin logo). There's no build step, web font or outside request; one small script, `site.js`, is optional.
 
 - `index.html` (Serbian, the default) and `en/index.html` (English): the brochure page, linked to each other with `hreflang`. Keep the two in step.
-- `instalacija/index.html` (Serbian, the default) and `en/installation/index.html` (English): how to run Sitniš with Docker or by hand, linked to each other with `hreflang`. Keep them in step with each other and with `docs/deployment.md`, and update the release in their `git clone --branch` commands with each release.
+- `instalacija/index.html` (Serbian, the default) and `en/installation/index.html` (English): how to run Sitniš with Docker or by hand, linked to each other with `hreflang`. Keep them in step with each other and with `docs/deployment.md`; `task release:prepare` updates the release they name.
 - `privatnost/index.html` (Serbian, the default) and `en/privacy/index.html` (English): the privacy notice for the software in general (each instance's own is the app's `/privacy` page, naming its operator), linked from every page's footer and to each other with `hreflang`. Keep them in step with each other, the app's page (`ui/src/routes/privacy/+page.svelte`) and the retention periods in the code.
 - `style.css`: the styles of all pages. Its palette copies the Sitniš theme's colours and teal from `ui/src/app.css`; `ui/src/lib/themes.test.ts` fails when they drift apart, so change both together.
 - `site.js`: loaded in every page's `<head>`, before the page is drawn. It applies light, dark or the system's look, picked in the header's Izgled menu (kept in `localStorage`), colours the browser's bar to match, sets `data-os` on `<html>` (windows, linux, mac or other, from the user agent) so the desktop section offers that system's build first, and starts the gallery on the phone shots on narrow screens. Without it the site follows the system's light or dark, the menu stays hidden and every desktop build is listed.
-- The desktop app's downloads link straight to the files of its `desktop-vX.Y.Z` GitHub release (GitHub's "latest" link points at the server's release). `task desktop:version -- X.Y.Z` updates the version in both home pages along with the app; publish the release's files before deploying the site.
+- The desktop app's downloads link straight to the files of its `desktop-vX.Y.Z` GitHub release (GitHub's "latest" link points at the server's release). `task desktop:version -- X.Y.Z` updates the version in both home pages along with the app; `task desktop:release` uploads the files, then publishes the site.
 - Icons: [Lucide](https://lucide.dev)'s (ISC License, © Lucide Contributors), the same set as the app, pasted inline from `ui/node_modules/@lucide/svelte/dist/icons/<name>.svelte` (the `node` list, each entry an SVG element). `style.css` gives them their stroke.
 - `og-sr.jpg`, `og-en.jpg`: the 1200×630 link-preview images (OpenGraph and Twitter tags on every page): the coin, the name, a tagline and the light desktop shot of the home screen. Made by `mockup/build-og.sh` from `mockup/og.svg`; run it after `build-desktop.sh home`, since it uses that shot.
 - `logo.svg`, `favicon.svg`, `icons/apple-touch-icon.png`: copies from `ui/static/`. Copy them again if the logo changes.
@@ -25,6 +25,19 @@ python3 -m http.server 18098 --directory website
 ```
 
 Paths are absolute (`/style.css`), so the site must be served from a domain's root.
+
+## Publishing
+
+[`website.yml`](../.github/workflows/website.yml) publishes `main`'s site
+after each server release, after a push that changes `website/`, and when
+`task desktop:release` finishes. It publishes only when every release the
+pages link to is out (`.github/scripts/website-check.sh`): the install
+guide's server release and the desktop files. A site that names an
+unreleased version waits for that release, so the install guide and the
+downloads never run ahead of what's published. It rsyncs as the steps
+below do, with a key that can only write into the site's folder. The
+one-time setup is in [docs/releasing.md](../docs/releasing.md#website).
+`gh workflow run website.yml` publishes by hand.
 
 ## Serving with NGINX
 

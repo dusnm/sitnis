@@ -1,0 +1,99 @@
+# Checks on every push to main and every pull request; release.yml runs
+# them too before publishing a release.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  SITNIS_TEST_DATABASE_URL: postgres://sitnis:sitnis@localhost:5432/sitnis
+  SITNIS_TEST_MAILPIT_URL: http://localhost:8025
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    services:
+      # Catches the mail tests' email (pkg/mailer).
+      mailpit:
+        image: axllent/mailpit:latest
+        ports:
+          - 1025:1025
+          - 8025:8025
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The schema check builds the previous release's schema.
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+      # Postgres as in production: docker/provision runs on the empty
+      # volume (schema, PowerSync role and publication), logical WAL.
+      - name: Start Postgres
+        run: |
+          docker run -d --name db -p 5432:5432 \
+            -e POSTGRES_DB=sitnis -e POSTGRES_USER=sitnis -e POSTGRES_PASSWORD=sitnis \
+            -e POWERSYNC_DB_PASSWORD=powersync \
+            -v "$PWD/docker/provision:/docker-entrypoint-initdb.d:ro" \
+            postgres:18-alpine -c wal_level=logical
+          for _ in $(seq 60); do
+            docker exec db pg_isready -h localhost -U sitnis -d sitnis >/dev/null 2>&1 && exit 0
+            sleep 1
+          done
+          docker logs db
+          exit 1
+      - name: gofmt
+        run: |
+          out=$(git ls-files -z '*.go' | xargs -0 gofmt -l -s)
+          if [ -n "$out" ]; then echo "Not gofmt'd (run task fmt):"; echo "$out"; exit 1; fi
+      - name: go vet
+        run: go vet ./...
+      - name: API docs up to date
+        run: |
+          task swagger
+          git diff --exit-code docs/api || { echo "docs/api is out of date: run task swagger and commit it."; exit 1; }
+      - name: go test
+        run: go test ./...
+      - name: Upgraded schema matches a fresh one
+        run: .github/scripts/schema-check.sh "$SITNIS_TEST_DATABASE_URL"
+
+  ui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+      - run: task ui:install
+      - run: task ui:check
+
+  # The production image still builds (this machine's platform only; the
+  # release builds both).
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/prod/Dockerfile
+          platforms: linux/amd64
+          push: false
+          build-args: VERSION=ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

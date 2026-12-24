@@ -1,0 +1,89 @@
+# Publishes the website (website/) to sitnis.rs over SSH, with rsync, from
+# main: after each server release, when a push to main changes the site,
+# and by hand (task desktop:release runs it after a desktop release). It
+# publishes only when every release the site links to is out
+# (.github/scripts/website-check.sh). After a push, a site that names an
+# unreleased version waits for that release; the release's run publishes
+# it.
+#
+# The key can only write into the site's folder: its authorized_keys line
+# runs rrsync (see docs/releasing.md). Environment "website" secrets:
+# WEBSITE_HOST, WEBSITE_USER, WEBSITE_SSH_KEY, WEBSITE_KNOWN_HOSTS and
+# optionally WEBSITE_PORT; repository variable WEBSITE_ENABLED=true turns
+# it on, and WEBSITE_URL (https://sitnis.rs) is checked afterwards.
+name: website
+
+on:
+  workflow_run:
+    workflows: [release]
+    types: [completed]
+  push:
+    branches: [main]
+    paths: [website/**]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: website
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: >-
+      vars.WEBSITE_ENABLED == 'true' &&
+      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    environment:
+      name: website
+      url: ${{ vars.WEBSITE_URL }}
+    steps:
+      # Always main's site, also after a release: a release's tag may be
+      # behind main.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+      - name: Every release it links to is out
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if .github/scripts/website-check.sh website; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          elif [ "$GITHUB_EVENT_NAME" = push ]; then
+            echo "::notice::Not published yet: the site links to a release that isn't out. Its release publishes it."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            exit 1
+          fi
+      - name: Publish
+        if: steps.check.outputs.ready == 'true'
+        env:
+          HOST: ${{ secrets.WEBSITE_HOST }}
+          USER: ${{ secrets.WEBSITE_USER }}
+          PORT: ${{ secrets.WEBSITE_PORT }}
+          KEY: ${{ secrets.WEBSITE_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.WEBSITE_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/website && chmod 600 ~/.ssh/website
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          # As website/README.md: the sources and notes aren't served.
+          # The destination is rrsync's folder on the server.
+          rsync -rlt --delete --delay-updates --chmod=D755,F644 --itemize-changes \
+            --exclude README.md --exclude mockup/ --exclude '*.conf' \
+            -e "ssh -i $HOME/.ssh/website -p ${PORT:-22} -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes" \
+            website/ "$USER@$HOST:./"
+      - name: The site serves it
+        if: steps.check.outputs.ready == 'true' && vars.WEBSITE_URL != ''
+        env:
+          URL: ${{ vars.WEBSITE_URL }}
+        run: |
+          # The home page as published byte for byte, and the guide.
+          curl -fsS "$URL/" | cmp - website/index.html
+          curl -fsS -o /dev/null "$URL/instalacija/"
+          echo "ok: $URL serves this site"
+      - name: Forget the key
+        if: always()
+        run: rm -f ~/.ssh/website

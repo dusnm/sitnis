@@ -98,6 +98,48 @@ tasks:
     desc: Build the production image (web UI and server) for this machine as dusnm1/sitnis:latest
     cmds:
       - docker buildx build --load -f ./docker/prod/Dockerfile --build-arg VERSION={{.VERSION}} -t dusnm1/sitnis:latest .
+  # The release commit and tag; pushing the tag publishes it
+  # (.github/workflows/release.yml: checks, image, GitHub release) and
+  # deploys it (deploy.yml). See docs/releasing.md.
+  release:prepare:
+    desc: Point the deployment files, guide and website at a release and tag it, e.g. task release:prepare -- 1.8.0 (add it to ui/src/lib/changelog.ts first); then push
+    vars:
+      V: '{{.CLI_ARGS}}'
+    preconditions:
+      - sh: echo "{{.V}}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'
+        msg: Give the version, e.g. task release:prepare -- 1.8.0
+      - sh: test "$(git branch --show-current)" = main
+        msg: Release from main.
+      - sh: '! git rev-parse -q --verify "refs/tags/v{{.V}}" >/dev/null'
+        msg: The tag v{{.V}} exists already.
+      - sh: git diff --quiet -- . ':!ui/src/lib/changelog.ts' ':!docs/releases' && git diff --cached --quiet
+        msg: Commit everything but the changelog entry (and docs/releases/{{.V}}.md) first.
+      - sh: |
+          sed -n "/^export const releases/,\$ s/^[[:space:]]*version: '\([^']*\)'.*/\1/p" ui/src/lib/changelog.ts | head -n 1 | grep -qxF "{{.V}}"
+        msg: Add {{.V}} at the top of ui/src/lib/changelog.ts first.
+    cmds:
+      - cmd: |
+          old=$(sed -n 's/^SITNIS_VERSION=//p' docker/prod/.env.example)
+          o=$(printf '%s' "$old" | sed 's/\./\\./g')
+          # Each place a release is named: the pinned version, tags, the
+          # release tarball's folder, and "e.g. X.Y.Z" in tables.
+          sed -i -E \
+            -e "s/SITNIS_VERSION=$o\b/SITNIS_VERSION={{.V}}/g" \
+            -e "s/\bv$o\b/v{{.V}}/g" \
+            -e "s/sitnis-$o\//sitnis-{{.V}}\//g" \
+            -e "s/\`$o\`/\`{{.V}}\`/g" \
+            -e "s/<code>$o<\/code>/<code>{{.V}}<\/code>/g" \
+            docker/prod/.env.example docker/prod/docker-compose.yml docs/deployment.md \
+            website/instalacija/index.html website/en/installation/index.html
+          .github/scripts/release-notes.sh check v{{.V}} >/dev/null
+          git add -A docker/prod/.env.example docker/prod/docker-compose.yml docs/deployment.md \
+            website/instalacija/index.html website/en/installation/index.html ui/src/lib/changelog.ts
+          [ -d docs/releases ] && git add -A docs/releases
+          git diff --cached --stat
+          git commit -s -m "Release {{.V}}: say what's new and point the guide and website at it."
+          git tag v{{.V}}
+          echo
+          echo "Check the commit (git show), then publish: git push origin main v{{.V}}"
   release-image:
     desc: Build the image of the checked-out release tag for linux/amd64 and linux/arm64 and push it as dusnm1/sitnis:<version> and :latest
     vars:
@@ -192,6 +234,10 @@ tasks:
           (cd "$tmp" && rm -f -- *.sha256 && sha256sum -- * > sitnis-desktop_{{.V}}.sha256 && cat sitnis-desktop_{{.V}}.sha256)
           gh release upload "$tag" "$tmp/sitnis-desktop_{{.V}}.sha256" --clobber
           rm -r "$tmp"
+      # The website's download links point at these files now: publish it
+      # (.github/workflows/website.yml; it checks every file is there).
+      - cmd: |
+          gh workflow run website.yml --ref main || echo "Publish the website by hand: gh workflow run website.yml --ref main"
   desktop:deb:
     desc: Build a desktop release's .deb, e.g. task desktop:deb -- 1.0.0
     vars:

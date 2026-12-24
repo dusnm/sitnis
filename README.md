@@ -416,10 +416,22 @@ business register by itself; the first account comes from `sitnis invite`.
 
 [docs/deployment.md](docs/deployment.md) has the step-by-step guide:
 configuration, NGINX and HTTPS, the first account, upgrades, and backups.
+`docker/prod/sitnisctl` does them on a server. It installs, and it upgrades
+with a backup, the release's database changes (`sitnis migrate`), a health
+check and rollback. It also makes encrypted borg backups, optionally to
+BorgBase.
+
+CI (`.github/workflows`) runs the Go tests against Postgres, the UI's
+checks, an API-docs and upgraded-schema check, and an image build on every
+push and pull request. A `vX.Y.Z` tag publishes the image and the GitHub
+release, then deploys over SSH after approval and publishes the website
+(sitnis.rs) once every release it links to is out. See
+[docs/releasing.md](docs/releasing.md).
 
 ```sh
-task build-image      # dusnm1/sitnis:latest, for this machine
-task release-image    # at a release tag: amd64 and arm64, pushed as :X.Y.Z and :latest
+task build-image                # dusnm1/sitnis:latest, for this machine
+task release:prepare -- X.Y.Z   # the release commit and tag; pushing the tag publishes it
+task release-image              # by hand, at a release tag: amd64 and arm64, pushed as :X.Y.Z and :latest
 ```
 
 ## License

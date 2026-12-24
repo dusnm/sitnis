@@ -1,0 +1,79 @@
+# A server release: pushing a vX.Y.Z tag (task release:prepare makes it)
+# runs the checks, pushes the image dusnm1/sitnis:X.Y.Z and :latest for
+# linux/amd64 and linux/arm64, and publishes the GitHub release. deploy.yml
+# follows it. Desktop releases (desktop-vX.Y.Z) don't run it.
+#
+# Secrets: DOCKERHUB_USERNAME, and DOCKERHUB_TOKEN, a Docker Hub access
+# token with read and write access to dusnm1/sitnis (docs/releasing.md).
+name: release
+
+on:
+  push:
+    tags: ["v[0-9]*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: version
+        name: The tag, the changelog and the deployment files agree
+        run: .github/scripts/release-notes.sh check "${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+
+  image:
+    needs: [ci, check]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/prod/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          build-args: VERSION=v${{ needs.check.outputs.version }}
+          tags: |
+            dusnm1/sitnis:${{ needs.check.outputs.version }}
+            dusnm1/sitnis:latest
+          push: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  github-release:
+    needs: [check, image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          .github/scripts/release-notes.sh notes "v$VERSION" > notes.md
+          cat notes.md
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            gh release edit "v$VERSION" --notes-file notes.md
+          else
+            gh release create "v$VERSION" --title "Sitniš $VERSION" --notes-file notes.md --verify-tag
+          fi

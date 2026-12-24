@@ -1,0 +1,74 @@
+# Upgrades the production server after a release (or by hand, to a given
+# release) over SSH. The key may only run `sitnisctl ci-deploy VERSION`
+# (a forced command in its authorized_keys line), and every run waits for
+# a reviewer's approval in the "production" environment. Set it up as in
+# docs/releasing.md; it does nothing unless the repository variable
+# DEPLOY_ENABLED is true, so forks don't try.
+#
+# Environment "production" secrets: DEPLOY_HOST, DEPLOY_USER,
+# DEPLOY_SSH_KEY (a private key made for this alone), DEPLOY_KNOWN_HOSTS
+# (the server's host key line, from ssh-keyscan, checked by hand), and
+# optionally DEPLOY_PORT.
+name: deploy
+
+on:
+  workflow_run:
+    workflows: [release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The release to deploy, X.Y.Z
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      vars.DEPLOY_ENABLED == 'true' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: ${{ vars.DEPLOY_URL }}
+    steps:
+      - name: The release
+        id: version
+        env:
+          INPUT: ${{ inputs.version }}
+          TAG: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          v=${INPUT:-${TAG#v}}
+          if ! printf '%s' "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "not a release version: '$v'" >&2
+            exit 1
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - name: Upgrade the server
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          USER: ${{ secrets.DEPLOY_USER }}
+          PORT: ${{ secrets.DEPLOY_PORT }}
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          # The forced command runs sitnisctl ci-deploy with this as its
+          # version, whatever is sent; it streams the upgrade's log.
+          ssh -i ~/.ssh/deploy -p "${PORT:-22}" \
+            -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes \
+            -o ServerAliveInterval=30 \
+            "$USER@$HOST" "$VERSION"
+      - name: Forget the key
+        if: always()
+        run: rm -f ~/.ssh/deploy
