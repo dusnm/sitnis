@@ -204,9 +204,11 @@ func (r *Repository) AnnounceRelease(ctx context.Context, version string, newer 
 			return err
 		}
 
+		// FOR KEY SHARE waits for an account being deleted meanwhile and
+		// then leaves it out, rather than failing on the foreign key.
 		rows, err := tx.Query(ctx, `
 			INSERT INTO notifications (user_id, kind, app_version)
-			SELECT id, $1, $2 FROM users
+			SELECT id, $1, $2 FROM users FOR KEY SHARE
 			RETURNING user_id`, models.NotifyAppUpdated, version)
 		if err != nil {
 			return err
