@@ -4,7 +4,7 @@
 #
 #   website/mockup/build-desktop.sh NAME light.png dark.png
 #
-# NAME is the screen (home, scan, stats, obligations, expense). The
+# NAME is the screen (home, budget, scan, stats, obligations, expense). The
 # screenshots are 1280x800 CSS pixels, e.g. 2x: 2560x1600. The window is
 # rendered 2000 px wide (shown up to about 1000). The WebP keeps its
 # transparency (the rounded corners and the shadow), so it sits on any of

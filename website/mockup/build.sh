@@ -4,7 +4,7 @@
 #
 #   website/mockup/build.sh NAME light.png dark.png
 #
-# NAME is the screen (home, scan, stats, obligations, expense). The
+# NAME is the screen (home, budget, scan, stats, obligations, expense). The
 # screenshots are 412x848 CSS pixels (the phone's screen, 206x424 in the
 # SVG), e.g. 3.5x: 1442x2968. The phone is rendered at 3x its displayed
 # 320 px. The WebP keeps its transparency, so it sits on any of the site's

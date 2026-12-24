@@ -702,6 +702,18 @@ td:first-child code {
 
 .screen {
 	margin: 0;
+	/* The caption above, the picture below: rows shared with the row's
+	   other screens, so their pictures start level however long the
+	   captions are. */
+	display: grid;
+	grid-row: span 2;
+	grid-template-rows: subgrid;
+	row-gap: 0;
+}
+
+/* The first screen (the budget) leads the gallery across the whole row. */
+.screen:first-child {
+	grid-column: 1 / -1;
 }
 
 .screen img {
@@ -711,7 +723,7 @@ td:first-child code {
 }
 
 .screen figcaption {
-	margin-top: 8px;
+	margin-bottom: 12px;
 	color: var(--muted);
 	text-wrap: pretty;
 }
@@ -726,9 +738,13 @@ td:first-child code {
 	display: none;
 }
 
-/* Phones side by side, four in a row on wide screens. */
+/* Phones side by side, all five in a row on wide screens. */
 .gallery:has(input[value='phone']:checked) .screens {
-	grid-template-columns: repeat(4, 1fr);
+	grid-template-columns: repeat(5, 1fr);
+}
+
+.gallery:has(input[value='phone']:checked) .screen:first-child {
+	grid-column: auto;
 }
 
 .frame.phone {
@@ -854,6 +870,10 @@ td:first-child code {
 		grid-template-columns: 1fr 1fr;
 	}
 
+	.gallery:has(input[value='phone']:checked) .screen:first-child {
+		grid-column: 1 / -1;
+	}
+
 	:root:is([data-os='linux'], [data-os='windows'], [data-os='mac']) .download {
 		grid-template-columns: 1fr;
 	}
@@ -904,6 +924,10 @@ td:first-child code {
 
 	.gallery .screen {
 		scroll-snap-align: center;
+	}
+
+	.gallery:has(input[value='phone']:checked) .screen:first-child {
+		grid-column: auto;
 	}
 
 	/* The hero's buttons one under the other, as wide as the text. */
