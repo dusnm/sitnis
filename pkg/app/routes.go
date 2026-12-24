@@ -89,6 +89,8 @@ func New(c *container.Container) (*sienna.Router, error) {
 		// While the server sends email, users must confirm their address
 		// before anything else.
 		api.Use(Gate(c.Config.SMTP.Enabled()))
+		// Writes make the cached reads of the household stale.
+		api.Use(BumpCache(c.CacheGenerations()))
 		api.Get("/me", c.MeHandler(), auth.Require())
 		api.Post("/me/delete", c.DeleteAccountHandler(), auth.Require(), limited)
 		api.Post("/me/exports", c.RequestDataExportHandler(), auth.Require())

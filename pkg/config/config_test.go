@@ -4,7 +4,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"sitnis/pkg/cache"
 	"sitnis/pkg/config"
 )
 
@@ -179,5 +181,36 @@ func TestOperator(t *testing.T) {
 	want := config.Operator{Name: "Ana Anić", Contact: "privatnost@example.com", Country: "Srbija"}
 	if err != nil || cfg.Operator != want || !cfg.Operator.Set() {
 		t.Fatalf("Operator = %+v, %v", cfg.Operator, err)
+	}
+}
+
+func TestCache(t *testing.T) {
+	cases := []struct {
+		on, entries, ttl string
+		want             cache.Config
+		err              bool
+	}{
+		{"", "", "", cache.DefaultConfig(), false},
+		{"on", "500", "90s", cache.Config{Entries: 500, TTL: 90 * time.Second}, false},
+		{"off", "500", "90s", cache.Config{}, false},
+		{"maybe", "", "", cache.Config{}, true},
+		{"", "0", "", cache.Config{}, true},
+		{"", "", "5", cache.Config{}, true},
+	}
+
+	for _, c := range cases {
+		t.Setenv(config.EnvCache, c.on)
+		t.Setenv(config.EnvCacheEntries, c.entries)
+		t.Setenv(config.EnvCacheTTL, c.ttl)
+
+		cfg, err := config.New()
+		if (err != nil && strings.Contains(err.Error(), "APP_CACHE")) != c.err {
+			t.Errorf("%q %q %q: err = %v, want error: %v", c.on, c.entries, c.ttl, err, c.err)
+			continue
+		}
+
+		if !c.err && cfg.Cache != c.want {
+			t.Errorf("%q %q %q: Cache = %+v, want %+v", c.on, c.entries, c.ttl, cfg.Cache, c.want)
+		}
 	}
 }

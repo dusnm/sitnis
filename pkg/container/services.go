@@ -94,7 +94,8 @@ func (c *Container) SubscriptionCharger() *subscriptions.Charger {
 // and it stops when the container closes.
 func (c *Container) SubscriptionScheduler() *subscriptions.Scheduler {
 	return c.services.subScheduler.get(func() *subscriptions.Scheduler {
-		s := subscriptions.NewScheduler(c.SubscriptionCharger(), subscriptions.DefaultSchedule(), c.Logger())
+		charger := bumpingCharger{Runner: c.SubscriptionCharger(), bump: c.CacheGenerations()}
+		s := subscriptions.NewScheduler(charger, subscriptions.DefaultSchedule(), c.Logger())
 		c.OnClose(s)
 
 		return s
@@ -320,7 +321,8 @@ func (c *Container) ReceiptsService() *receipts.Service {
 // them; they stop when the container closes.
 func (c *Container) ReceiptJobs() *receipts.Jobs {
 	return c.services.receiptJobs.get(func() *receipts.Jobs {
-		jobs := receipts.NewJobs(c.ReceiptsService(), c.ExpensesRepository(), receipts.DefaultJobsConfig(), c.Logger())
+		fetcher := bumpingFetcher{ItemFetcher: c.ReceiptsService(), bump: c.CacheGenerations()}
+		jobs := receipts.NewJobs(fetcher, c.ExpensesRepository(), receipts.DefaultJobsConfig(), c.Logger())
 		c.OnClose(jobs)
 
 		return jobs
@@ -359,7 +361,7 @@ func (c *Container) BudgetsService() *budgets.Service {
 			loc = time.FixedZone("CET", 3600)
 		}
 
-		return budgets.New(c.BudgetsRepository(), c.CategoriesRepository(), c.ReportsService(), loc)
+		return budgets.New(c.BudgetsRepository(), c.CategoriesRepository(), c.CachedReportsService(), loc)
 	})
 }
 
@@ -417,6 +419,8 @@ func (c *Container) PriceFetcher() *fetch.Fetcher {
 func (c *Container) RatesService() *ratesvc.Service {
 	return c.services.rates.get(func() *ratesvc.Service {
 		s := ratesvc.New(c.RatesRepository(), nbs.New(c.ratesFetcher()), ratesvc.DefaultSchedule(), c.Logger())
+		// Amounts in reports are converted at the lists known.
+		s.OnSave = c.CacheGenerations().BumpAll
 		c.OnClose(s)
 
 		return s
@@ -455,7 +459,8 @@ func (c *Container) PriceRefresher() *pricerefresh.Refresher {
 // when the container closes.
 func (c *Container) PriceScheduler() *pricerefresh.Scheduler {
 	return c.services.priceScheduler.get(func() *pricerefresh.Scheduler {
-		s := pricerefresh.NewScheduler(c.PriceRefresher(), c.PriceDownloadsRepository(), pricerefresh.DefaultSchedule(), c.Logger())
+		refresh := bumpingPriceRefresh{Runner: c.PriceRefresher(), bump: c.CacheGenerations()}
+		s := pricerefresh.NewScheduler(refresh, c.PriceDownloadsRepository(), pricerefresh.DefaultSchedule(), c.Logger())
 		c.OnClose(s)
 
 		return s

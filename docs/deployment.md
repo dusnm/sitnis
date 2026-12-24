@@ -84,6 +84,14 @@ Optional settings:
 - `APP_TRUSTED_PROXIES`: by default, trusts NGINX reaching the app through
   Docker's network.
 - `APP_MONTHLY_REPORTS`: `off` stops the monthly PDF reports; default `on`.
+- `APP_CACHE`, `APP_CACHE_ENTRIES` and `APP_CACHE_TTL`: the app keeps
+  Statistika's and Početna's reports, the budget's, the categories and the
+  obligations in memory until the household's next change, for at most
+  `APP_CACHE_TTL` (default `5m`), keeping up to `APP_CACHE_ENTRIES` of each
+  (default `2000`). `APP_CACHE=off` turns it off. A change made outside the
+  running app (a `sitnis` command, or straight in the database) shows once
+  the TTL has passed. With more than one app container, keep it off: each
+  container has a cache of its own.
 - `APP_VAPID_PUBLIC_KEY`, `APP_VAPID_PRIVATE_KEY` and `APP_VAPID_SUBJECT`:
   push notifications on phones and desktops, e.g. "the monthly report is
   ready". Without them, notifications only show in the app's inbox. Make

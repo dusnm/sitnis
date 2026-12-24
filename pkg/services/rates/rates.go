@@ -81,6 +81,11 @@ type Service struct {
 	logger  *slog.Logger
 	now     func() time.Time
 
+	// OnSave, when set, is called after a list is saved, e.g. to drop
+	// cached amounts converted at the lists known before. Set it before
+	// Start.
+	OnSave func()
+
 	mu     sync.Mutex
 	cached *models.RateList
 	until  time.Time
@@ -294,6 +299,10 @@ func (s *Service) Refresh(ctx context.Context, date time.Time) (models.RateList,
 	s.cached = nil
 	s.byDay = map[time.Time]*models.RateList{}
 	s.mu.Unlock()
+
+	if s.OnSave != nil {
+		s.OnSave()
+	}
 
 	return list, nil
 }

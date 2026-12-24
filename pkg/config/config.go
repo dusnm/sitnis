@@ -15,9 +15,12 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/dusnm/sienna/middleware"
 	"github.com/dusnm/sienna/server"
+
+	"sitnis/pkg/cache"
 )
 
 // Environment variables.
@@ -36,6 +39,9 @@ const (
 	EnvPowerSyncAud    = "APP_POWERSYNC_AUDIENCE"
 	EnvPriceRefresh    = "APP_PRICE_REFRESH"
 	EnvMonthlyReports  = "APP_MONTHLY_REPORTS"
+	EnvCache           = "APP_CACHE"
+	EnvCacheEntries    = "APP_CACHE_ENTRIES"
+	EnvCacheTTL        = "APP_CACHE_TTL"
 	EnvVAPIDPublicKey  = "APP_VAPID_PUBLIC_KEY"
 	EnvVAPIDPrivateKey = "APP_VAPID_PRIVATE_KEY"
 	EnvVAPIDSubject    = "APP_VAPID_SUBJECT"
@@ -106,6 +112,13 @@ type Config struct {
 	// MonthlyReports makes everyone's monthly report on the 1st of each
 	// month in serve (APP_MONTHLY_REPORTS, on by default).
 	MonthlyReports bool
+
+	// Cache sizes the in-process cache of heavy reads (reports, the
+	// categories, obligations): APP_CACHE (on by default) turns it on or
+	// off, APP_CACHE_ENTRIES is how many results of each kind it keeps
+	// (2000) and APP_CACHE_TTL how long at most (5m). Off is the zero
+	// value.
+	Cache cache.Config
 
 	// VAPID identifies this server to browsers' push services (Web Push,
 	// RFC 8292): APP_VAPID_PUBLIC_KEY and APP_VAPID_PRIVATE_KEY are a
@@ -218,6 +231,11 @@ func New() (*Config, error) {
 	case "0", "false", "no", "off":
 	default:
 		errs = append(errs, fmt.Errorf("%s must be on or off, not %q", EnvMonthlyReports, v))
+	}
+
+	cfg.Cache, err = readCache()
+	if err != nil {
+		errs = append(errs, err)
 	}
 
 	cfg.VAPID, err = readVAPID()
@@ -548,6 +566,42 @@ func checkOrigin(o string) error {
 	}
 
 	return nil
+}
+
+// readCache reads APP_CACHE, APP_CACHE_ENTRIES and APP_CACHE_TTL.
+func readCache() (cache.Config, error) {
+	cfg := cache.DefaultConfig()
+
+	switch v := strings.ToLower(strings.TrimSpace(os.Getenv(EnvCache))); v {
+	case "", "1", "true", "yes", "on":
+	case "0", "false", "no", "off":
+		return cache.Config{}, nil
+	default:
+		return cache.Config{}, fmt.Errorf("%s must be on or off, not %q", EnvCache, v)
+	}
+
+	var errs []error
+	if v := strings.TrimSpace(os.Getenv(EnvCacheEntries)); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 {
+			errs = append(errs, fmt.Errorf("%s must be a whole number above 0, not %q", EnvCacheEntries, v))
+		}
+		cfg.Entries = n
+	}
+
+	if v := strings.TrimSpace(os.Getenv(EnvCacheTTL)); v != "" {
+		d, err := time.ParseDuration(v)
+		if err != nil || d <= 0 {
+			errs = append(errs, fmt.Errorf("%s must be a duration such as 5m or 30s, not %q", EnvCacheTTL, v))
+		}
+		cfg.TTL = d
+	}
+
+	if len(errs) > 0 {
+		return cache.Config{}, errors.Join(errs...)
+	}
+
+	return cfg, nil
 }
 
 func getenv(key, def string) string {

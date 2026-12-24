@@ -104,7 +104,7 @@ func (c *Container) SetExpenseInstallmentHandler() sienna.HandlerFunc {
 
 // ObligationsHandler handles GET /api/v1/obligations.
 func (c *Container) ObligationsHandler() sienna.HandlerFunc {
-	return expenses.Obligations(c.ExpensesService(), c.SubscriptionsService())
+	return expenses.Obligations(c.CachedExpensesService(), c.SubscriptionsService())
 }
 
 // SubscriptionsHandler handles GET /api/v1/subscriptions.
@@ -212,7 +212,7 @@ func (c *Container) RevokeInviteHandler() sienna.HandlerFunc {
 func (c *Container) InviterHandler() sienna.HandlerFunc { return invites.Inviter(c.InvitesService()) }
 
 // StatsHandler handles GET /api/v1/stats.
-func (c *Container) StatsHandler() sienna.HandlerFunc { return stats.Get(c.ReportsService()) }
+func (c *Container) StatsHandler() sienna.HandlerFunc { return stats.Get(c.CachedReportsService()) }
 
 // ExchangeRatesHandler handles GET /api/v1/exchange-rates.
 func (c *Container) ExchangeRatesHandler() sienna.HandlerFunc {
@@ -396,42 +396,42 @@ func (c *Container) RemoveMemberHandler() sienna.HandlerFunc {
 
 // CategoriesHandler handles GET /api/v1/categories.
 func (c *Container) CategoriesHandler() sienna.HandlerFunc {
-	return categories.List(c.CategoriesService())
+	return categories.List(c.CachedCategoriesService())
 }
 
 // CreateCategoryHandler handles POST /api/v1/categories.
 func (c *Container) CreateCategoryHandler() sienna.HandlerFunc {
-	return categories.Create(c.CategoriesService())
+	return categories.Create(c.CachedCategoriesService())
 }
 
 // UpdateCategoryHandler handles PUT /api/v1/categories/{id}.
 func (c *Container) UpdateCategoryHandler() sienna.HandlerFunc {
-	return categories.Update(c.CategoriesService())
+	return categories.Update(c.CachedCategoriesService())
 }
 
 // CategoryGroupsHandler handles GET /api/v1/category-groups.
 func (c *Container) CategoryGroupsHandler() sienna.HandlerFunc {
-	return categories.Groups(c.CategoriesService())
+	return categories.Groups(c.CachedCategoriesService())
 }
 
 // CreateCategoryGroupHandler handles POST /api/v1/category-groups.
 func (c *Container) CreateCategoryGroupHandler() sienna.HandlerFunc {
-	return categories.CreateGroup(c.CategoriesService())
+	return categories.CreateGroup(c.CachedCategoriesService())
 }
 
 // RenameCategoryGroupHandler handles PUT /api/v1/category-groups/{id}.
 func (c *Container) RenameCategoryGroupHandler() sienna.HandlerFunc {
-	return categories.RenameGroup(c.CategoriesService())
+	return categories.RenameGroup(c.CachedCategoriesService())
 }
 
 // DeleteCategoryGroupHandler handles DELETE /api/v1/category-groups/{id}.
 func (c *Container) DeleteCategoryGroupHandler() sienna.HandlerFunc {
-	return categories.DeleteGroup(c.CategoriesService())
+	return categories.DeleteGroup(c.CachedCategoriesService())
 }
 
 // DeleteCategoryHandler handles DELETE /api/v1/categories/{id}.
 func (c *Container) DeleteCategoryHandler() sienna.HandlerFunc {
-	return categories.Delete(c.CategoriesService())
+	return categories.Delete(c.CachedCategoriesService())
 }
 
 // NotificationsHandler handles GET /api/v1/notifications.
