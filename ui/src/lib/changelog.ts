@@ -15,6 +15,13 @@ export interface Release {
 
 export const releases: Release[] = [
 	{
+		version: '1.7.1',
+		date: '2026-12-24',
+		highlights: [
+			'U budžetu po grupama naziv grupe otvara Troškove sa njenim računima i stavkama za mesec budžeta, svih članova domaćinstva.'
+		]
+	},
+	{
 		version: '1.7.0',
 		date: '2026-12-24',
 		highlights: [
