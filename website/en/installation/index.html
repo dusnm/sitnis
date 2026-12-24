@@ -143,10 +143,10 @@ echo "$DB_PASSWORD"   # you need it for APP_DATABASE_URL</code></pre>
 
 				<h3>2. Build the program</h3>
 				<p>You need Go 1.26 and Node.js 22:</p>
-				<pre><code>git clone --branch v1.7.1 https://github.com/dusnm/sitnis.git
+				<pre><code>git clone --branch v1.8.0 https://github.com/dusnm/sitnis.git
 cd sitnis
 (cd ui &amp;&amp; npm ci &amp;&amp; npm run build)
-CGO_ENABLED=0 go build -ldflags="-s -w -X main.version=v1.7.1" -o sitnis ./main.go</code></pre>
+CGO_ENABLED=0 go build -ldflags="-s -w -X main.version=v1.8.0" -o sitnis ./main.go</code></pre>
 
 				<h3>3. The database schema</h3>
 				<p>

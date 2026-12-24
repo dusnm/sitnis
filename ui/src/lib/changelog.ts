@@ -15,6 +15,14 @@ export interface Release {
 
 export const releases: Release[] = [
 	{
+		version: '1.8.0',
+		date: '2026-12-24',
+		highlights: [
+			'Nadogradnje servera su bezbednije: pre svake se pravi rezervna kopija, izmene baze se primenjuju same, a ako novo izdanje ne proradi, server se vraća na prethodno.',
+			'Rezervne kopije baze i fotografija prave se svake noći, šifrovane, i čuvaju se 30 dana.'
+		]
+	},
+	{
 		version: '1.7.1',
 		date: '2026-12-24',
 		highlights: [
