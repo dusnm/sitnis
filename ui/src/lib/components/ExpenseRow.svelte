@@ -73,7 +73,7 @@
 			<span class="nowrap">{date(e.issued_at)}</span>
 			{#if e.items.length}<span class="nowrap">· {count(e.items.length, 'stavka', 'stavke', 'stavki')}</span>{:else if !e.invoice_number}<span class="nowrap">· stavke nedostaju</span>{/if}
 			{#if !e.invoice_number}<span class="nowrap">· ručno</span>{/if}
-			{#if e.split}<span class="nowrap split" title="Podeljen račun">· <Split size={13} aria-hidden="true" /> podeljen</span>{/if}
+			{#if e.split}<span class="nowrap split" title="Raspodeljen račun">· <Split size={13} aria-hidden="true" /> raspodeljen</span>{/if}
 			{#if e.plan}<span class="nowrap split" title="Plaćeno na rate: plaćene od ukupno">· <CalendarClock size={13} aria-hidden="true" /> {planBadge(e.plan)}</span>{/if}
 		</span>
 	</span>
@@ -86,7 +86,7 @@
 			</span>
 		{/if}
 		{#if e.portion !== undefined && e.portion !== e.total}
-			<span class="num small muted matched" title="Deo podeljenog računa">
+			<span class="num small muted matched" title="Deo raspodeljenog računa">
 				<span>{member === session.userID ? 'vaš deo' : `deo: ${memberName(session.household, member)}`}</span>
 				<Money amount={e.portion} currency={e.currency} on={e.issued_at} />
 			</span>

@@ -155,7 +155,7 @@
 				<div class="num amount">
 					<Money amount={it.total} currency={it.currency} on={it.issued_at} />
 					{#if it.portion !== undefined && it.portion !== it.total}
-						<div class="small muted part" title="Deo podeljenog računa">deo <Money amount={it.portion} currency={it.currency} on={it.issued_at} /></div>
+						<div class="small muted part" title="Deo raspodeljenog računa">deo <Money amount={it.portion} currency={it.currency} on={it.issued_at} /></div>
 					{/if}
 				</div>
 			</li>

@@ -93,9 +93,9 @@ export function valid(mode: SplitMode, total: number, values: number[]): boolean
 	return values.every((v) => Number.isInteger(v) && v > 0) && remaining(mode, total, values) === 0;
 }
 
-/** "Podeljeno jednako na 3 člana". */
+/** "Raspodeljeno jednako na 3 člana". */
 export function splitSummary(mode: SplitMode, members: number): string {
-	return `Podeljeno ${modeLabel(mode)} na ${count(members, 'člana', 'člana', 'članova')}`;
+	return `Raspodeljeno ${modeLabel(mode)} na ${count(members, 'člana', 'člana', 'članova')}`;
 }
 
 /** The weights to send for each value of mode: 1 each for an equal split. */

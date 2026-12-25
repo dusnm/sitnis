@@ -21,7 +21,7 @@ Iznosi su u najmanjim jedinicama valute (para, cent): 125050 RSD je
                      da li je uključena dvostepena prijava
   troskovi.json      troškovi koji su vaši (role "owner"), troškovi koje ste
                      dodali drugim članovima ("added_for") i računi drugih
-                     članova podeljeni sa vama ("split"), sa stavkama i
+                     članova raspodeljeni i na vas ("split"), sa stavkama i
                      vašim delom (your_part) i planom plaćanja na rate,
                      čekovima ili odloženo (payment_plan); za fiskalne
                      račune i vrsta računa (invoice_type, 4 je avansni) i

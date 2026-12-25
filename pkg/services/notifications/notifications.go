@@ -201,7 +201,7 @@ func SplitMessage(e models.Expense, user pgtype.UUID, actor string) Message {
 	}
 
 	return Message{
-		Title: actor + " je podelio/la račun sa vama",
+		Title: actor + " je raspodelio/la račun i na vas",
 		Body:  body,
 		URL:   "/expenses/" + e.ID.String(),
 		Tag:   "expense-" + e.ID.String(),

@@ -711,7 +711,7 @@ func (o *doc) expense(e Expense) {
 		sub = append(sub, line)
 	}
 	if e.HasPart {
-		sub = append(sub, "Podeljen račun · vaš deo "+Money(e.Part, e.Currency))
+		sub = append(sub, "Raspodeljen račun · vaš deo "+Money(e.Part, e.Currency))
 	}
 	if e.Planned {
 		sub = append(sub, "Na rate, ovog meseca "+Money(e.ThisMonth, e.Currency))

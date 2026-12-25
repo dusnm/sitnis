@@ -64,7 +64,7 @@ export function noticeFor(n: Notification): DesktopNotice {
 			};
 		case 'expense_split':
 			return {
-				title: `${who(n)} je podelio/la račun sa vama`,
+				title: `${who(n)} je raspodelio/la račun i na vas`,
 				body: e
 					? [e.merchant, e.portion !== undefined && `vaš deo ${money(e.portion, e.currency)}`].filter(Boolean).join(', ')
 					: undefined,

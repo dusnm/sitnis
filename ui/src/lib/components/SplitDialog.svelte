@@ -213,7 +213,7 @@
 </script>
 
 <Sheet {open} {onclose} labelledby="split-title" describedby="split-help" width={480}>
-	<h2 id="split-title">Podeli račun</h2>
+	<h2 id="split-title">Raspodeli račun</h2>
 	<p id="split-help" class="small muted">
 		Deo svakog člana računa se kao njegov trošak. Ukupno za domaćinstvo ostaje <Money
 			amount={expense.total}
@@ -222,7 +222,7 @@
 		/>.
 	</p>
 
-	<div class="modes" role="radiogroup" aria-label="Kako se deli">
+	<div class="modes" role="radiogroup" aria-label="Kako se raspodeljuje">
 		{#each splitModes as m (m.mode)}
 			<button
 				type="button"
@@ -300,7 +300,7 @@
 
 	<div class="actions">
 		{#if expense.split}
-			<button type="button" class="btn remove" disabled={busy} onclick={remove}>Ukloni podelu</button>
+			<button type="button" class="btn remove" disabled={busy} onclick={remove}>Ukloni raspodelu</button>
 		{/if}
 		<button type="button" class="btn" disabled={busy} onclick={onclose}>Otkaži</button>
 		<button type="button" class="btn primary" disabled={!ok || busy} onclick={save}>Sačuvaj</button>

@@ -59,8 +59,8 @@ describe('valid', () => {
 
 describe('splitSummary', () => {
 	it('names the mode and the members', () => {
-		expect(splitSummary('equal', 3)).toBe('Podeljeno jednako na 3 člana');
-		expect(splitSummary('percent', 5)).toBe('Podeljeno po procentima na 5 članova');
+		expect(splitSummary('equal', 3)).toBe('Raspodeljeno jednako na 3 člana');
+		expect(splitSummary('percent', 5)).toBe('Raspodeljeno po procentima na 5 članova');
 	});
 });
 

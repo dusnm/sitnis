@@ -20,7 +20,7 @@ describe('desktop notifications', () => {
 			url: '/expenses/e1'
 		});
 		expect(noticeFor(note({ kind: 'expense_split', expense, actor }))).toMatchObject({
-			title: 'Ana je podelio/la račun sa vama',
+			title: 'Ana je raspodelio/la račun i na vas',
 			body: expect.stringMatching(/^Maxi, vaš deo 617,25\sRSD$/),
 			url: '/expenses/e1'
 		});

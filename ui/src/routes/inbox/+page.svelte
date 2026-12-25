@@ -74,7 +74,7 @@
 			]
 				.filter(Boolean)
 				.join(', ');
-			return `${n.actor?.display_name ?? 'Bivši član'} je podelio/la račun sa vama: ${what}`;
+			return `${n.actor?.display_name ?? 'Bivši član'} je raspodelio/la račun i na vas: ${what}`;
 		}
 
 		if (n.kind === 'cheque_due' && n.expense) {

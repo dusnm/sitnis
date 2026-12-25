@@ -163,9 +163,9 @@ export const releases: Release[] = [
 		version: '1.1.0',
 		date: '2026-12-13',
 		highlights: [
-			'Račun možete podeliti sa članovima domaćinstva: jednako, po procentima ili po iznosima. Otvorite trošak i izaberite „Podeli račun“.',
+			'Račun možete raspodeliti na članove domaćinstva: jednako, po procentima ili po iznosima. Otvorite trošak i izaberite „Raspodeli račun“.',
 			'Svakome se njegov deo računa u lične troškove, statistiku i mesečni izveštaj, a ukupno za domaćinstvo ostaje isto.',
-			'Kada neko podeli račun sa vama, stiže vam obaveštenje, ako ste ga uključili u Podešavanjima.',
+			'Kada neko raspodeli račun i na vas, stiže vam obaveštenje, ako ste ga uključili u Podešavanjima.',
 			'Sitniš se sada sam ažurira kada izađe nova verzija i jednom vam kaže šta je novo. Sve promene su na stranici Šta je novo.'
 		]
 	},
