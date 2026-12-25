@@ -15,6 +15,16 @@ export interface Release {
 
 export const releases: Release[] = [
 	{
+		version: '1.10.0',
+		date: '2026-12-25',
+		highlights: [
+			'Važne troškove obeležite zvezdicom (garanciju, račun za porez, veću kupovinu) i nađite ih kasnije dugmetom Obeleženi u Troškovima. Zvezdice su lične: svaki član domaćinstva ima svoje.',
+			'Pored računa stoji logo prodavnice sa cenovnika (Lidl, Delhaize, Idea…), a pored plaćene pretplate njena ikonica; kategorija računa se vidi kao blaga boja njegovog reda.',
+			'Prečice na tastaturi: J i K kroz spisak troškova, M ili Ctrl+D za zvezdicu, Enter otvara; na računu L deli, R raspodeljuje, N otvara plan otplate, Ctrl+P štampa i Ctrl+S čuva PDF; G pa slovo vodi na stranice menija. Sve su na spisku koji otvara ? ili Ctrl+/.',
+			'Pretraga ima novi izgled, sa primerima kako se traži po nazivu i iznosu.'
+		]
+	},
+	{
 		version: '1.9.1',
 		date: '2026-12-25',
 		highlights: [
