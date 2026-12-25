@@ -3,8 +3,11 @@
 	import CalendarClock from '@lucide/svelte/icons/calendar-clock';
 	import Printer from '@lucide/svelte/icons/printer';
 	import FileDown from '@lucide/svelte/icons/file-down';
-	import { saveFile } from '#lib/files.ts';
+	import { canShareFiles, saveFile, shareFile } from '#lib/files.ts';
+	import { install } from '#lib/install.svelte.ts';
 	import Repeat from '@lucide/svelte/icons/repeat';
+	import Share from '@lucide/svelte/icons/share';
+	import { shareLink } from '#lib/share.ts';
 	import Split from '@lucide/svelte/icons/split';
 	import X from '@lucide/svelte/icons/x';
 	import Avatar from '#lib/components/Avatar.svelte';
@@ -87,6 +90,15 @@
 		printing = true;
 		error = '';
 		try {
+			// iOS doesn't print from a home-screen app, and may drop a print
+			// that follows a wait: there the receipt's PDF goes to the share
+			// sheet, whose Print (Štampaj) prints it.
+			if (install.ios && canShareFiles('application/pdf')) {
+				const file = await receiptPDF();
+				await shareFile(file, `Fiskalni račun: ${expense.merchant || 'Sitniš'}`);
+				return;
+			}
+
 			const { data } = await get<{ journal: string; url: string }>(`/expenses/${expense.id}/journal`);
 			// Low error correction: the fewest, largest modules for this
 			// long link, as easy to scan as a printed code gets.
@@ -109,14 +121,18 @@
 	// The same copy as a PDF, laid out by the server, to keep or send.
 	let savingPDF = $state(false);
 
+	async function receiptPDF(): Promise<File> {
+		const e = expense!;
+		const { data } = await get<Blob>(`/expenses/${e.id}/journal.pdf`, { blob: true });
+		return new File([data], `fiskalni-racun-${e.invoice_number || e.id}.pdf`, { type: 'application/pdf' });
+	}
+
 	async function saveReceiptPDF() {
 		if (!expense) return;
 		savingPDF = true;
 		error = '';
 		try {
-			const { data } = await get<Blob>(`/expenses/${expense.id}/journal.pdf`, { blob: true });
-			const name = `fiskalni-racun-${expense.invoice_number || expense.id}.pdf`;
-			saveFile(new File([data], name, { type: 'application/pdf' }));
+			saveFile(await receiptPDF());
 		} catch (err) {
 			error = message(err);
 		} finally {
@@ -189,6 +205,27 @@
 
 	const shared = $derived((session.household?.members.length ?? 0) > 1);
 
+	// The expense's own address, for someone in the household: the share
+	// sheet on phones, else copied. It opens in the installed app where
+	// Android has it claim the server's links, otherwise in the browser
+	// (signing in first if needed).
+	let linkNote = $state('');
+	let linkFailed = $state('');
+	let linkTimer: ReturnType<typeof setTimeout> | undefined;
+	async function sendLink() {
+		if (!expense) return;
+		const url = `${location.origin}/expenses/${expense.id}`;
+		const name = expense.merchant || 'Trošak';
+		linkFailed = '';
+		const how = await shareLink({ title: name, text: `${name}, ${dateTime(expense.issued_at)} · ${money(expense.total, expense.currency)}`, url });
+		if (how === 'copied') {
+			linkNote = 'Link je kopiran.';
+			clearTimeout(linkTimer);
+			linkTimer = setTimeout(() => (linkNote = ''), 4000);
+		} else if (how === 'failed') linkFailed = url;
+	}
+	onDestroy(() => clearTimeout(linkTimer));
+
 	// Splitting the bill among members; refunds can't be split.
 	let splitting = $state(false);
 	const canSplit = $derived(shared && !!expense && expense.total > 0);
@@ -250,6 +287,7 @@
 					{#if expense.location}· {expense.location}{/if}
 					{#if expense.invoice_type === INVOICE_ADVANCE}<span class="badge">Avansni račun</span>{/if}
 				</div>
+
 				{#if shared}
 					<div class="owner muted small">
 						<span>Član:</span>
@@ -273,13 +311,13 @@
 			<div class="split stack">
 				<div class="spread">
 					<span class="small muted iconic"><Split size={16} aria-hidden="true" /> {splitSummary(expense.split.mode, expense.split.parts.length)}</span>
-					{#if canSplit}<button class="btn small" onclick={() => (splitting = true)}>Izmeni podelu</button>{/if}
+					{#if canSplit}<button class="btn small" onclick={() => (splitting = true)}>Izmeni raspodelu</button>{/if}
 				</div>
 				<ul class="parts">
 					{#each expense.split.parts as p (p.user_id)}
 						{@const name = memberName(session.household, p.user_id)}
 						<li>
-							<Avatar userID={p.user_id} version={photoOf(p.user_id)} {name} size={24} />
+							<Avatar userID={p.user_id} version={photoOf(p.user_id)} {name} size={28} />
 							<span class="who">{name}{p.user_id === session.userID ? ' (vi)' : ''}</span>
 							<span class="num"><Money amount={p.amount} currency={expense.currency} on={expense.issued_at} /></span>
 						</li>
@@ -336,10 +374,10 @@
 			</div>
 		{/if}
 
-		{#if (!expense.split && canSplit) || (!expense.plan && canPlan) || isPortalLink(expense.url)}
+		<div class="tools">
 			<div class="row">
 				{#if !expense.split && canSplit}
-					<button class="btn small iconic" onclick={() => (splitting = true)}><Split size={16} aria-hidden="true" /> Podeli račun</button>
+					<button class="btn small iconic" onclick={() => (splitting = true)}><Split size={16} aria-hidden="true" /> Raspodeli račun</button>
 				{/if}
 				{#if !expense.plan && canPlan}
 					<button class="btn small iconic" onclick={() => openPlan()}
@@ -357,8 +395,15 @@
 						{savingPDF ? 'Pripremam PDF…' : 'Sačuvaj PDF'}
 					</button>
 				{/if}
+				<button class="btn small iconic" onclick={sendLink} title="Podeli link do ovog troška sa nekim iz domaćinstva"
+					><Share size={16} aria-hidden="true" /> Podeli</button
+				>
 			</div>
-		{/if}
+			{#if linkNote}<div class="link-note small" role="status">{linkNote}</div>{/if}
+			{#if linkFailed}
+				<div class="link-note small" role="status">Kopirajte link: <span class="url">{linkFailed}</span></div>
+			{/if}
+		</div>
 
 		{#if expense.invoice_number}
 			<div class="small muted">
@@ -470,10 +515,39 @@
 		margin: 0 0 4px;
 	}
 
-	.split {
+	.tools {
+		margin-top: 24px;
+	}
+
+	.link-note {
+		margin-top: 10px;
+		color: var(--accent);
+	}
+
+	.link-note .url {
+		user-select: all;
+		overflow-wrap: anywhere;
+		color: var(--text);
+	}
+
+	/* A split bill's and a payment plan's sections: room above and below
+	   the line, and between the summary, its button and the members. */
+	.split,
+	.plan {
 		border-top: 1px solid var(--border);
-		padding-top: 12px;
-		gap: 8px;
+		margin-top: 22px;
+		padding-top: 20px;
+	}
+
+	.split > .spread,
+	.plan > .spread {
+		flex-wrap: wrap;
+		row-gap: 12px;
+	}
+
+	.split > .spread .btn,
+	.plan > .spread .btn {
+		white-space: nowrap;
 	}
 
 	.parts {
@@ -481,14 +555,18 @@
 		margin: 0;
 		padding: 0;
 		display: grid;
-		gap: 6px;
+		gap: 14px;
+	}
+
+	.split > .parts {
+		margin-top: 18px;
 	}
 
 	.parts li {
 		display: grid;
 		grid-template-columns: auto 1fr auto;
 		align-items: center;
-		gap: 10px;
+		gap: 12px;
 	}
 
 	.parts .who {
@@ -502,11 +580,6 @@
 		font-weight: 600;
 	}
 
-	.plan {
-		border-top: 1px solid var(--border);
-		padding-top: 12px;
-		gap: 8px;
-	}
 
 	.installments {
 		list-style: none;
@@ -556,6 +629,18 @@
 		align-items: flex-start;
 	}
 
+	/* On a narrow card a converted total's currency chip goes under the
+	   amount rather than past the card's edge. */
+	.top > :first-child {
+		min-width: 0;
+	}
+
+	.total :global(.converted) {
+		flex-wrap: wrap;
+		justify-content: flex-end;
+		row-gap: 4px;
+	}
+
 	.muted .badge {
 		margin-left: 4px;
 	}
@@ -595,6 +680,7 @@
 	}
 
 	.total {
+		text-align: right;
 		font-size: 1.4rem;
 		font-weight: 700;
 	}
