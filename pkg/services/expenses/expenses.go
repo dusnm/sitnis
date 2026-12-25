@@ -84,6 +84,11 @@ type Store interface {
 	SetOwner(ctx context.Context, householdID, id, ownerID pgtype.UUID) (previous pgtype.UUID, err error)
 	SetSplit(ctx context.Context, householdID, id pgtype.UUID, mode string, parts []models.SplitPart) (before []pgtype.UUID, err error)
 	DeleteSplit(ctx context.Context, householdID, id pgtype.UUID) error
+	SetBookmark(ctx context.Context, householdID, userID, id pgtype.UUID) (models.Bookmark, error)
+	DeleteBookmark(ctx context.Context, householdID, userID, id pgtype.UUID) error
+	// Bookmarks fills in the member's bookmarks on list.
+	Bookmarks(ctx context.Context, userID pgtype.UUID, list []models.Expense) error
+	ShopLogos(ctx context.Context, list []models.Expense) error
 	SetPlan(ctx context.Context, householdID, id pgtype.UUID, p models.Plan) error
 	DeletePlan(ctx context.Context, householdID, id pgtype.UUID) error
 	SetUncashed(ctx context.Context, householdID, id pgtype.UUID, n int, uncashed bool) error
@@ -184,18 +189,40 @@ func (s *Service) Create(ctx context.Context, sc models.Scope, e models.Expense)
 	return stored, nil
 }
 
-// Get returns one of the household's expenses with its items.
+// Get returns one of the household's expenses with its items, and the
+// member's bookmark on it.
 func (s *Service) Get(ctx context.Context, sc models.Scope, id pgtype.UUID) (models.Expense, error) {
 	e, err := s.store.Get(ctx, sc.HouseholdID, id)
+	if err != nil {
+		return e, translate(err)
+	}
 
-	return e, translate(err)
+	one := []models.Expense{e}
+	if err := s.store.Bookmarks(ctx, sc.UserID, one); err != nil {
+		return models.Expense{}, err
+	}
+
+	if err := s.store.ShopLogos(ctx, one); err != nil {
+		return models.Expense{}, err
+	}
+
+	return one[0], nil
 }
 
 // List returns a page of the household's expenses, newest first, and how
 // many match in all.
 func (s *Service) List(ctx context.Context, sc models.Scope, f models.ExpenseFilter) ([]models.Expense, models.Totals, error) {
+	f.ViewerID = sc.UserID
 	list, totals, err := s.store.List(ctx, sc.HouseholdID, f)
 	if err != nil {
+		return nil, models.Totals{}, err
+	}
+
+	if err := s.store.Bookmarks(ctx, sc.UserID, list); err != nil {
+		return nil, models.Totals{}, err
+	}
+
+	if err := s.store.ShopLogos(ctx, list); err != nil {
 		return nil, models.Totals{}, err
 	}
 
@@ -300,6 +327,20 @@ func (s *Service) SetSplit(ctx context.Context, sc models.Scope, id pgtype.UUID,
 	}
 
 	return e, nil
+}
+
+// SetBookmark bookmarks one of the household's expenses for the member;
+// one already bookmarked stays as it is.
+func (s *Service) SetBookmark(ctx context.Context, sc models.Scope, id pgtype.UUID) (models.Bookmark, error) {
+	b, err := s.store.SetBookmark(ctx, sc.HouseholdID, sc.UserID, id)
+
+	return b, translate(err)
+}
+
+// DeleteBookmark removes the member's bookmark from one of the
+// household's expenses.
+func (s *Service) DeleteBookmark(ctx context.Context, sc models.Scope, id pgtype.UUID) error {
+	return translate(s.store.DeleteBookmark(ctx, sc.HouseholdID, sc.UserID, id))
 }
 
 // DeleteSplit ends a bill's split: all of it is its owner's again.
@@ -416,6 +457,7 @@ func (s *Service) Delete(ctx context.Context, sc models.Scope, id pgtype.UUID) e
 // ListItems returns one page of the household's items matching f, with
 // their expense's date, currency and merchant, and how many match in all.
 func (s *Service) ListItems(ctx context.Context, sc models.Scope, f models.ItemFilter, limit, offset int) ([]models.ListedItem, models.Totals, error) {
+	f.ViewerID = sc.UserID
 	list, totals, err := s.store.ListItems(ctx, sc.HouseholdID, f, limit, offset)
 	if err != nil {
 		return nil, models.Totals{}, err

@@ -93,6 +93,25 @@ func (f *fakeStore) SetSplit(_ context.Context, _, id pgtype.UUID, mode string, 
 	return before, nil
 }
 
+func (f *fakeStore) SetBookmark(_ context.Context, _, _, id pgtype.UUID) (models.Bookmark, error) {
+	if _, ok := f.stored[id]; !ok {
+		return models.Bookmark{}, repositories.ErrNotFound
+	}
+
+	return models.Bookmark{CreatedAt: time.Now()}, nil
+}
+
+func (f *fakeStore) DeleteBookmark(_ context.Context, _, _, id pgtype.UUID) error {
+	if _, ok := f.stored[id]; !ok {
+		return repositories.ErrNotFound
+	}
+
+	return nil
+}
+
+func (f *fakeStore) Bookmarks(context.Context, pgtype.UUID, []models.Expense) error { return nil }
+func (f *fakeStore) ShopLogos(context.Context, []models.Expense) error              { return nil }
+
 func (f *fakeStore) DeleteSplit(_ context.Context, _, id pgtype.UUID) error {
 	e, ok := f.stored[id]
 	if !ok {
@@ -692,5 +711,26 @@ func TestSetPlan(t *testing.T) {
 
 	if err := svc.DeletePlan(t.Context(), owner, e.ID); err != nil || store.stored[e.ID].Plan != nil {
 		t.Fatalf("DeletePlan: %v", err)
+	}
+}
+
+func TestSetBookmark(t *testing.T) {
+	store := &fakeStore{stored: map[pgtype.UUID]models.Expense{}}
+	s := New(store, nil)
+	e := models.Expense{ID: models.NewID()}
+	store.stored[e.ID] = e
+	sc := models.Scope{UserID: models.NewID(), HouseholdID: models.NewID()}
+
+	b, err := s.SetBookmark(context.Background(), sc, e.ID)
+	if err != nil || b.CreatedAt.IsZero() {
+		t.Fatalf("bookmark %+v, %v", b, err)
+	}
+
+	if _, err := s.SetBookmark(context.Background(), sc, models.NewID()); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unknown expense: %v", err)
+	}
+
+	if err := s.DeleteBookmark(context.Background(), sc, models.NewID()); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("delete unknown: %v", err)
 	}
 }

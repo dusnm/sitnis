@@ -5,7 +5,6 @@ package subscriptions
 import (
 	"fmt"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -69,7 +68,7 @@ func IconVersion(s models.Subscription) string {
 		return ""
 	}
 
-	return strconv.FormatInt(s.IconFetchedAt.UnixMilli(), 36)
+	return models.SubscriptionIconVersion(s.IconFetchedAt)
 }
 
 // FromModel converts a subscription for an API response.

@@ -34,14 +34,14 @@
 	const shared = $derived((session.household?.members.length ?? 0) > 1);
 </script>
 
-<form class="card filters" class:open onsubmit={apply}>
+<form class="card glow filters" class:open onsubmit={apply}>
 	<label class="field wide">
 		<span>{receipts ? 'Sadrži stavku' : 'Naziv'}</span>
 		<input type="search" bind:value={form.q} placeholder="npr. mleko" />
 	</label>
 	<label class="field">
 		<span>Prodavac</span>
-		<input type="search" bind:value={form.merchant} placeholder="npr. Maxi" />
+		<input type="search" bind:value={form.merchant} placeholder="npr. Lidl" />
 	</label>
 	<label class="field">
 		<span>{receipts ? 'Stavka iz kategorije' : 'Kategorija'}</span>

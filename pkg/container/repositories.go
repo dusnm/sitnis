@@ -18,6 +18,7 @@ import (
 	"sitnis/pkg/repositories/rates"
 	"sitnis/pkg/repositories/sessions"
 	"sitnis/pkg/repositories/settings"
+	shoplogosrepo "sitnis/pkg/repositories/shoplogos"
 	"sitnis/pkg/repositories/stats"
 	"sitnis/pkg/repositories/subscriptions"
 	"sitnis/pkg/repositories/users"
@@ -34,6 +35,7 @@ type repositoryGetters struct {
 	products    lazy[*products.Repository]
 	downloads   lazy[*pricedownloads.Repository]
 	companies   lazy[*companies.Repository]
+	shopLogos   lazy[*shoplogosrepo.Repository]
 	households  lazy[*households.Repository]
 	settings    lazy[*settings.Repository]
 	budgets     lazy[*budgetsrepo.Repository]
@@ -140,6 +142,11 @@ func (c *Container) PriceDownloadsRepository() *pricedownloads.Repository {
 // CompaniesRepository stores the business register's companies.
 func (c *Container) CompaniesRepository() *companies.Repository {
 	return c.repos.companies.get(func() *companies.Repository { return companies.New(c.dbtx()) })
+}
+
+// ShopLogosRepository stores the price list shops' logos.
+func (c *Container) ShopLogosRepository() *shoplogosrepo.Repository {
+	return c.repos.shopLogos.get(func() *shoplogosrepo.Repository { return shoplogosrepo.New(c.dbtx()) })
 }
 
 // HouseholdsRepository stores households, members and invites.

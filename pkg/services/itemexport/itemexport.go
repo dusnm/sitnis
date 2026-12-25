@@ -94,6 +94,7 @@ type File struct {
 // Export writes the household's items matching f in the format, amounts
 // also converted to currency (empty: the member's own).
 func (s *Service) Export(ctx context.Context, sc models.Scope, f models.ItemFilter, format spreadsheet.Format, currency string) (File, error) {
+	f.ViewerID = sc.UserID
 	items, err := s.list(ctx, sc.HouseholdID, f)
 	if err != nil {
 		return File{}, err
@@ -428,6 +429,9 @@ func (b *builder) filters(f models.ItemFilter, cats []models.Category, groups []
 	}
 	if f.OwnerID.Valid {
 		add("Član", b.member(f.OwnerID))
+	}
+	if f.Bookmarked {
+		add("Obeleženi", "samo obeleženi troškovi")
 	}
 
 	return out

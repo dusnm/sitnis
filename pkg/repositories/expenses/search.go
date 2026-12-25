@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math/big"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -148,9 +149,36 @@ func (r *Repository) Search(ctx context.Context, householdID pgtype.UUID, f mode
 		c.add(fold("e.merchant")+` ILIKE ? ESCAPE '\'`, pattern)
 	}
 	amountIn(c, "e.total", f)
-	res.Merchants, err = collect(ctx, r, scanName, `
-		SELECT e.merchant, count(*), max(e.issued_at)
-		FROM expenses e `+c.where()+`
+	// With its picture: the latest subscription's icon for a
+	// subscription's charges, else its shop's logo when its seller has
+	// one stored.
+	scanMerchant := func(row pgx.CollectableRow) (models.SearchName, error) {
+		var n models.SearchName
+		var subID pgtype.UUID
+		var subFetched *time.Time
+		var logoID *string
+		var logoVersion *int
+		err := row.Scan(&n.Name, &n.Count, &n.LastAt, &subID, &subFetched, &logoID, &logoVersion)
+		switch {
+		case subID.Valid && subFetched != nil:
+			n.Logo = &models.ShopLogo{Kind: models.LogoSubscription, ID: subID.String(), Version: models.SubscriptionIconVersion(*subFetched)}
+		case logoID != nil && logoVersion != nil:
+			n.Logo = &models.ShopLogo{Kind: models.LogoShop, ID: *logoID, Version: models.ShopLogoVersion(*logoVersion)}
+		}
+
+		return n, err
+	}
+
+	res.Merchants, err = collect(ctx, r, scanMerchant, `
+		SELECT e.merchant, count(*), max(e.issued_at),
+			(array_agg(sub.id ORDER BY e.issued_at DESC) FILTER (WHERE sub.id IS NOT NULL))[1],
+			(array_agg(sub.icon_fetched_at ORDER BY e.issued_at DESC) FILTER (WHERE sub.id IS NOT NULL))[1],
+			(array_agg(l.org_id ORDER BY l.org_id) FILTER (WHERE l.org_id IS NOT NULL))[1],
+			(array_agg(l.version ORDER BY l.org_id) FILTER (WHERE l.org_id IS NOT NULL))[1]
+		FROM expenses e
+		LEFT JOIN subscriptions sub ON sub.id = e.subscription_id AND sub.icon_status = 'ready' AND sub.icon_fetched_at IS NOT NULL
+		LEFT JOIN shop_logo_sellers ls ON ls.tax_id = e.tax_id
+		LEFT JOIN shop_logos l ON l.org_id = ls.org_id AND l.file_key IS NOT NULL `+c.where()+`
 		GROUP BY e.merchant
 		ORDER BY count(*) DESC, max(e.issued_at) DESC, e.merchant
 		LIMIT `+fmt.Sprint(limit), c.args...)

@@ -14,6 +14,8 @@ export interface Filters {
 	max: string;
 	from: string;
 	to: string;
+	/** '1' for only the expenses you bookmarked. */
+	bookmarked: string;
 	sort: string;
 }
 
@@ -27,6 +29,7 @@ export const KEYS: Record<keyof Filters, string> = {
 	max: 'max',
 	from: 'from',
 	to: 'to',
+	bookmarked: 'bookmarked',
 	sort: 'sort'
 };
 
@@ -105,6 +108,7 @@ export function filterQuery(f: Filters) {
 		max_total: toPara(f.max),
 		from: dayStart(f.from),
 		to: nextDayStart(f.to),
+		bookmarked: f.bookmarked ? true : undefined,
 		sort: f.sort || undefined
 	};
 }

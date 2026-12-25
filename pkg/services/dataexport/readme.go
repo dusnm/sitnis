@@ -20,9 +20,11 @@ Iznosi su u najmanjim jedinicama valute (para, cent): 125050 RSD je
                      primate, domaćinstvo i kada ste mu se pridružili,
                      da li je uključena dvostepena prijava
   troskovi.json      troškovi koji su vaši (role "owner"), troškovi koje ste
-                     dodali drugim članovima ("added_for") i računi drugih
-                     članova raspodeljeni i na vas ("split"), sa stavkama i
-                     vašim delom (your_part) i planom plaćanja na rate,
+                     dodali drugim članovima ("added_for"), računi drugih
+                     članova raspodeljeni i na vas ("split") i tuđi troškovi
+                     koje ste samo obeležili ("bookmarked"), sa stavkama,
+                     vašim obeleživačem (bookmark), vašim delom
+                     (your_part) i planom plaćanja na rate,
                      čekovima ili odloženo (payment_plan); za fiskalne
                      račune i vrsta računa (invoice_type, 4 je avansni) i
                      kako je plaćen (payment_methods)
@@ -56,9 +58,11 @@ is 1,250.50 RSD. Times are UTC (RFC 3339).
                      you get, your household and when you joined it,
                      whether two-factor sign-in is on
   troskovi.json      expenses that are yours (role "owner"), those you added
-                     for other members ("added_for") and other members'
-                     bills split with you ("split"), with their items and
-                     your part (your_part) and how they are paid in
+                     for other members ("added_for"), other members' bills
+                     split with you ("split") and others' expenses you only
+                     bookmarked ("bookmarked"), with their items, your
+                     bookmark (bookmark), your part (your_part) and
+                     how they are paid in
                      installments, by cheques or later (payment_plan);
                      for fiscal receipts also the invoice type
                      (invoice_type, 4 is an advance) and how it was paid

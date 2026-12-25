@@ -63,6 +63,35 @@ type Resource struct {
 	// Retailer is set for a file from the retailer registry, nil for a
 	// rulebook chain's (government layout).
 	Retailer *pricelists.Retailer
+	// Org is the catalog organization that published it, when the
+	// catalog said.
+	Org *Org
+}
+
+// Org is a catalog organization as datasets embed it: a chain or shop,
+// with the logo on its profile.
+type Org struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Logo is the logo as uploaded; LogoThumbnail a 100 px copy.
+	Logo          string `json:"logo"`
+	LogoThumbnail string `json:"logo_thumbnail"`
+}
+
+// OrgDetails is what an organization's own page adds: its business
+// number (a 9-digit PIB or an 8-digit MB, as it entered it) and website.
+type OrgDetails struct {
+	Org
+	BusinessNumber string `json:"business_number_id"`
+	URL            string `json:"url"`
+}
+
+// Organization looks an organization up by its catalog ID.
+func (f *Fetcher) Organization(ctx context.Context, id string) (OrgDetails, error) {
+	var d OrgDetails
+	err := f.catalog.GetJSON(ctx, f.apiURL+"organizations/"+url.PathEscape(id)+"/", nil, &d)
+
+	return d, err
 }
 
 // Validators are what a server said about a file's version, sent back to
@@ -228,8 +257,9 @@ func (f *Fetcher) Close() error {
 // catalogPage is the part of a catalog search page the fetcher reads.
 type catalogPage struct {
 	Data []struct {
-		Slug      string `json:"slug"`
-		Resources []struct {
+		Slug         string `json:"slug"`
+		Organization *Org   `json:"organization"`
+		Resources    []struct {
 			Format string `json:"format"`
 			URL    string `json:"url"`
 		} `json:"resources"`
@@ -239,8 +269,9 @@ type catalogPage struct {
 
 // catalogDataset is the part of a dataset the fetcher reads.
 type catalogDataset struct {
-	Slug      string `json:"slug"`
-	Resources []struct {
+	Slug         string `json:"slug"`
+	Organization *Org   `json:"organization"`
+	Resources    []struct {
 		Format string `json:"format"`
 		URL    string `json:"url"`
 	} `json:"resources"`
@@ -299,7 +330,7 @@ func (f *Fetcher) retailer(ctx context.Context, rt pricelists.Retailer) ([]Resou
 		}
 
 		rt := rt
-		out = append(out, Resource{Source: pricelists.SourceName(rt.Key, len(out)), URL: r.URL, Retailer: &rt})
+		out = append(out, Resource{Source: pricelists.SourceName(rt.Key, len(out)), URL: r.URL, Retailer: &rt, Org: d.Organization})
 	}
 
 	return out, nil
@@ -332,7 +363,7 @@ func (f *Fetcher) chains(ctx context.Context) ([]Resource, error) {
 
 				if !seen[src] {
 					seen[src] = true
-					out = append(out, Resource{Source: src, URL: r.URL})
+					out = append(out, Resource{Source: src, URL: r.URL, Org: d.Organization})
 				}
 			}
 		}

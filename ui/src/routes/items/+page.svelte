@@ -12,6 +12,7 @@
 	import ExpensesHeader from '#lib/components/ExpensesHeader.svelte';
 	import ExportButton from '#lib/components/ExportButton.svelte';
 	import FilterPanel from '#lib/components/FilterPanel.svelte';
+	import BookmarkedToggle from '#lib/components/BookmarkedToggle.svelte';
 	import ListTotal from '#lib/components/ListTotal.svelte';
 	import Money from '#lib/components/Money.svelte';
 	import { activeCount, filterQuery, filterSearch, readFilters, type Filters } from '#lib/filters.ts';
@@ -102,6 +103,7 @@
 
 <ExpensesHeader view="items">
 	{#snippet extra()}
+		<BookmarkedToggle {applied} onchange={(f) => go(f)} />
 		<button class="btn small filters-toggle" onclick={() => (showFilters = !showFilters)} aria-expanded={showFilters}>
 			Filteri{#if active}&nbsp;<span class="badge">{active}</span>{/if}
 		</button>
@@ -117,9 +119,15 @@
 	<Skeleton count={6} />
 {:else if !items.length && !error}
 	<div class="card">
-		<EmptyState title={active ? 'Nema stavki za ove filtere' : 'Još nema stavki'}>
-			{#if active}Probajte šire filtere.{:else}Stavke se pojavljuju kada skenirate račun.{/if}
-		</EmptyState>
+		{#if applied.bookmarked && active === 1}
+			<EmptyState title="Još nema obeleženih računa">
+				Otvorite račun i izaberite <strong>Obeleži</strong>; ovde se onda vide njegove stavke.
+			</EmptyState>
+		{:else}
+			<EmptyState title={active ? 'Nema stavki za ove filtere' : 'Još nema stavki'}>
+				{#if active}Probajte šire filtere.{:else}Stavke se pojavljuju kada skenirate račun.{/if}
+			</EmptyState>
+		{/if}
 	</div>
 {:else}
 	{#if active}

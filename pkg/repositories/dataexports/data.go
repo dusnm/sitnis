@@ -67,12 +67,14 @@ type Profile struct {
 	PhotoKey string
 }
 
-// Expense roles: the user's own, one they added for another member, or
-// another member's bill split with them.
+// Expense roles: the user's own, one they added for another member,
+// another member's bill split with them, or another member's expense
+// that the user only bookmarked.
 const (
-	RoleOwner    = "owner"
-	RoleAddedFor = "added_for"
-	RoleSplit    = "split"
+	RoleOwner      = "owner"
+	RoleAddedFor   = "added_for"
+	RoleSplit      = "split"
+	RoleBookmarked = "bookmarked"
 )
 
 // Expense is an expense the user owns, or added for another member.
@@ -109,6 +111,13 @@ type Expense struct {
 	// Plan is how the bill is paid over time; nil when it was paid at
 	// once.
 	Plan *Plan
+	// Bookmark is the user's bookmark on it; nil when they have none.
+	Bookmark *Bookmark
+}
+
+// Bookmark is the user's bookmark on an expense.
+type Bookmark struct {
+	CreatedAt time.Time
 }
 
 // Plan is a bill's payment plan, the whole bill's (not only the user's
@@ -267,19 +276,24 @@ func profile(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, d *Data) error 
 }
 
 // exported are the expenses an export holds: the user's own, those they
-// added for others, and others' bills split with them.
-var exported = `(e.added_by = $1 OR ` + repositories.Involves("e", "$1") + `)`
+// added for others, others' bills split with them, and those they
+// bookmarked.
+var exported = `(e.added_by = $1 OR ` + repositories.Involves("e", "$1") + `
+	OR EXISTS (SELECT 1 FROM expense_bookmarks bm WHERE bm.expense_id = e.id AND bm.user_id = $1))`
 
 func expenseList(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, d *Data) error {
 	rows, err := tx.Query(ctx, `
 		SELECT e.id, CASE WHEN e.owner_id = $1 THEN '`+RoleOwner+`'
-				WHEN `+repositories.Involves("e", "$1")+` THEN '`+RoleSplit+`' ELSE '`+RoleAddedFor+`' END,
+				WHEN `+repositories.Involves("e", "$1")+` THEN '`+RoleSplit+`'
+				WHEN e.added_by = $1 THEN '`+RoleAddedFor+`' ELSE '`+RoleBookmarked+`' END,
 			o.display_name, COALESCE(a.display_name, ''), e.merchant, COALESCE(e.tax_id, ''), COALESCE(e.location, ''),
 			e.issued_at, e.total, e.currency, COALESCE(e.invoice_number, ''), COALESCE(e.url, ''), e.category_group_id,
-			`+repositories.Portion("e", "$1")+`, COALESCE(e.split_mode, ''), e.invoice_type, e.payment_methods
+			`+repositories.Portion("e", "$1")+`, COALESCE(e.split_mode, ''), e.invoice_type, e.payment_methods,
+			b.created_at
 		FROM expenses e
 		JOIN users o ON o.id = e.owner_id
 		LEFT JOIN users a ON a.id = e.added_by
+		LEFT JOIN expense_bookmarks b ON b.expense_id = e.id AND b.user_id = $1
 		WHERE `+exported+`
 		ORDER BY e.issued_at, e.id`, userID)
 	if err != nil {
@@ -288,9 +302,13 @@ func expenseList(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, d *Data) er
 
 	d.Expenses, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (Expense, error) {
 		var e Expense
+		var marked pgtype.Timestamptz
 		err := row.Scan(&e.ID, &e.Role, &e.OwnerName, &e.AddedByName, &e.Merchant, &e.TaxID, &e.Location,
 			&e.IssuedAt, &e.Total, &e.Currency, &e.InvoiceNumber, &e.URL, &e.GroupID, &e.YourPart, &e.SplitMode,
-			&e.InvoiceType, &e.PaymentMethods)
+			&e.InvoiceType, &e.PaymentMethods, &marked)
+		if marked.Valid {
+			e.Bookmark = &Bookmark{CreatedAt: marked.Time}
+		}
 
 		return e, err
 	})

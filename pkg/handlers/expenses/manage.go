@@ -26,6 +26,8 @@ type Service interface {
 	SetGroup(ctx context.Context, s models.Scope, id, groupID pgtype.UUID) error
 	SetOwner(ctx context.Context, s models.Scope, id, ownerID pgtype.UUID) error
 	SetSplit(ctx context.Context, s models.Scope, id pgtype.UUID, mode string, parts []models.SplitPart) (models.Expense, error)
+	SetBookmark(ctx context.Context, s models.Scope, id pgtype.UUID) (models.Bookmark, error)
+	DeleteBookmark(ctx context.Context, s models.Scope, id pgtype.UUID) error
 	DeleteSplit(ctx context.Context, s models.Scope, id pgtype.UUID) error
 	Delete(ctx context.Context, s models.Scope, id pgtype.UUID) error
 	ListItems(ctx context.Context, s models.Scope, f models.ItemFilter, limit, offset int) ([]models.ListedItem, models.Totals, error)
@@ -70,6 +72,7 @@ func pathID(r *http.Request, notFound string) (pgtype.UUID, error) {
 //	@Param			q				query		string		false	"Has an item whose name contains this (case-insensitive)"
 //	@Param			category_id		query		[]string	false	"Has an item in any of these categories"	collectionFormat(multi)	format(uuid)
 //	@Param			uncategorized	query		bool		false	"Has an item without a category (with category_id: or in those)"
+//	@Param			bookmarked		query		bool		false	"Only the expenses you bookmarked"
 //	@Param			sort			query		string		false	"Order"				Enums(newest, oldest, total_desc, total_asc)	default(newest)
 //	@Param			limit			query		int			false	"Page size"			minimum(1)										maximum(500)	default(20)
 //	@Param			offset			query		int			false	"Expenses to skip"	minimum(0)										default(0)
@@ -395,6 +398,70 @@ func SetSplit(svc Service) sienna.HandlerFunc {
 		}
 
 		return sienna.OK(w, dtoexpenses.FromModel(e))
+	}
+}
+
+// SetBookmark handles PUT /api/v1/expenses/{id}/bookmark.
+//
+//	@Summary		Bookmark an expense
+//	@Description	Bookmarks one of the household's expenses for you, to find it again (GET /api/v1/expenses?bookmarked=true). One already bookmarked stays as it is. Each member's bookmarks are their own.
+//	@Tags			expenses
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			id	path		string	true	"Expense ID"	format(uuid)
+//	@Success		200	{object}	apidoc.Envelope{data=dtoexpenses.Bookmark}
+//	@Failure		401	{object}	apidoc.Problem	"Not signed in"
+//	@Failure		404	{object}	apidoc.Problem	"No such expense"
+//	@Router			/api/v1/expenses/{id}/bookmark [put]
+func SetBookmark(svc Service) sienna.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		sc, err := scope(r)
+		if err != nil {
+			return err
+		}
+
+		id, err := pathID(r, "The expense was not found.")
+		if err != nil {
+			return err
+		}
+
+		b, err := svc.SetBookmark(r.Context(), sc, id)
+		if err != nil {
+			return handlererrors.Map(err)
+		}
+
+		return sienna.OK(w, dtoexpenses.Bookmark{CreatedAt: b.CreatedAt})
+	}
+}
+
+// DeleteBookmark handles DELETE /api/v1/expenses/{id}/bookmark.
+//
+//	@Summary		Remove a bookmark
+//	@Description	Removes your bookmark from an expense. Succeeds when it wasn't bookmarked.
+//	@Tags			expenses
+//	@Security		BearerAuth
+//	@Param			id	path	string	true	"Expense ID"	format(uuid)
+//	@Success		204
+//	@Failure		401	{object}	apidoc.Problem	"Not signed in"
+//	@Failure		404	{object}	apidoc.Problem	"No such expense"
+//	@Router			/api/v1/expenses/{id}/bookmark [delete]
+func DeleteBookmark(svc Service) sienna.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		sc, err := scope(r)
+		if err != nil {
+			return err
+		}
+
+		id, err := pathID(r, "The expense was not found.")
+		if err != nil {
+			return err
+		}
+
+		if err := svc.DeleteBookmark(r.Context(), sc, id); err != nil {
+			return handlererrors.Map(err)
+		}
+
+		return sienna.NoContent(w)
 	}
 }
 

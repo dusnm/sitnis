@@ -10,6 +10,16 @@ describe('filters', () => {
 		expect(filterSearch(noFilters())).toBe('');
 	});
 
+	it('keeps the bookmarked filter in the URL and sends it as true', () => {
+		const f = { ...noFilters(), bookmarked: '1', from: '2026-01-01' };
+		const qs = filterSearch(f);
+		expect(qs).toBe('?from=2026-01-01&bookmarked=1');
+		expect(readFilters(new URLSearchParams(qs))).toEqual(f);
+		expect(activeCount(f)).toBe(2);
+		expect(filterQuery(f).bookmarked).toBe(true);
+		expect(filterQuery(noFilters()).bookmarked).toBeUndefined();
+	});
+
 	it('counts the filters, not the order', () => {
 		expect(activeCount({ ...noFilters(), sort: 'oldest' })).toBe(0);
 		expect(activeCount({ ...noFilters(), owner: 'x', min: '100', sort: 'oldest' })).toBe(2);

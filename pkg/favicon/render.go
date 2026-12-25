@@ -34,10 +34,23 @@ const (
 // not one usable as an icon (blank, or a wide banner).
 var ErrUnsupported = errors.New("unsupported image")
 
-// render decodes an icon and draws it as a Size×Size PNG: centered,
+// render decodes an icon and draws it as a size×size PNG: centered,
 // scaled to fit, transparent around it. squareOnly refuses an image
 // further from square than 1.25:1 (an og:image is usually a banner).
-func render(ctx context.Context, data []byte, typ string, squareOnly bool) ([]byte, error) {
+func render(ctx context.Context, data []byte, typ string, squareOnly bool, size int) ([]byte, error) {
+	return renderOpts(ctx, data, typ, options{squareOnly: squareOnly, size: size})
+}
+
+// options are how render draws.
+type options struct {
+	squareOnly bool
+	size       int
+	// trim cuts plain white or transparent margins off a raster image
+	// first, so a logo uploaded on a large canvas fills the icon.
+	trim bool
+}
+
+func renderOpts(ctx context.Context, data []byte, typ string, o options) ([]byte, error) {
 	type result struct {
 		png []byte
 		err error
@@ -53,7 +66,7 @@ func render(ctx context.Context, data []byte, typ string, squareOnly bool) ([]by
 			}
 		}()
 
-		png, err := draw64(data, typ, squareOnly)
+		png, err := drawIcon(data, typ, o)
 		done <- result{png, err}
 	}()
 
@@ -65,11 +78,12 @@ func render(ctx context.Context, data []byte, typ string, squareOnly bool) ([]by
 	}
 }
 
-func draw64(data []byte, typ string, squareOnly bool) ([]byte, error) {
+func drawIcon(data []byte, typ string, o options) ([]byte, error) {
+	size := o.size
 	var dst *image.NRGBA
 	if isSVG(data, typ) {
 		var err error
-		if dst, err = rasterSVG(data); err != nil {
+		if dst, err = rasterSVG(data, size); err != nil {
 			return nil, err
 		}
 	} else {
@@ -79,12 +93,16 @@ func draw64(data []byte, typ string, squareOnly bool) ([]byte, error) {
 		}
 
 		b := src.Bounds()
-		if squareOnly && !nearlySquare(b.Dx(), b.Dy()) {
+		if o.trim {
+			b = content(src)
+		}
+
+		if o.squareOnly && !nearlySquare(b.Dx(), b.Dy()) {
 			return nil, fmt.Errorf("%w: %d×%d is not square", ErrUnsupported, b.Dx(), b.Dy())
 		}
 
-		dst = image.NewNRGBA(image.Rect(0, 0, Size, Size))
-		draw.CatmullRom.Scale(dst, fit(b.Dx(), b.Dy()), src, b, draw.Src, nil)
+		dst = image.NewNRGBA(image.Rect(0, 0, size, size))
+		draw.CatmullRom.Scale(dst, fit(b.Dx(), b.Dy(), size), src, b, draw.Src, nil)
 	}
 
 	if blank(dst) {
@@ -99,26 +117,89 @@ func draw64(data []byte, typ string, squareOnly bool) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
+// content is the part of img inside its plain margins: rows and columns
+// at the edges that are all transparent or near-white. An image that is
+// nothing but margin keeps its bounds.
+func content(img image.Image) image.Rectangle {
+	b := img.Bounds()
+	plain := func(x, y int) bool {
+		r, g, bl, a := img.At(x, y).RGBA()
+		if a < 0x1000 {
+			return true
+		}
+
+		// Near-white once laid over white: each channel above 96 %.
+		const lim = 0xffff * 96 / 100
+		over := func(c uint32) uint32 { return c + (0xffff - a) }
+
+		return over(r) >= lim && over(g) >= lim && over(bl) >= lim
+	}
+
+	row := func(y int) bool {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			if !plain(x, y) {
+				return false
+			}
+		}
+
+		return true
+	}
+
+	col := func(x, y0, y1 int) bool {
+		for y := y0; y < y1; y++ {
+			if !plain(x, y) {
+				return false
+			}
+		}
+
+		return true
+	}
+
+	y0, y1 := b.Min.Y, b.Max.Y
+	for y0 < y1 && row(y0) {
+		y0++
+	}
+
+	for y1 > y0 && row(y1-1) {
+		y1--
+	}
+
+	if y0 >= y1 {
+		return b
+	}
+
+	x0, x1 := b.Min.X, b.Max.X
+	for x0 < x1 && col(x0, y0, y1) {
+		x0++
+	}
+
+	for x1 > x0 && col(x1-1, y0, y1) {
+		x1--
+	}
+
+	return image.Rect(x0, y0, x1, y1)
+}
+
 // nearlySquare reports whether w×h is within 1.25:1.
 func nearlySquare(w, h int) bool {
 	return w*4 <= h*5 && h*4 <= w*5
 }
 
-// fit is where a w×h image goes in the Size×Size icon: as large as fits,
+// fit is where a w×h image goes in the size×size icon: as large as fits,
 // centered.
-func fit(w, h int) image.Rectangle {
+func fit(w, h, size int) image.Rectangle {
 	if w <= 0 || h <= 0 {
-		return image.Rect(0, 0, Size, Size)
+		return image.Rect(0, 0, size, size)
 	}
 
-	sw, sh := Size, Size
+	sw, sh := size, size
 	if w > h {
-		sh = max(1, Size*h/w)
+		sh = max(1, size*h/w)
 	} else {
-		sw = max(1, Size*w/h)
+		sw = max(1, size*w/h)
 	}
 
-	x, y := (Size-sw)/2, (Size-sh)/2
+	x, y := (size-sw)/2, (size-sh)/2
 
 	return image.Rect(x, y, x+sw, y+sh)
 }
@@ -147,7 +228,7 @@ func isSVG(data []byte, typ string) bool {
 // rasterSVG draws an SVG into the icon. Only its shapes are drawn: oksvg
 // knows no scripts, external references or embedded images, and <use>
 // only refers within the file, with limits on depth and expansions.
-func rasterSVG(data []byte) (*image.NRGBA, error) {
+func rasterSVG(data []byte, size int) (*image.NRGBA, error) {
 	if len(data) > maxSVG {
 		return nil, ErrTooLarge
 	}
@@ -162,12 +243,12 @@ func rasterSVG(data []byte) (*image.NRGBA, error) {
 		return nil, fmt.Errorf("%w: SVG without a size", ErrUnsupported)
 	}
 
-	r := fit(int(w*1000), int(h*1000))
+	r := fit(int(w*1000), int(h*1000), size)
 	icon.SetTarget(float64(r.Min.X), float64(r.Min.Y), float64(r.Dx()), float64(r.Dy()))
 
-	rgba := image.NewRGBA(image.Rect(0, 0, Size, Size))
-	scanner := rasterx.NewScannerGV(Size, Size, rgba, rgba.Bounds())
-	icon.Draw(rasterx.NewDasher(Size, Size, scanner), 1)
+	rgba := image.NewRGBA(image.Rect(0, 0, size, size))
+	scanner := rasterx.NewScannerGV(size, size, rgba, rgba.Bounds())
+	icon.Draw(rasterx.NewDasher(size, size, scanner), 1)
 
 	out := image.NewNRGBA(rgba.Bounds())
 	draw.Draw(out, out.Bounds(), rgba, image.Point{}, draw.Src)

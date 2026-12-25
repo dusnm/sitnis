@@ -473,6 +473,24 @@ CREATE TABLE expense_splits (
 );
 CREATE INDEX expense_splits_user_idx ON expense_splits (user_id);
 
+-- A member's bookmark on one of their household's expenses, to find it
+-- again (a warranty, a bill for taxes). Each member's are their own.
+-- Like expense_splits, only members of the expense's household; a move
+-- between households drops the ones that would cross it (see
+-- households.move).
+CREATE TABLE expense_bookmarks (
+    expense_id    uuid NOT NULL,
+    household_id  uuid NOT NULL,
+    user_id       uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    created_at    timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (expense_id, user_id),
+    FOREIGN KEY (expense_id, household_id) REFERENCES expenses (id, household_id)
+        ON UPDATE CASCADE ON DELETE CASCADE,
+    FOREIGN KEY (user_id, household_id) REFERENCES household_members (user_id, household_id)
+        DEFERRABLE INITIALLY DEFERRED
+);
+CREATE INDEX expense_bookmarks_user_idx ON expense_bookmarks (user_id, created_at DESC);
+
 -- An expense paid over time: card installments ('card'), post-dated
 -- cheques ('cheques'), a payment put off to later dates ('deferred') or
 -- another arrangement ('other'). Its installments (expense_installments)
@@ -583,6 +601,42 @@ CREATE TABLE shop_activities (
     mb           text,
     activity     text,
     resolved_at  timestamptz NOT NULL
+);
+
+-- The logos of the shops whose price lists are on data.gov.rs, one per
+-- catalog organization (pkg/services/shoplogos). The refresh records
+-- the organizations it sees (pending); the worker looks each up for its
+-- business number and website, fetches its logo (or the website's icon)
+-- and stores it redrawn as a 128 px PNG under file_key, which shows
+-- from then on. version counts the stored files, for clients' caches.
+-- Not personal data. Server-only.
+CREATE TABLE shop_logos (
+    org_id      text PRIMARY KEY,
+    name        text NOT NULL,
+    -- The catalog's logo addresses, as last seen; a change fetches again.
+    logo_url    text,
+    thumb_url   text,
+    -- From the organization: its PIB (9 digits) or registration number
+    -- (MB, 8 digits), whichever it gave, and its website.
+    tax_id      text CHECK (tax_id ~ '^[0-9]{9}$'),
+    mb          text CHECK (mb ~ '^[0-9]{8}$'),
+    website     text,
+    file_key    text,
+    version     integer NOT NULL DEFAULT 0,
+    status      text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'ready', 'failed')),
+    checked_at  timestamptz,
+    -- A logo being fetched again keeps showing the file it has.
+    CHECK (status <> 'ready' OR file_key IS NOT NULL)
+);
+CREATE INDEX shop_logos_mb_idx ON shop_logos (mb) WHERE mb IS NOT NULL;
+
+-- Which logo a receipt seller (PIB) shows: by the organization's PIB, or
+-- through the seller's match to a registered company (shop_activities)
+-- when the organization gave its MB. Kept when shop_activities is
+-- cleared, so old receipts keep their logo. Server-only.
+CREATE TABLE shop_logo_sellers (
+    tax_id  text PRIMARY KEY,
+    org_id  text NOT NULL REFERENCES shop_logos (org_id) ON DELETE CASCADE
 );
 
 -- What the daily price list refresh last fetched per source, so an
@@ -792,6 +846,7 @@ INSERT INTO schema_migrations (version) VALUES
     ('1.6.0'),
     ('1.7.0'),
     ('1.8.0'),
-    ('1.9.0');
+    ('1.9.0'),
+    ('1.10.0');
 
 COMMIT;

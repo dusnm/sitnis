@@ -26,6 +26,7 @@ import (
 	ratesvc "sitnis/pkg/services/rates"
 	"sitnis/pkg/services/receipts"
 	"sitnis/pkg/services/reports"
+	"sitnis/pkg/services/shoplogos"
 	"sitnis/pkg/services/subscriptions"
 	"sitnis/pkg/services/users"
 )
@@ -113,6 +114,7 @@ var rules = []rule{
 	{expenses.ErrPlanNotAllowed, http.StatusUnprocessableEntity, "A refund can't be paid in installments.", "plan_not_allowed"},
 	{subscriptions.ErrNotFound, http.StatusNotFound, "The subscription was not found.", "subscription_not_found"},
 	{subscriptions.ErrNoIcon, http.StatusNotFound, "The subscription has no icon.", "no_icon"},
+	{shoplogos.ErrNotFound, http.StatusNotFound, "There is no logo for that shop.", "no_shop_logo"},
 	{subscriptions.ErrInvalid, http.StatusUnprocessableEntity, "Give the subscription a name, a positive amount, a display currency and a period.", "validation_error"},
 	{subscriptions.ErrPastDate, http.StatusUnprocessableEntity, "The next charge must be today or later.", "past_date"},
 	{subscriptions.ErrOwnerNotMember, http.StatusUnprocessableEntity, "The subscription's owner must be a member of your household.", "owner_not_member"},

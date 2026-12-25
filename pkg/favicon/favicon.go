@@ -111,6 +111,11 @@ func New(cfg Config) *Fetcher {
 // Fetch returns site's icon as a Size×Size PNG, or ErrNotFound when it
 // has none that can be used.
 func (f *Fetcher) Fetch(ctx context.Context, site string) ([]byte, error) {
+	return f.FetchSize(ctx, site, Size)
+}
+
+// FetchSize is Fetch, drawing the icon size×size.
+func (f *Fetcher) FetchSize(ctx context.Context, site string, size int) ([]byte, error) {
 	u, err := url.Parse(site)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return nil, ErrInvalidURL
@@ -158,7 +163,7 @@ func (f *Fetcher) Fetch(ctx context.Context, site string) ([]byte, error) {
 			continue
 		}
 
-		png, err := render(ctx, data, typ, c.kind == ogImage)
+		png, err := render(ctx, data, typ, c.kind == ogImage, size)
 		if err == nil {
 			return png, nil
 		}
@@ -169,6 +174,30 @@ func (f *Fetcher) Fetch(ctx context.Context, site string) ([]byte, error) {
 	}
 
 	return nil, ErrNotFound
+}
+
+// Image fetches the image at rawURL (a logo whose address is known, not
+// a website) and draws it as a size×size PNG, as Fetch draws icons: a
+// wide logo is letterboxed on a transparent background, after its plain
+// white or transparent margins are cut off.
+func (f *Fetcher) Image(ctx context.Context, rawURL string, size int) ([]byte, error) {
+	u, err := url.Parse(rawURL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return nil, ErrInvalidURL
+	}
+
+	if f.timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, f.timeout)
+		defer cancel()
+	}
+
+	data, typ, err := f.get(ctx, candidate{url: u.String(), svg: strings.HasSuffix(strings.ToLower(u.Path), ".svg")})
+	if err != nil {
+		return nil, err
+	}
+
+	return renderOpts(ctx, data, typ, options{size: size, trim: true})
 }
 
 // isNetwork reports whether err means the host couldn't be reached

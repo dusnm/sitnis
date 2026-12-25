@@ -224,6 +224,48 @@ func TestDataExportData(t *testing.T) {
 			t.Fatal("another member's own expense was exported")
 		}
 
+		// Ana's bookmarks: on her own expense, and on Ivan's,
+		// which comes in only for it. Ivan's bookmark isn't hers.
+		if _, err := repo.SetBookmark(ctx, ana.ID, ana.ID, own.ID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := repo.SetBookmark(ctx, ana.ID, ana.ID, ivans); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := repo.SetBookmark(ctx, ana.ID, ivan.ID, forIvan); err != nil {
+			t.Fatal(err)
+		}
+
+		marks, err := dataexports.New(tx).Data(ctx, ana.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		for _, e := range marks.Expenses {
+			switch e.ID {
+			case own.ID:
+				if e.Bookmark == nil || e.Role != dataexports.RoleOwner {
+					t.Fatalf("own expense's bookmark %+v", e.Bookmark)
+				}
+			case ivans:
+				if e.Bookmark == nil || e.Role != dataexports.RoleBookmarked || e.YourPart != 0 {
+					t.Fatalf("bookmarked expense %+v", e)
+				}
+			case forIvan:
+				if e.Bookmark != nil {
+					t.Fatalf("Ivan's bookmark exported for Ana: %+v", e.Bookmark)
+				}
+			}
+		}
+
+		if len(marks.Expenses) != 3 {
+			t.Fatalf("with bookmarks %d expenses", len(marks.Expenses))
+		}
+
+		if _, err := tx.Exec(ctx, `DELETE FROM expense_bookmarks WHERE expense_id = ANY($1)`, []pgtype.UUID{own.ID, ivans, forIvan}); err != nil {
+			t.Fatal(err)
+		}
+
 		for _, e := range d.Expenses {
 			if e.ID == forIvan && (e.OwnerName != ivan.DisplayName || e.AddedByName != ana.DisplayName ||
 				e.InvoiceType.Int16 != 4 || !e.InvoiceType.Valid || !slices.Equal(e.PaymentMethods, []string{"card"})) {

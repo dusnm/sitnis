@@ -114,6 +114,9 @@ func Serve(res container.Resources, version string, _ []string) int {
 	c.SubscriptionScheduler().Start()
 	c.SubscriptionIcons().Start()
 
+	// Fetch the logos of the shops on the price lists.
+	c.ShopLogos().Start()
+
 	// Send queued email (verification links, notifications).
 	if c.Config.SMTP.Enabled() {
 		c.EmailWorker().Start()

@@ -327,6 +327,15 @@ func move(ctx context.Context, tx pgx.Tx, userID, from, to pgtype.UUID) error {
 		return err
 	}
 
+	// Bookmarks too stay within a household: the user's on bills that
+	// stay, and the others' on the user's bills, which leave, go.
+	if _, err := tx.Exec(ctx, `
+		DELETE FROM expense_bookmarks b USING expenses e
+		WHERE e.id = b.expense_id AND e.household_id = $2
+		  AND ((b.user_id = $1) <> (e.owner_id = $1))`, userID, from); err != nil {
+		return err
+	}
+
 	// Receipts without items keep their group: to's with the same code,
 	// else the same name, else Ostalo.
 	if _, err := tx.Exec(ctx, `

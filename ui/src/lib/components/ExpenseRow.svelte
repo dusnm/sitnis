@@ -1,20 +1,29 @@
 <script lang="ts">
-	// One expense in a list (Troškovi, Početna): the shop's initial in the
-	// colour of the receipt's main category (its group's without items),
-	// with who added it on its corner in a shared household; the shop,
+	// One expense in a list (Troškovi, Početna), washed in the colour of
+	// the receipt's main category (its group's without items): the shop's
+	// logo, or its initial on that colour (ShopTile), with who added it
+	// on its corner in a shared household; the shop,
 	// date and item count; the amount, and in a filtered list the part of
 	// it that matches, or the member's part of a split bill; a badge for a
-	// bill paid in installments. Goes in a <li> of a .list.
+	// bill paid in installments. In a column on the left, your star
+	// (bookmark), which you set or take off right here. Goes in a <li>
+	// of a .list.
+	import Star from '@lucide/svelte/icons/star';
 	import CalendarClock from '@lucide/svelte/icons/calendar-clock';
 	import Split from '@lucide/svelte/icons/split';
 	import { colorOf, groupColorOf } from '#lib/categories.svelte.ts';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import Money from '#lib/components/Money.svelte';
+	import ShopTile from '#lib/components/ShopTile.svelte';
 	import { count, date } from '#lib/format.ts';
 	import { addedByNote, memberName } from '#lib/members.ts';
 	import { planBadge } from '#lib/plan.ts';
 	import { session } from '#lib/session.svelte.ts';
-	import type { Expense } from '#lib/types.ts';
+	import { del, put } from '#lib/api.ts';
+	import { ask } from '#lib/dialog.svelte.ts';
+	import { message } from '#lib/messages.ts';
+	import { matches, skip, titled } from '#lib/shortcuts.ts';
+	import type { Bookmark, Expense } from '#lib/types.ts';
 
 	let {
 		expense: e,
@@ -47,15 +56,58 @@
 	// A receipt without items takes its group's colour.
 	const color = $derived(main ? colorOf(main) : e.category_group_id ? groupColorOf(e.category_group_id) : undefined);
 
-	// The shop's first letter ("Lidl Srbija KD" → "L"), or of the
-	// description for one entered by hand.
-	const initial = $derived((e.merchant.trim().match(/\p{L}|\p{N}/u)?.[0] ?? '·').toLocaleUpperCase('sr-Latn'));
+	// Your star as the list loaded it, until you change it here. A change
+	// shows at once and goes back if the server refuses it.
+	let mark = $derived<Bookmark | undefined>(e.bookmark);
+	let busy = $state(false);
+
+	async function toggle() {
+		if (busy) return;
+		const before = mark;
+		busy = true;
+		try {
+			if (before) {
+				mark = undefined;
+				await del(`/expenses/${e.id}/bookmark`);
+			} else {
+				mark = { created_at: new Date().toISOString() };
+				mark = (await put<Bookmark>(`/expenses/${e.id}/bookmark`)).data;
+			}
+		} catch (err) {
+			mark = before;
+			busy = false;
+			const again = await ask({ title: 'Zvezdica nije sačuvana', message: message(err), confirm: 'Pokušaj ponovo', cancel: 'Zatvori' });
+			if (again) await toggle();
+			return;
+		}
+		busy = false;
+	}
+
+	// M or Ctrl+D (⌘D) stars the row you're on: the one with the focus (J/K or
+	// Tab), or with none, the one under the pointer.
+	let entry = $state<HTMLDivElement>();
+
+	function shortcut(e: KeyboardEvent) {
+		if (!entry || skip(e) || !matches(e, 'bookmark-row')) return;
+		const focused = document.activeElement?.closest('.entry');
+		if (focused ? focused !== entry : !entry.matches(':hover')) return;
+		e.preventDefault();
+		toggle();
+	}
+
+	const label = $derived(`${mark ? 'Ukloni zvezdicu' : 'Obeleži zvezdicom'}: ${e.merchant || 'račun'}`);
 </script>
 
-<a class="expense" href={`/expenses/${e.id}`}>
-	<span class="shop" class:none={!color} aria-hidden="true" style:background={color}>
-		{initial}
-		{#if shared}
+<svelte:window onkeydown={shortcut} />
+
+<div class="entry" class:tinted={!!color} style:--cat={color} bind:this={entry}>
+	<button class="star" class:on={!!mark} type="button" onclick={toggle} aria-pressed={!!mark} aria-label={label} title={titled(mark ? 'Ukloni obeleživač' : 'Obeleži', 'bookmark-row')}>
+		<span class="ball"><Star size={18} fill={mark ? 'currentColor' : 'none'} strokeWidth={mark ? 1.5 : 1.75} aria-hidden="true" /></span>
+	</button>
+	<a class="expense" href={`/expenses/${e.id}`}>
+	<ShopTile merchant={e.merchant} logo={e.logo} {color}>
+		{#snippet badge()}
+			{#if shared}
 			<span class="who">
 				<Avatar
 					userID={e.owner_id}
@@ -65,8 +117,9 @@
 					size={18}
 				/>
 			</span>
-		{/if}
-	</span>
+			{/if}
+		{/snippet}
+	</ShopTile>
 	<span class="what">
 		<span class="merchant">{e.merchant || 'Račun se učitava…'}</span>
 		<span class="small muted">
@@ -91,43 +144,130 @@
 				<Money amount={e.portion} currency={e.currency} on={e.issued_at} />
 			</span>
 		{/if}
-	</span>
-</a>
+		</span>
+	</a>
+</div>
 
 <style>
 	.split :global(svg) {
 		vertical-align: -2px;
 	}
 
+	/* The star's column, then the link to the expense. Not "row": that's
+	   a global class with its own gap and wrapping. */
+	.entry {
+		display: flex;
+		align-items: stretch;
+	}
+
+	.entry:hover {
+		background: var(--surface-2);
+	}
+
+	/* The receipt's category as a wash of its colour over the row: faint,
+	   a little more on hover, a touch stronger in the dark theme, where
+	   colours read weaker. */
+	.entry.tinted {
+		background: light-dark(color-mix(in srgb, var(--cat) 7%, var(--surface)), color-mix(in srgb, var(--cat) 11%, var(--surface)));
+	}
+
+	.entry.tinted:hover {
+		background: light-dark(color-mix(in srgb, var(--cat) 12%, var(--surface)), color-mix(in srgb, var(--cat) 17%, var(--surface)));
+	}
+
+	/* A tap target the row's full height, the star centred in it: an
+	   outline you can tap, gold and filled once it's yours. */
+	.star {
+		flex: none;
+		display: grid;
+		place-items: center;
+		/* The same room on both sides of the star, from the card's edge
+		   and to the shop's initial. */
+		padding: 0 14px;
+		border: 0;
+		background: none;
+		color: var(--muted);
+		opacity: 0.35;
+		cursor: pointer;
+		transition:
+			color 0.15s,
+			opacity 0.15s,
+			transform 0.15s;
+	}
+
+	.star:hover,
+	.star:focus-visible {
+		opacity: 1;
+		color: var(--star);
+	}
+
+	.star:active .ball {
+		transform: scale(0.85);
+	}
+
+	/* A plain star, as in a mail app: a faint outline to tap, a filled
+	   gold one once it's yours. No circle: beside the shop's round logo,
+	   a second circle read as clutter. */
+	.ball {
+		display: grid;
+		place-items: center;
+		width: 24px;
+		height: 24px;
+		border-radius: 50%;
+		transition: transform 0.15s;
+	}
+
+	.star.on {
+		opacity: 1;
+	}
+
+	.star.on {
+		color: var(--star);
+	}
+
+	/* Drawn for smooth edges, not crisp pixels: at this size a star's
+	   points and slopes otherwise come out stepped. */
+	.ball :global(svg) {
+		display: block;
+		shape-rendering: geometricPrecision;
+	}
+
 	.expense {
+		flex: 1;
+		min-width: 0;
 		display: flex;
 		align-items: center;
 		gap: 12px;
-		padding: 12px var(--space);
+		padding: 10px var(--space) 10px 0;
 		color: var(--text);
 	}
 
 	.expense:hover {
-		background: var(--surface-2);
 		text-decoration: none;
 	}
 
-	.shop {
-		position: relative;
-		flex: none;
-		display: grid;
-		place-items: center;
-		width: 36px;
-		height: 36px;
-		border-radius: 50%;
-		color: light-dark(#fff, var(--bg));
-		font-weight: 700;
-		font-size: 0.95rem;
+	/* The row you're on with the keyboard (J/K, Tab): marked as a whole,
+	   the star's column too. */
+	.expense:focus-visible {
+		outline: none;
 	}
 
-	.shop.none {
+	.entry:has(> .expense:focus-visible),
+	.entry.tinted:has(> .expense:focus-visible) {
 		background: var(--surface-2);
-		color: var(--muted);
+		box-shadow: inset 0 0 0 2px var(--accent);
+		/* Rounded as the list's card, inside its border: square, the ring's
+		   corners on the first and last row were cut off by the card's. */
+		border-radius: calc(var(--radius) - 1px);
+	}
+
+	.star:focus-visible {
+		outline: none;
+	}
+
+	.star:focus-visible .ball {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
 	}
 
 	.who {
@@ -144,6 +284,14 @@
 		gap: 2px;
 		flex: 1;
 		min-width: 0;
+	}
+
+	/* The date line: one line, as the shop's name, cut short with an
+	   ellipsis rather than wrapped, so every row is as tall as the next. */
+	.what > .muted {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 
 	.merchant {
@@ -176,11 +324,19 @@
 	/* On phones a converted amount's chip goes under it, leaving room for
 	   the shop's name. */
 	@media (max-width: 720px) {
-		/* "od toga" over its amount, so the shop's name keeps its room. */
+		/* A narrower star column, so the shop and date keep their room;
+		   the tap target stays the row's full height. */
+		.star {
+			padding: 0 8px;
+		}
+
+		.expense {
+			gap: 10px;
+		}
+
+		/* "od toga" beside its amount, smaller, on the one line under the
+		   total: stacked, it made the row taller than the others. */
 		.matched {
-			display: grid;
-			justify-items: end;
-			gap: 0;
 			font-size: 0.75rem;
 		}
 

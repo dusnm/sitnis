@@ -166,6 +166,10 @@ func itemConditions(householdID pgtype.UUID, f models.ItemFilter) *conditions {
 		c.add(`e.merchant ILIKE ? ESCAPE '\'`, likePattern(f.Merchant))
 	}
 
+	if f.Bookmarked {
+		bookmarked(c, f.ViewerID)
+	}
+
 	if f.TaxID != "" {
 		c.add("e.tax_id = ?", f.TaxID)
 	}

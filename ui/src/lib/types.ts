@@ -54,6 +54,22 @@ export interface Expense {
 	plan?: Plan;
 	/** The subscription that charged it; absent for any other expense. */
 	subscription_id?: string;
+	/** Your bookmark on it, to find it again; absent when you have none. Each member's are their own. */
+	bookmark?: Bookmark;
+	/** The shop's picture: a subscription charge's subscription icon, or the logo of a shop whose price list is public; absent otherwise. */
+	logo?: ShopLogo;
+}
+
+/** A shop's picture: a price list shop's logo (GET /shop-logos/{id}) or a subscription's icon (GET /subscriptions/{id}/icon), at version. */
+export interface ShopLogo {
+	kind: 'shop' | 'subscription';
+	id: string;
+	version: string;
+}
+
+/** A member's bookmark on an expense. */
+export interface Bookmark {
+	created_at: string;
 }
 
 export type PaymentMethod = 'card' | 'cheque' | 'cash' | 'instant' | 'transfer' | 'voucher' | 'other';

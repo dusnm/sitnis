@@ -61,6 +61,8 @@
 	--accent-purple: light-dark(#6b4bc4, #a98cf0);
 	--accent-pink: light-dark(#b42e77, #ea6fb0);
 	--accent-red: light-dark(#b73641, #ee7a7c);
+	/* A bookmark's star: gold, in every theme. */
+	--star: light-dark(#b07a00, #f2c14e);
 }
 
 /* Račun: yellowed thermal paper and brown-black ink; espresso at night. */

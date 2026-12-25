@@ -23,10 +23,12 @@
 		 * phone the whole sheet scrolls as usual.
 		 */
 		fit?: boolean;
+		/** The headline cards' soft glow of the accent from its corner. */
+		glow?: boolean;
 		children: Snippet;
 	}
 
-	let { open, onclose, onopen, labelledby, describedby, width = 440, fit = false, children }: Props = $props();
+	let { open, onclose, onopen, labelledby, describedby, width = 440, fit = false, glow = false, children }: Props = $props();
 
 	let el = $state<HTMLDialogElement>();
 
@@ -44,6 +46,7 @@
 <dialog
 	bind:this={el}
 	class="modal"
+	class:glow
 	style:--sheet-width={`${width}px`}
 	aria-labelledby={labelledby}
 	aria-describedby={describedby}
@@ -76,6 +79,16 @@
 		box-shadow:
 			0 20px 48px rgb(0 0 0 / 22%),
 			0 2px 8px rgb(0 0 0 / 10%);
+	}
+
+	.modal.glow {
+		background:
+			radial-gradient(
+				circle at 0 0,
+				light-dark(color-mix(in srgb, var(--accent) 9%, transparent), color-mix(in srgb, var(--accent) 12%, transparent)),
+				transparent 60%
+			),
+			var(--surface);
 	}
 
 	.modal::backdrop {

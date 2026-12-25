@@ -270,7 +270,8 @@ func profileOf(p repo.Profile) Profile {
 type Expense struct {
 	ID string `json:"id"`
 	// Role is owner (the user's own), added_for (the user added it for
-	// Owner) or split (Owner's bill, split with the user).
+	// Owner), split (Owner's bill, split with the user) or bookmarked
+	// (Owner's, which the user only bookmarked).
 	Role          string `json:"role"`
 	Owner         string `json:"owner"`
 	AddedBy       string `json:"added_by,omitempty"`
@@ -298,6 +299,8 @@ type Expense struct {
 	// Plan is how the bill is paid over time; absent when it was paid at
 	// once.
 	Plan *Plan `json:"payment_plan,omitempty"`
+	// Bookmark is the user's bookmark on it; absent when they have none.
+	Bookmark *Bookmark `json:"bookmark,omitempty"`
 }
 
 // Plan is a bill paid in installments: card installments, cheques, a
@@ -339,6 +342,11 @@ type Item struct {
 	Category string      `json:"category,omitempty"`
 	Group    string      `json:"category_group,omitempty"`
 	GTIN     string      `json:"gtin,omitempty"`
+}
+
+// Bookmark is the user's bookmark on an expense: when they set it.
+type Bookmark struct {
+	CreatedAt string `json:"created_at"`
 }
 
 // expenses are the expenses, as troskovi.json and stavke.csv write them.
@@ -383,6 +391,9 @@ func newExpenses(d repo.Data, loc *time.Location) *expenses {
 					ChequeNumber: in.ChequeNumber, Uncashed: in.Uncashed,
 				})
 			}
+		}
+		if e.Bookmark != nil {
+			out.Bookmark = &Bookmark{CreatedAt: stamp(e.Bookmark.CreatedAt)}
 		}
 		for _, it := range e.Items {
 			c := ex.cats[it.CategoryID]

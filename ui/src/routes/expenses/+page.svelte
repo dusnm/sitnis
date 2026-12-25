@@ -11,6 +11,7 @@
 	import ExpensesHeader from '#lib/components/ExpensesHeader.svelte';
 	import ExportButton from '#lib/components/ExportButton.svelte';
 	import FilterPanel from '#lib/components/FilterPanel.svelte';
+	import BookmarkedToggle from '#lib/components/BookmarkedToggle.svelte';
 	import ListTotal from '#lib/components/ListTotal.svelte';
 	import { activeCount, filterQuery, filterSearch, readFilters, type Filters } from '#lib/filters.ts';
 	import { rateNote, sumOn } from '#lib/rates.svelte.ts';
@@ -19,6 +20,7 @@
 	import { message } from '#lib/messages.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import type { Expense, PageMeta } from '#lib/types.ts';
+	import { matches, moveRow, skip } from '#lib/shortcuts.ts';
 
 	const PAGE = 20;
 
@@ -97,12 +99,23 @@
 	const monthTotal = (totals: [string, number, string][]) => sumOn(totals, viewCurrency());
 
 	const shared = $derived((session.household?.members.length ?? 0) > 1);
+
+	// J and K go down and up the list; Enter opens the expense, M or Ctrl+D
+	// stars it (ExpenseRow).
+	function rowKeys(e: KeyboardEvent) {
+		if (skip(e)) return;
+		const step = matches(e, 'next') ? 1 : matches(e, 'previous') ? -1 : 0;
+		if (step && moveRow(step)) e.preventDefault();
+	}
 </script>
+
+<svelte:window onkeydown={rowKeys} />
 
 <svelte:head><title>Troškovi · Sitniš</title></svelte:head>
 
 <ExpensesHeader view="expenses">
 	{#snippet extra()}
+		<BookmarkedToggle {applied} onchange={(f) => go(f)} />
 		<button class="btn small filters-toggle" onclick={() => (showFilters = !showFilters)} aria-expanded={showFilters}>
 			Filteri{#if active}&nbsp;<span class="badge">{active}</span>{/if}
 		</button>
@@ -118,7 +131,11 @@
 	<Skeleton count={6} />
 {:else if !expenses.length && !error}
 	<div class="card">
-		{#if active}
+		{#if applied.bookmarked && active === 1}
+			<EmptyState title="Još nema obeleženih računa">
+				Otvorite račun i izaberite <strong>Obeleži</strong>, pa ga ovde lako nađete, npr. zbog garancije.
+			</EmptyState>
+		{:else if active}
 			<EmptyState title="Nema računa za ove filtere">Probajte šire filtere.</EmptyState>
 		{:else}
 			<EmptyState title="Još nema troškova">

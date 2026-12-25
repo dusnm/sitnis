@@ -23,6 +23,8 @@
 	import { clearPhotos } from '#lib/avatars.ts';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+	import ShortcutsDialog from '#lib/components/ShortcutsDialog.svelte';
+	import { destination, groups as shortcutGroups, leaders, matches as isShortcut, skip as skipKey, titled, typing } from '#lib/shortcuts.ts';
 	import UpdateNotice from '#lib/components/UpdateNotice.svelte';
 	import { appVersion, checkUpdated, prefetchUpdate } from '#lib/update.svelte.ts';
 	import { loadProfile, profile, setProfile } from '#lib/profile.svelte.ts';
@@ -35,6 +37,7 @@
 	import AppWindow from '@lucide/svelte/icons/app-window';
 	import EllipsisVertical from '@lucide/svelte/icons/ellipsis-vertical';
 	import Info from '@lucide/svelte/icons/info';
+	import Keyboard from '@lucide/svelte/icons/keyboard';
 	import ReceiptText from '@lucide/svelte/icons/receipt-text';
 	import Repeat from '@lucide/svelte/icons/repeat';
 	import LogOut from '@lucide/svelte/icons/log-out';
@@ -308,6 +311,83 @@
 		toggleMenu();
 	}
 
+	// The shortcut map: ? (when not typing) or Ctrl+/ opens it, and the
+	// same keys close it again.
+	let shortcutsOpen = $state(false);
+
+	function shortcutsKey(e: KeyboardEvent) {
+		if (e.defaultPrevented || !session.signedIn || !isShortcut(e, 'shortcuts')) return;
+		if (e.key === '?' && typing(e.target)) return;
+		if (!shortcutsOpen && document.querySelector('dialog[open]')) return;
+		e.preventDefault();
+		shortcutsOpen = !shortcutsOpen;
+	}
+
+	// The menu's pages: G, then a letter (G P Početna, G T Troškovi…), and
+	// Ctrl+, (⌘, on a Mac) for Podešavanja; see #lib/shortcuts.ts. It
+	// listens before the pages do, so the letter after G is only that.
+	let leader = $state('');
+	let leaderTimer: ReturnType<typeof setTimeout> | undefined;
+	const modifiers = ['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'];
+
+	function take(e: KeyboardEvent) {
+		e.preventDefault();
+		e.stopImmediatePropagation();
+	}
+
+	function navKey(e: KeyboardEvent) {
+		if (!session.signedIn || modifiers.includes(e.key)) return;
+		const admin = !!session.me?.is_admin;
+		if (leader) {
+			const before = leader;
+			leader = '';
+			clearTimeout(leaderTimer);
+			const to = destination(e, before, admin);
+			if (to) {
+				take(e);
+				goto(to);
+			} else if (e.key === 'Escape') {
+				take(e);
+			}
+			return;
+		}
+
+		if (skipKey(e)) return;
+		const to = destination(e, '', admin);
+		if (to) {
+			take(e);
+			goto(to);
+		} else if (leaders.has(e.key.toLowerCase()) && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+			take(e);
+			leader = e.key.toLowerCase();
+			leaderTimer = setTimeout(() => (leader = ''), 2000);
+		}
+	}
+
+	$effect(() => {
+		window.addEventListener('keydown', navKey, true);
+		return () => {
+			window.removeEventListener('keydown', navKey, true);
+			clearTimeout(leaderTimer);
+		};
+	});
+
+	// A menu link's title, with its shortcut: "Troškovi (G T)".
+	const menuShortcuts = shortcutGroups.find((g) => g.id === 'go')?.shortcuts ?? [];
+	const linkTitle = (t: Place) => {
+		const s = menuShortcuts.find((m) => m.href === t.href);
+		return s ? titled(t.label, s.id) : t.label;
+	};
+
+	// O shows the expenses you starred; Računi and Stavke switch their own
+	// filter instead (BookmarkedToggle).
+	function bookmarkedKey(e: KeyboardEvent) {
+		if (!session.signedIn || skipKey(e) || !isShortcut(e, 'bookmarked')) return;
+		if (['/expenses', '/items'].includes(page.url.pathname)) return;
+		e.preventDefault();
+		goto('/expenses?bookmarked=1');
+	}
+
 	$effect(() => {
 		page.url.pathname;
 		menuOpen = false;
@@ -321,6 +401,8 @@
 	onkeydown={(e) => {
 		escape(e);
 		menuKey(e);
+		shortcutsKey(e);
+		bookmarkedKey(e);
 	}}
 />
 
@@ -390,6 +472,10 @@
 							<ShieldCheck size={18} aria-hidden="true" />
 							Privatnost
 						</a>
+						<button class="btn ghost small" role="menuitem" onclick={() => { menuOpen = false; shortcutsOpen = true; }}>
+							<Keyboard size={18} aria-hidden="true" />
+							Prečice na tastaturi
+						</button>
 						{#if usesApp}
 							<a class="btn ghost small" role="menuitem" href={appLink(page.url)} onclick={() => (menuOpen = false)}>
 								<AppWindow size={18} aria-hidden="true" />
@@ -516,9 +602,16 @@
 {/if}
 
 <ConfirmDialog />
+{#if leader}
+	<div class="leader" role="status">
+		<kbd>{leader.toUpperCase()}</kbd>
+		<span>Idi na… <span class="muted">P početna · T troškovi · S statistika · <kbd>?</kbd> sve prečice</span></span>
+	</div>
+{/if}
+{#if session.signedIn}<ShortcutsDialog open={shortcutsOpen} onclose={() => (shortcutsOpen = false)} />{/if}
 
 {#snippet sideLink(t: Place)}
-	<a href={t.href} class:active={active(t)} title={settings.menu_icons ? t.label : undefined} aria-current={active(t) ? 'page' : undefined}>
+	<a href={t.href} class:active={active(t)} title={linkTitle(t)} aria-current={active(t) ? 'page' : undefined}>
 		<t.icon size={22} aria-hidden="true" />
 		<span class="label">{t.label}</span>
 	</a>
@@ -1223,6 +1316,52 @@
 	@media (max-width: 389px) {
 		.brand-name {
 			display: none;
+		}
+	}
+
+	/* G pressed, waiting for the page's letter. */
+	.leader {
+		position: fixed;
+		left: 50%;
+		bottom: 28px;
+		z-index: 60;
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		padding: 10px 16px;
+		transform: translateX(-50%);
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		background: var(--surface);
+		box-shadow: 0 10px 30px rgb(0 0 0 / 18%);
+		font-size: 0.9rem;
+		white-space: nowrap;
+		animation: leader-in 0.12s ease-out;
+	}
+
+	.leader kbd {
+		min-width: 1.9em;
+		padding: 1px 7px;
+		border: 1px solid var(--border);
+		border-bottom-width: 2px;
+		border-radius: 6px;
+		background: var(--surface-2);
+		font: inherit;
+		font-size: 0.8rem;
+		font-weight: 600;
+		text-align: center;
+	}
+
+	@keyframes leader-in {
+		from {
+			opacity: 0;
+			transform: translate(-50%, 6px);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.leader {
+			animation: none;
 		}
 	}
 </style>

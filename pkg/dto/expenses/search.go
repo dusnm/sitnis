@@ -234,6 +234,8 @@ type SearchName struct {
 	Name   string    `json:"name" example:"MAXI DOO"`
 	Count  int       `json:"count" example:"12"`
 	LastAt time.Time `json:"last_at" format:"date-time"`
+	// Logo is a merchant's shop logo, when it has one.
+	Logo *ShopLogo `json:"logo,omitempty"`
 }
 
 // SearchCategory is a category and the group it is counted in.
@@ -255,7 +257,7 @@ func FromSearchResults(r models.SearchResults) SearchResults {
 	names := func(list []models.SearchName) []SearchName {
 		out := make([]SearchName, len(list))
 		for i, n := range list {
-			out[i] = SearchName{Name: n.Name, Count: n.Count, LastAt: n.LastAt.UTC()}
+			out[i] = SearchName{Name: n.Name, Count: n.Count, LastAt: n.LastAt.UTC(), Logo: FromShopLogo(n.Logo)}
 		}
 
 		return out

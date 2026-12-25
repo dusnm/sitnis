@@ -15,7 +15,8 @@ import (
 
 // RefreshPrices runs the daily price list refresh once, now: it downloads
 // the lists that changed from data.gov.rs, imports them and categorizes
-// items again. It exits with 1 when any list failed.
+// items again, then fetches the logos of new shops. It exits with 1 when
+// any list failed.
 func RefreshPrices(res container.Resources, args []string) int {
 	flags := flag.NewFlagSet("refresh-prices", flag.ContinueOnError)
 	register := flags.Bool("register", false, "also download the business register now, even if it was imported this week")
@@ -49,6 +50,11 @@ func RefreshPrices(res container.Resources, args []string) int {
 
 	if sum.RegisterFailed {
 		fmt.Fprintln(os.Stderr, "the business register couldn't be refreshed; see the log")
+	}
+
+	// The shops' logos, which serve fetches in the background.
+	if err == nil {
+		c.ShopLogos().Work(ctx)
 	}
 
 	if err != nil {

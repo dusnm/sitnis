@@ -1041,6 +1041,12 @@ definitions:
           for them; absent once they deleted their account.
         format: uuid
         type: string
+      bookmark:
+        allOf:
+        - $ref: '#/definitions/ExpenseBookmark'
+        description: |-
+          Bookmark is your bookmark on the expense; absent when you haven't
+          bookmarked it. Each member's bookmarks are their own.
       category_group_id:
         description: |-
           CategoryGroupID is the category group of an expense without items;
@@ -1071,6 +1077,13 @@ definitions:
         type: array
       location:
         type: string
+      logo:
+        allOf:
+        - $ref: '#/definitions/ShopLogo'
+        description: |-
+          Logo is the shop's picture: for a subscription's charge, the
+          subscription's icon; for a shop whose price list is on data.gov.rs,
+          its logo; absent otherwise.
       matched_total:
         description: |-
           MatchedTotal is the sum of the items that match the list's item
@@ -1127,6 +1140,11 @@ definitions:
       total:
         type: integer
       url:
+        type: string
+    type: object
+  ExpenseBookmark:
+    properties:
+      created_at:
         type: string
     type: object
   ExpenseInstallment:
@@ -2345,6 +2363,18 @@ definitions:
         example: sitnis
         type: string
     type: object
+  ShopLogo:
+    properties:
+      id:
+        type: string
+      kind:
+        enum:
+        - shop
+        - subscription
+        type: string
+      version:
+        type: string
+    type: object
   Stats:
     properties:
       basis:
@@ -2932,6 +2962,10 @@ definitions:
       last_at:
         format: date-time
         type: string
+      logo:
+        allOf:
+        - $ref: '#/definitions/ShopLogo'
+        description: Logo is a merchant's shop logo, when it has one.
       name:
         example: MAXI DOO
         type: string
@@ -4767,6 +4801,10 @@ paths:
         in: query
         name: uncategorized
         type: boolean
+      - description: Only the expenses you bookmarked
+        in: query
+        name: bookmarked
+        type: boolean
       - default: newest
         description: Order
         enum:
@@ -4982,6 +5020,69 @@ paths:
       security:
       - BearerAuth: []
       summary: Replace an expense
+      tags:
+      - expenses
+  /api/v1/expenses/{id}/bookmark:
+    delete:
+      description: Removes your bookmark from an expense. Succeeds when it wasn't
+        bookmarked.
+      parameters:
+      - description: Expense ID
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "404":
+          description: No such expense
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: Remove a bookmark
+      tags:
+      - expenses
+    put:
+      description: Bookmarks one of the household's expenses for you, to find it again
+        (GET /api/v1/expenses?bookmarked=true). One already bookmarked stays as it
+        is. Each member's bookmarks are their own.
+      parameters:
+      - description: Expense ID
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/ExpenseBookmark'
+              type: object
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "404":
+          description: No such expense
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: Bookmark an expense
       tags:
       - expenses
   /api/v1/expenses/{id}/group:
@@ -5728,6 +5829,10 @@ paths:
         in: query
         name: merchant
         type: string
+      - description: Only items of the expenses you bookmarked
+        in: query
+        name: bookmarked
+        type: boolean
       - description: Merchant PIB
         in: query
         name: tax_id
@@ -5957,6 +6062,10 @@ paths:
         in: query
         name: merchant
         type: string
+      - description: Only items of the expenses you bookmarked
+        in: query
+        name: bookmarked
+        type: boolean
       - description: Merchant PIB
         in: query
         name: tax_id
@@ -6816,6 +6925,42 @@ paths:
       summary: Replace this device's interface settings
       tags:
       - settings
+  /api/v1/shop-logos/{id}:
+    get:
+      description: 'The logo of a shop whose price list is on data.gov.rs: a 128×128
+        PNG, redrawn from the logo on its catalog profile (or its website''s icon).
+        Expenses carry the shop''s logo ID and version (logo.id, logo.version). Ask
+        for ?v=<version> to let the browser keep that version for good.'
+      parameters:
+      - description: The shop's catalog organization ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The logo version asked for
+        in: query
+        name: v
+        type: integer
+      produces:
+      - image/png
+      responses:
+        "200":
+          description: OK
+        "304":
+          description: Not Modified
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "404":
+          description: No logo for that shop (yet) (code no_shop_logo)
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: Get a shop's logo
+      tags:
+      - expenses
   /api/v1/stats:
     get:
       description: 'Your household''s spending in a period, in your currency (see

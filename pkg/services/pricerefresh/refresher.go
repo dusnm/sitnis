@@ -51,6 +51,12 @@ type Companies interface {
 	Replace(ctx context.Context, list []shops.Company) (int, error)
 }
 
+// Logos records the shops whose price lists the catalog lists, for their
+// logos; *services/shoplogos.Logos implements it.
+type Logos interface {
+	Seen(ctx context.Context, resources []fetch.Resource) error
+}
+
 // registerSource names the business register in price_list_downloads.
 const registerSource = "apr-companies"
 
@@ -92,6 +98,7 @@ type Refresher struct {
 	products  Products
 	companies Companies
 	sweeper   Sweeper
+	logos     Logos
 	logger    *slog.Logger
 	now       func() time.Time
 }
@@ -103,6 +110,12 @@ func NewRefresher(fetcher Fetcher, downloads Downloads, locker Locker, products 
 		fetcher: fetcher, downloads: downloads, locker: locker, products: products, companies: companies, sweeper: sweeper,
 		logger: logger.With("component", "price-refresh"), now: time.Now,
 	}
+}
+
+// WithLogos has each run record the catalog's shops for their logos.
+func (r *Refresher) WithLogos(l Logos) *Refresher {
+	r.logos = l
+	return r
 }
 
 // Run refreshes every price list in the catalog once: a file is
@@ -138,6 +151,12 @@ func (r *Refresher) RunWith(ctx context.Context, opts Options) (Summary, error) 
 	resources, err := r.fetcher.Catalog(ctx)
 	if err != nil {
 		return sum, err
+	}
+
+	if r.logos != nil {
+		if err := r.logos.Seen(ctx, resources); err != nil {
+			r.logger.WarnContext(ctx, "recording the shops for their logos failed", slog.Any("error", err))
+		}
 	}
 
 	for _, res := range resources {

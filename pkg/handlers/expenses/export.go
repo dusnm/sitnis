@@ -42,6 +42,7 @@ type Exporter interface {
 //	@Param			to				query	string		false	"Expense issued before (RFC 3339)"		format(date-time)
 //	@Param			q				query	string		false	"Item name contains (case-insensitive)"
 //	@Param			merchant		query	string		false	"Merchant name contains (case-insensitive)"
+//	@Param			bookmarked	query	bool			false	"Only items of the expenses you bookmarked"
 //	@Param			tax_id			query	string		false	"Merchant PIB"
 //	@Param			owner_id		query	string		false	"Items of expenses this member added"	format(uuid)
 //	@Param			currency		query	string		false	"ISO 4217 currency of the items"

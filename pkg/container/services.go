@@ -32,6 +32,7 @@ import (
 	ratesvc "sitnis/pkg/services/rates"
 	"sitnis/pkg/services/receipts"
 	"sitnis/pkg/services/reports"
+	"sitnis/pkg/services/shoplogos"
 	"sitnis/pkg/services/subscriptions"
 	"sitnis/pkg/services/users"
 	"sitnis/pkg/shops"
@@ -72,6 +73,7 @@ type serviceGetters struct {
 	subCharger       lazy[*subscriptions.Charger]
 	subScheduler     lazy[*subscriptions.Scheduler]
 	subIcons         lazy[*subscriptions.Icons]
+	shopLogos        lazy[*shoplogos.Logos]
 }
 
 // SubscriptionsService manages households' subscriptions.
@@ -113,6 +115,19 @@ func (c *Container) SubscriptionIcons() *subscriptions.Icons {
 		c.OnClose(w)
 
 		return w
+	})
+}
+
+// ShopLogos fetches the price list shops' logos in the background; serve
+// starts it and it stops when the container closes.
+func (c *Container) ShopLogos() *shoplogos.Logos {
+	return c.services.shopLogos.get(func() *shoplogos.Logos {
+		cfg := favicon.DefaultConfig()
+		cfg.Timeout = 20 * time.Second
+		l := shoplogos.New(c.ShopLogosRepository(), c.PriceFetcher(), favicon.New(cfg), c.Files(), c.Logger())
+		c.OnClose(l)
+
+		return l
 	})
 }
 
@@ -456,7 +471,7 @@ func (c *Container) PriceRefresher() *pricerefresh.Refresher {
 			c.CompaniesRepository(),
 			c.Classifier(),
 			c.Logger(),
-		)
+		).WithLogos(c.ShopLogos())
 	})
 }
 

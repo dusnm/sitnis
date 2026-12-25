@@ -15,6 +15,7 @@ import (
 	"sitnis/pkg/handlers/profile"
 	"sitnis/pkg/handlers/receipts"
 	"sitnis/pkg/handlers/settings"
+	shoplogoshandler "sitnis/pkg/handlers/shoplogos"
 	"sitnis/pkg/handlers/stats"
 	"sitnis/pkg/handlers/subscriptions"
 )
@@ -86,6 +87,16 @@ func (c *Container) DeleteExpenseSplitHandler() sienna.HandlerFunc {
 	return expenses.DeleteSplit(c.ExpensesService())
 }
 
+// SetExpenseBookmarkHandler handles PUT /api/v1/expenses/{id}/bookmark.
+func (c *Container) SetExpenseBookmarkHandler() sienna.HandlerFunc {
+	return expenses.SetBookmark(c.ExpensesService())
+}
+
+// DeleteExpenseBookmarkHandler handles DELETE /api/v1/expenses/{id}/bookmark.
+func (c *Container) DeleteExpenseBookmarkHandler() sienna.HandlerFunc {
+	return expenses.DeleteBookmark(c.ExpensesService())
+}
+
 // SetExpensePlanHandler handles PUT /api/v1/expenses/{id}/plan.
 func (c *Container) SetExpensePlanHandler() sienna.HandlerFunc {
 	return expenses.SetPlan(c.ExpensesService())
@@ -140,6 +151,11 @@ func (c *Container) ResumeSubscriptionHandler() sienna.HandlerFunc {
 // DeleteSubscriptionHandler handles DELETE /api/v1/subscriptions/{id}.
 func (c *Container) DeleteSubscriptionHandler() sienna.HandlerFunc {
 	return subscriptions.Delete(c.SubscriptionsService())
+}
+
+// ShopLogoHandler handles GET /api/v1/shop-logos/{id}.
+func (c *Container) ShopLogoHandler() sienna.HandlerFunc {
+	return shoplogoshandler.Logo(c.ShopLogos())
 }
 
 // SubscriptionIconHandler handles GET /api/v1/subscriptions/{id}/icon.

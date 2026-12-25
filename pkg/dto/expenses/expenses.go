@@ -248,7 +248,38 @@ type Expense struct {
 	// SubscriptionID is the subscription this expense is a charge of;
 	// absent for any other expense, and once it is deleted.
 	SubscriptionID string `json:"subscription_id,omitempty" format:"uuid"`
+	// Bookmark is your bookmark on the expense; absent when you haven't
+	// bookmarked it. Each member's bookmarks are their own.
+	Bookmark *Bookmark `json:"bookmark,omitempty"`
+	// Logo is the shop's picture: for a subscription's charge, the
+	// subscription's icon; for a shop whose price list is on data.gov.rs,
+	// its logo; absent otherwise.
+	Logo *ShopLogo `json:"logo,omitempty"`
 } //	@name	Expense
+
+// ShopLogo names the picture shown for a shop: a price list shop's logo
+// (kind shop: GET /api/v1/shop-logos/{id}?v={version}) or a
+// subscription's icon (kind subscription: GET
+// /api/v1/subscriptions/{id}/icon?v={version}).
+type ShopLogo struct {
+	Kind    string `json:"kind" enums:"shop,subscription"`
+	ID      string `json:"id"`
+	Version string `json:"version"`
+} //	@name	ShopLogo
+
+// FromShopLogo converts a shop's picture; nil for none.
+func FromShopLogo(l *models.ShopLogo) *ShopLogo {
+	if l == nil {
+		return nil
+	}
+
+	return &ShopLogo{Kind: l.Kind, ID: l.ID, Version: l.Version}
+}
+
+// Bookmark marks an expense for you to find again.
+type Bookmark struct {
+	CreatedAt time.Time `json:"created_at"`
+} //	@name	ExpenseBookmark
 
 // Split is a bill divided among household members; each one's part
 // counts as their spending. The owner's part is what the others' leave.
@@ -393,6 +424,12 @@ func FromModel(e models.Expense) Expense {
 		out.Plan = fromPlan(*e.Plan)
 	}
 
+	out.Logo = FromShopLogo(e.Logo)
+
+	if e.Bookmark != nil {
+		out.Bookmark = &Bookmark{CreatedAt: e.Bookmark.CreatedAt}
+	}
+
 	for _, it := range e.Items {
 		out.Items = append(out.Items, Item{
 			ID:             dto.FormatID(it.ID),
@@ -501,7 +538,7 @@ const (
 // ParseListQuery reads GET /api/v1/expenses' filters and sort (limit and
 // offset are sienna.ParsePage's), named and checked as GET /api/v1/items'
 // (see ParseItemQuery): from and to, owner_id, merchant, min_total and
-// max_total (the expense's total), sort (by time or total), and the item
+// max_total (the expense's total), bookmarked, sort (by time or total), and the item
 // filters q, category_id, category_group_id and uncategorized.
 func ParseListQuery(q url.Values) (models.ExpenseFilter, error) {
 	var v sienna.ValidationError
@@ -528,6 +565,7 @@ func ParseListQuery(q url.Values) (models.ExpenseFilter, error) {
 		GroupIDs:      it.GroupIDs,
 		Uncategorized: it.Uncategorized,
 		Sort:          it.Sort,
+		Bookmarked:    it.Bookmarked,
 	}
 
 	return f, v.Err()

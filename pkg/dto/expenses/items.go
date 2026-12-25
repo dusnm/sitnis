@@ -28,7 +28,7 @@ var (
 // offset are sienna.ParsePage's): category_id (repeatable),
 // uncategorized, category_source (repeatable), min_total and max_total
 // (para), from and to (RFC 3339), q, merchant, tax_id, expense_id,
-// owner_id, currency and sort.
+// owner_id, currency, bookmarked and sort.
 func ParseItemQuery(q url.Values) (models.ItemFilter, error) {
 	var v sienna.ValidationError
 	f := models.ItemFilter{Sort: models.ItemsNewest}
@@ -60,6 +60,15 @@ func ParseItemQuery(q url.Values) (models.ItemFilter, error) {
 		}
 
 		f.Uncategorized = b
+	}
+
+	if s := q.Get("bookmarked"); s != "" {
+		b, err := strconv.ParseBool(s)
+		if err != nil {
+			v.AddParam("bookmarked", "must be true or false")
+		}
+
+		f.Bookmarked = b
 	}
 
 	for _, s := range q["category_source"] {

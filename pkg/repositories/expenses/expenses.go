@@ -256,6 +256,10 @@ func expenseConditions(householdID pgtype.UUID, f models.ExpenseFilter) (c *cond
 		c.add(`e.merchant ILIKE ? ESCAPE '\'`, likePattern(f.Merchant))
 	}
 
+	if f.Bookmarked {
+		bookmarked(c, f.ViewerID)
+	}
+
 	if f.MinTotal != nil {
 		c.add("e.total >= ?", int64(*f.MinTotal))
 	}

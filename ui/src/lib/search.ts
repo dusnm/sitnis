@@ -6,6 +6,7 @@
 // the currency amounts are shown in.
 import { GROUP } from './filters';
 import { count, date, money } from './format';
+import type { ShopLogo } from './types';
 
 /** Letters needed before the field asks the server. */
 export const MIN_SEARCH = 2;
@@ -17,6 +18,8 @@ export interface SearchName {
 	name: string;
 	count: number;
 	last_at: string;
+	/** A merchant's shop logo, when it has one. */
+	logo?: ShopLogo;
 }
 
 export interface SearchResults {
@@ -59,6 +62,8 @@ export interface Suggestion {
 	href: string;
 	/** The heading it is listed under; '' for the first. */
 	section: string;
+	/** A merchant's shop logo, shown in place of its icon. */
+	logo?: ShopLogo;
 }
 
 const link = (path: string, params: Record<string, string | undefined>) => {
@@ -178,6 +183,7 @@ export function suggestions(q: string, r: SearchResults | null): Suggestion[] {
 		})),
 		...r.merchants.map((m): Suggestion => ({
 			kind: 'merchant',
+			logo: m.logo,
 			label: m.name,
 			detail: `${count(m.count, 'račun', 'računa', 'računa')} · poslednji ${date(m.last_at)}`,
 			href: link('/expenses', { merchant: m.name, ...amount }),

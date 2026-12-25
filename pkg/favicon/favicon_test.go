@@ -287,3 +287,31 @@ func TestParse(t *testing.T) {
 		}
 	}
 }
+
+func TestContentTrimsPlainMargins(t *testing.T) {
+	img := image.NewNRGBA(image.Rect(0, 0, 100, 40))
+	for i := range img.Pix {
+		img.Pix[i] = 0xff // white, opaque
+	}
+
+	for y := 10; y < 20; y++ {
+		for x := 30; x < 50; x++ {
+			img.SetNRGBA(x, y, color.NRGBA{R: 200, A: 255})
+		}
+	}
+
+	if got, want := content(img), image.Rect(30, 10, 50, 20); got != want {
+		t.Fatalf("content = %v, want %v", got, want)
+	}
+
+	clear := image.NewNRGBA(image.Rect(0, 0, 10, 10))
+	clear.SetNRGBA(4, 6, color.NRGBA{B: 255, A: 255})
+	if got, want := content(clear), image.Rect(4, 6, 5, 7); got != want {
+		t.Fatalf("content of a transparent image = %v, want %v", got, want)
+	}
+
+	blankImg := image.NewNRGBA(image.Rect(0, 0, 8, 8))
+	if got := content(blankImg); got != blankImg.Bounds() {
+		t.Fatalf("content of a blank image = %v, want its bounds", got)
+	}
+}

@@ -1,5 +1,7 @@
 <script lang="ts">
+	import ShopTile from '#lib/components/ShopTile.svelte';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+	import Star from '@lucide/svelte/icons/star';
 	import CalendarClock from '@lucide/svelte/icons/calendar-clock';
 	import Printer from '@lucide/svelte/icons/printer';
 	import FileDown from '@lucide/svelte/icons/file-down';
@@ -14,6 +16,7 @@
 	import PlanDialog from '#lib/components/PlanDialog.svelte';
 	import SplitDialog from '#lib/components/SplitDialog.svelte';
 	import { ask } from '#lib/dialog.svelte.ts';
+	import { matches, skip, titled } from '#lib/shortcuts.ts';
 	import Skeleton from '#lib/components/Skeleton.svelte';
 	import ReceiptPrint from '#lib/components/ReceiptPrint.svelte';
 	import { isPortalLink } from '#lib/receiptPrint.ts';
@@ -33,7 +36,7 @@
 	import { splitSummary } from '#lib/split.ts';
 	import { message } from '#lib/messages.ts';
 	import { session } from '#lib/session.svelte.ts';
-	import type { Expense, PlanMethod } from '#lib/types.ts';
+	import type { Bookmark, Expense, PlanMethod } from '#lib/types.ts';
 
 	let expense = $state<Expense | null>(null);
 	let error = $state('');
@@ -226,6 +229,34 @@
 	}
 	onDestroy(() => clearTimeout(linkTimer));
 
+	// The member's own bookmark, to find this expense again (Troškovi →
+	// Obeleženi). A change shows at once and goes back if the server
+	// refuses it.
+	let marking = $state(false);
+
+	async function toggleBookmark() {
+		if (!expense || marking) return;
+		const e = expense;
+		const before = e.bookmark;
+		marking = true;
+		error = '';
+		try {
+			if (before) {
+				e.bookmark = undefined;
+				await del(`/expenses/${e.id}/bookmark`);
+			} else {
+				e.bookmark = { created_at: new Date().toISOString() };
+				const { data } = await put<Bookmark>(`/expenses/${e.id}/bookmark`);
+				e.bookmark = data;
+			}
+		} catch (err) {
+			e.bookmark = before;
+			error = message(err);
+		} finally {
+			marking = false;
+		}
+	}
+
 	// Splitting the bill among members; refunds can't be split.
 	let splitting = $state(false);
 	const canSplit = $derived(shared && !!expense && expense.total > 0);
@@ -269,7 +300,27 @@
 			saving = null;
 		}
 	}
+
+	// The action row's shortcuts (see #lib/shortcuts.ts): each does what
+	// its button does, and only while the button is there.
+	function shortcut(e: KeyboardEvent) {
+		if (!expense || skip(e)) return;
+		const run = (fn: () => unknown) => {
+			e.preventDefault();
+			fn();
+		};
+
+		const portal = isPortalLink(expense.url);
+		if (matches(e, 'bookmark')) run(toggleBookmark);
+		else if (matches(e, 'share')) run(sendLink);
+		else if (portal && matches(e, 'print')) run(() => !printing && printReceipt());
+		else if (portal && matches(e, 'pdf')) run(() => !savingPDF && saveReceiptPDF());
+		else if (!expense.split && canSplit && matches(e, 'split')) run(() => (splitting = true));
+		else if (!expense.plan && canPlan && matches(e, 'plan')) run(() => openPlan());
+	}
 </script>
+
+<svelte:window onkeydown={shortcut} />
 
 <svelte:head><title>{expense?.merchant || 'Trošak'} · Sitniš</title></svelte:head>
 
@@ -281,7 +332,10 @@
 	<div class="card glow stack">
 		<div class="spread top">
 			<div>
-				<h1>{expense.merchant || 'Račun se učitava…'}</h1>
+				<h1 class="merchant">
+					{#if expense.logo}<ShopTile merchant={expense.merchant} logo={expense.logo} size={40} />{/if}
+					<span>{expense.merchant || 'Račun se učitava…'}</span>
+				</h1>
 				<div class="muted small">
 					{dateTime(expense.issued_at)}
 					{#if expense.location}· {expense.location}{/if}
@@ -377,25 +431,35 @@
 		<div class="tools">
 			<div class="row">
 				{#if !expense.split && canSplit}
-					<button class="btn small iconic" onclick={() => (splitting = true)}><Split size={16} aria-hidden="true" /> Raspodeli račun</button>
+					<button class="btn small iconic" onclick={() => (splitting = true)} title={titled('Raspodeli račun među članovima', 'split')}><Split size={16} aria-hidden="true" /> Raspodeli račun</button>
 				{/if}
 				{#if !expense.plan && canPlan}
-					<button class="btn small iconic" onclick={() => openPlan()}
+					<button class="btn small iconic" onclick={() => openPlan()} title={titled('Plaćeno na rate, čekovima ili odloženo', 'plan')}
 						><CalendarClock size={16} aria-hidden="true" /> Plaćeno na rate</button
 					>
 				{/if}
 				<!-- A copy of the fiscal receipt, e.g. as proof of purchase for a warranty claim. -->
 				{#if isPortalLink(expense.url)}
-					<button class="btn small iconic" onclick={printReceipt} disabled={printing}>
+					<button class="btn small iconic" onclick={printReceipt} disabled={printing} title={titled('Štampaj fiskalni račun', 'print')}>
 						<Printer size={16} aria-hidden="true" />
 						{printing ? 'Pripremam račun…' : 'Štampaj račun'}
 					</button>
-					<button class="btn small iconic" onclick={saveReceiptPDF} disabled={savingPDF}>
+					<button class="btn small iconic" onclick={saveReceiptPDF} disabled={savingPDF} title={titled('Sačuvaj fiskalni račun kao PDF', 'pdf')}>
 						<FileDown size={16} aria-hidden="true" />
 						{savingPDF ? 'Pripremam PDF…' : 'Sačuvaj PDF'}
 					</button>
 				{/if}
-				<button class="btn small iconic" onclick={sendLink} title="Podeli link do ovog troška sa nekim iz domaćinstva"
+				<button
+					class="btn small iconic"
+					class:marked={!!expense.bookmark}
+					onclick={toggleBookmark}
+					disabled={marking}
+					aria-pressed={!!expense.bookmark}
+					title={titled(expense.bookmark ? 'Ukloni obeleživač' : 'Obeleži trošak da ga lako nađete u Troškovima', 'bookmark')}
+				>
+					{#if expense.bookmark}<Star size={16} fill="currentColor" aria-hidden="true" /> Obeleženo{:else}<Star size={16} aria-hidden="true" /> Obeleži{/if}
+				</button>
+				<button class="btn small iconic" onclick={sendLink} title={titled('Podeli link do ovog troška sa nekim iz domaćinstva', 'share')}
 					><Share size={16} aria-hidden="true" /> Podeli</button
 				>
 			</div>
@@ -517,6 +581,11 @@
 
 	.tools {
 		margin-top: 24px;
+	}
+
+	.tools .marked {
+		color: var(--star);
+		border-color: color-mix(in srgb, var(--star) 50%, transparent);
 	}
 
 	.link-note {
@@ -755,5 +824,12 @@
 			grid-column: 1 / -1;
 			order: 3;
 		}
+	}
+
+	/* The shop's logo beside its name, for a shop that has one. */
+	h1.merchant {
+		display: flex;
+		align-items: center;
+		gap: 14px;
 	}
 </style>

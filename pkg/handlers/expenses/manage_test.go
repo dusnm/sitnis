@@ -38,6 +38,18 @@ type fakeService struct {
 	gotSearch           models.SearchQuery
 }
 
+func (f *fakeService) SetBookmark(_ context.Context, _ models.Scope, _ pgtype.UUID) (models.Bookmark, error) {
+	if f.err != nil {
+		return models.Bookmark{}, f.err
+	}
+
+	return models.Bookmark{CreatedAt: time.Date(2026, 12, 25, 10, 0, 0, 0, time.UTC)}, nil
+}
+
+func (f *fakeService) DeleteBookmark(context.Context, models.Scope, pgtype.UUID) error {
+	return f.err
+}
+
 func (f *fakeService) Search(_ context.Context, _ models.Scope, q models.SearchQuery) (models.SearchResults, error) {
 	f.gotSearch = q
 	if f.err != nil {
@@ -168,6 +180,8 @@ func manageRouter(s expenses.Service, p auth.Principal) *sienna.Router {
 		api.Put("/expenses/{id}/owner", expenses.SetOwner(s))
 		api.Put("/expenses/{id}/split", expenses.SetSplit(s))
 		api.Delete("/expenses/{id}/split", expenses.DeleteSplit(s))
+		api.Put("/expenses/{id}/bookmark", expenses.SetBookmark(s))
+		api.Delete("/expenses/{id}/bookmark", expenses.DeleteBookmark(s))
 		api.Put("/expenses/{id}/plan", expenses.SetPlan(s))
 		api.Delete("/expenses/{id}/plan", expenses.DeletePlan(s))
 		api.Patch("/expenses/{id}/plan/installments/{n}", expenses.SetInstallment(s))
@@ -256,6 +270,13 @@ func TestManageStatuses(t *testing.T) {
 		{"unsplit unknown expense", http.MethodDelete, "/api/v1/expenses/" + id + "/split", "", svc.ErrNotFound, false, http.StatusNotFound},
 		{"update bad owner", http.MethodPut, "/api/v1/expenses/" + id, strings.Replace(update, `"total"`, `"owner_id": "x", "total"`, 1), nil, false, http.StatusUnprocessableEntity},
 		{"update owner not member", http.MethodPut, "/api/v1/expenses/" + id, update, svc.ErrOwnerNotMember, false, http.StatusUnprocessableEntity},
+		{"bookmark", http.MethodPut, "/api/v1/expenses/" + id + "/bookmark", ``, nil, false, http.StatusOK},
+		{"bookmark unknown expense", http.MethodPut, "/api/v1/expenses/" + id + "/bookmark", `{}`, svc.ErrNotFound, false, http.StatusNotFound},
+		{"bookmark anonymous", http.MethodPut, "/api/v1/expenses/" + id + "/bookmark", `{}`, nil, true, http.StatusUnauthorized},
+		{"unbookmark", http.MethodDelete, "/api/v1/expenses/" + id + "/bookmark", "", nil, false, http.StatusNoContent},
+		{"unbookmark unknown expense", http.MethodDelete, "/api/v1/expenses/" + id + "/bookmark", "", svc.ErrNotFound, false, http.StatusNotFound},
+		{"list bookmarked", http.MethodGet, "/api/v1/expenses?bookmarked=true", "", nil, false, http.StatusOK},
+		{"list bad bookmarked", http.MethodGet, "/api/v1/expenses?bookmarked=maybe", "", nil, false, http.StatusUnprocessableEntity},
 		{"list by group", http.MethodGet, "/api/v1/expenses?category_group_id=" + id, "", nil, false, http.StatusOK},
 		{"list bad group", http.MethodGet, "/api/v1/items?category_group_id=food", "", nil, false, http.StatusUnprocessableEntity},
 	} {
@@ -522,5 +543,33 @@ func TestSearch(t *testing.T) {
 
 	if rec := do(manageRouter(&fakeService{}, nil), http.MethodGet, "/api/v1/search?q=maxi", ""); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("signed out: %d", rec.Code)
+	}
+}
+
+func TestBookmark(t *testing.T) {
+	s := &fakeService{stored: storedExpense()}
+	rec := do(manageRouter(s, user), http.MethodPut, "/api/v1/expenses/"+s.stored.ID.String()+"/bookmark", "")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"created_at":"2026-12-25T10:00:00Z"`) {
+		t.Fatalf("bookmark %d %s", rec.Code, rec.Body.String())
+	}
+
+	// The list passes the filter on, and shows your bookmark.
+	do(manageRouter(s, user), http.MethodGet, "/api/v1/expenses?bookmarked=true", "")
+	if !s.gotFilter.Bookmarked {
+		t.Fatalf("filter %+v", s.gotFilter)
+	}
+
+	if rec := do(manageRouter(s, user), http.MethodGet, "/api/v1/expenses", ""); strings.Contains(rec.Body.String(), `"bookmark"`) {
+		t.Fatalf("bookmark without one: %s", rec.Body.String())
+	}
+
+	s.stored.Bookmark = &models.Bookmark{CreatedAt: time.Date(2026, 12, 25, 10, 0, 0, 0, time.UTC)}
+	if rec := do(manageRouter(s, user), http.MethodGet, "/api/v1/expenses/"+s.stored.ID.String(), ""); !strings.Contains(rec.Body.String(), `"bookmark":{"created_at":"2026-12-25T10:00:00Z"}`) {
+		t.Fatalf("no bookmark: %s", rec.Body.String())
+	}
+
+	do(manageRouter(s, user), http.MethodGet, "/api/v1/items?bookmarked=1", "")
+	if !s.gotItemFilter.Bookmarked {
+		t.Fatalf("item filter %+v", s.gotItemFilter)
 	}
 }

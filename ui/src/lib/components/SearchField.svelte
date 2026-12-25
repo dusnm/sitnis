@@ -6,6 +6,7 @@
 	// With full, the Pretraga page (a phone's bottom bar): the field and,
 	// under it, the guide or the suggestions, always showing. What was
 	// typed comes back with Back from a page it opened.
+	import ShopTile from '#lib/components/ShopTile.svelte';
 	import FolderTree from '@lucide/svelte/icons/folders';
 	import Package from '@lucide/svelte/icons/package';
 	import Receipt from '@lucide/svelte/icons/receipt';
@@ -67,6 +68,9 @@
 	const EDGE = 16;
 	let panelLeft = $state(0);
 	let panelWidth = $state(PANEL_W);
+	// The field's height over the panel, for the glow to run on from the
+	// field into the panel as one.
+	let fieldHeight = $state(0);
 	function place() {
 		if (!box) return;
 		const r = box.getBoundingClientRect();
@@ -200,7 +204,7 @@
 		['1000-3000', 'od 1.000 do 3.000']
 	] as const;
 	const together = [
-		['maxi >3000', 'računi iz Maxija preko 3.000'],
+		['lidl >3000', 'računi iz Lidla preko 3.000'],
 		['kafa ~500', 'kafa oko 500'],
 		['>1000 <3000', 'između 1.000 i 3.000']
 	] as const;
@@ -219,12 +223,13 @@
 <svelte:window onkeydown={shortcut} onresize={() => open && !full && place()} />
 <svelte:document onpointerdown={outside} />
 
-<div class="search" class:full bind:this={box} role="search">
+<div class="search" class:full bind:this={box} role="search" style:--lift={`${fieldHeight}px`}>
 	<!-- With the panel showing, the field widens to it and the two read as
 	     one card: the field its top, the panel the rest. -->
 	<div
 		class="field"
 		class:merged={shown && !full}
+		bind:offsetHeight={fieldHeight}
 		style:left={shown && !full ? `${panelLeft}px` : undefined}
 		style:width={shown && !full ? `${panelWidth}px` : undefined}
 	>
@@ -261,34 +266,33 @@
 	{#if open && !q.trim()}
 		<div class="panel card guide" style:left={full ? undefined : `${panelLeft}px`} style:width={full ? undefined : `${panelWidth}px`} id="search-guide" aria-label="Kako se pretražuje">
 			<div class="cols">
-				<div>
-					<p class="section">Po nazivu</p>
-					<p class="hint">
-						Deo imena prodavca, stavke ili kategorije, npr. <button type="button" class="ex" onpointerdown={(e) => e.preventDefault()} onclick={() => example('čokolada')}><code>čokolada</code></button>. Velika slova i kvačice nisu važni: <code>c</code> nalazi i č i ć, <code>dj</code> nalazi đ.
-					</p>
+				<div class="col">
+					<section>
+						<p class="section">Po nazivu</p>
+						<div class="examples">
+							{@render exampleRow('čokolada', 'prodavci, stavke i kategorije s tim u imenu')}
+						</div>
+						<p class="hint">Velika slova i kvačice nisu važni: <code>c</code> nalazi i č i ć, <code>dj</code> nalazi đ.</p>
+					</section>
 
-					<p class="section">Zajedno</p>
-					<dl>
-						{#each together as [code, meaning] (code)}
-							<dt><button type="button" class="ex" onpointerdown={(e) => e.preventDefault()} onclick={() => example(code)}><code>{code}</code></button></dt>
-							<dd>{meaning}</dd>
-						{/each}
-					</dl>
+					<section>
+						<p class="section">Zajedno</p>
+						<div class="examples">
+							{#each together as [code, meaning] (code)}{@render exampleRow(code, meaning)}{/each}
+						</div>
+					</section>
 				</div>
 
-				<div>
+				<section class="col">
 					<p class="section">Po iznosu, u {viewCurrency()}</p>
-					<dl class="two">
-						{#each byAmount as [code, meaning] (code)}
-							<dt><button type="button" class="ex" onpointerdown={(e) => e.preventDefault()} onclick={() => example(code)}><code>{code}</code></button></dt>
-							<dd>{meaning}</dd>
-						{/each}
-					</dl>
+					<div class="examples">
+						{#each byAmount as [code, meaning] (code)}{@render exampleRow(code, meaning)}{/each}
+					</div>
 					<p class="hint">Iznos može i kao 3.000 ili 3.000,50. Računi u drugim valutama se porede po vrednosti u dinarima na dan računa (srednji kurs NBS).</p>
-				</div>
+				</section>
 			</div>
 
-			{#if !full}<p class="keys"><kbd>↑</kbd><kbd>↓</kbd> biranje · <kbd>Enter</kbd> otvaranje · <kbd>Esc</kbd> zatvaranje</p>{/if}
+			{#if !full}{@render keys()}{/if}
 		</div>
 	{:else if open && searchable(q)}
 		<div class="panel card" style:left={full ? undefined : `${panelLeft}px`} style:width={full ? undefined : `${panelWidth}px`}>
@@ -311,11 +315,16 @@
 							onpointerdown={(e) => e.preventDefault()}
 							onclick={() => choose(s.href)}
 						>
-							<Icon size={18} aria-hidden="true" />
+							{#if s.logo}
+								<ShopTile merchant={s.label} logo={s.logo} size={34} />
+							{:else}
+								<span class="tile"><Icon size={18} aria-hidden="true" /></span>
+							{/if}
 							<span class="text">
 								<span class="label">{s.label}</span>
 								{#if s.detail}<span class="detail">{s.detail}</span>{/if}
 							</span>
+							{#if i === activeIndex && !full}<kbd class="go" aria-hidden="true">Enter</kbd>{/if}
 						</li>
 					{/each}
 				</ul>
@@ -332,9 +341,26 @@
 			{:else}
 				<p class="note" aria-live="polite">Tražim…</p>
 			{/if}
+			{#if !full && list.length}{@render keys()}{/if}
 		</div>
 	{/if}
 </div>
+
+<!-- An example: the whole row puts its code in the field. -->
+{#snippet exampleRow(code: string, meaning: string)}
+	<button type="button" class="ex" onpointerdown={(e) => e.preventDefault()} onclick={() => example(code)}>
+		<code>{code}</code>
+		<span>{meaning}</span>
+	</button>
+{/snippet}
+
+{#snippet keys()}
+	<p class="keys">
+		<span><kbd>↑</kbd><kbd>↓</kbd> biranje</span>
+		<span><kbd>Enter</kbd> otvaranje</span>
+		<span><kbd>Esc</kbd> zatvaranje</span>
+	</p>
+{/snippet}
 
 <style>
 	.search {
@@ -365,7 +391,14 @@
 		border: 1px solid var(--border);
 		border-bottom: 0;
 		border-radius: var(--radius) var(--radius) 0 0;
-		background: var(--surface);
+		background: radial-gradient(circle var(--glow-r) at 0 0, var(--glow), transparent 60%), var(--surface);
+	}
+
+	/* The headline cards' soft glow of the accent from the corner: the
+	   field's corner, run on into the panel below it as one card. */
+	.search {
+		--glow: light-dark(color-mix(in srgb, var(--accent) 9%, transparent), color-mix(in srgb, var(--accent) 12%, transparent));
+		--glow-r: 900px;
 	}
 
 	.merged input {
@@ -461,39 +494,56 @@
 		z-index: 20;
 		border-top: 0;
 		border-radius: 0 0 var(--radius) var(--radius);
-		max-height: min(70vh, 560px);
+		max-height: min(72vh, 600px);
 		overflow-y: auto;
-		padding: 12px;
+		padding: 8px 12px 0;
+		background: radial-gradient(circle var(--glow-r) at 0 calc(-1 * var(--lift, 0px)), var(--glow), transparent 60%), var(--surface);
 		color: var(--text);
-		box-shadow: var(--shadow);
+		/* Floating over the page, as the dialogs do. */
+		box-shadow:
+			0 18px 40px rgb(0 0 0 / 20%),
+			0 2px 8px rgb(0 0 0 / 8%);
 	}
 
 	ul {
 		margin: 0;
-		padding: 0;
+		padding: 0 0 8px;
 		list-style: none;
 	}
 
+	/* Headings as in the shortcut map: small, muted, in capitals. */
 	.section {
-		padding: 10px 10px 4px;
+		margin: 0 0 8px;
 		color: var(--muted);
 		font-size: 0.75rem;
-		font-weight: 650;
+		font-weight: 600;
+		letter-spacing: 0.06em;
 		text-transform: uppercase;
-		letter-spacing: 0.04em;
+	}
+
+	li.section {
+		margin: 0;
+		padding: 14px 8px 6px;
 	}
 
 	[role='option'] {
 		display: flex;
 		align-items: center;
 		gap: 12px;
-		padding: 8px 10px;
+		padding: 8px;
 		border-radius: var(--radius-sm);
 		cursor: pointer;
 	}
 
-	[role='option'] :global(svg) {
+	/* The kind's icon on a tile, like the shop's initial in the lists. */
+	.tile {
 		flex: none;
+		display: grid;
+		place-items: center;
+		width: 34px;
+		height: 34px;
+		border-radius: 10px;
+		background: var(--surface-2);
 		color: var(--muted);
 	}
 
@@ -501,12 +551,15 @@
 		background: var(--accent-soft);
 	}
 
-	[role='option'].active :global(svg) {
+	[role='option'].active .tile {
+		background: color-mix(in srgb, var(--accent) 16%, var(--surface));
 		color: var(--accent);
 	}
 
 	.text {
 		display: grid;
+		gap: 1px;
+		flex: 1;
 		min-width: 0;
 	}
 
@@ -526,100 +579,147 @@
 		font-size: 0.85rem;
 	}
 
-	.guide {
-		padding: 6px 8px 10px;
-	}
-
-	.guide .hint {
-		margin: 0;
-		padding: 2px 10px 6px;
-		color: var(--muted);
-		font-size: 0.875rem;
+	/* Key caps, as in the shortcut map. */
+	.panel kbd {
+		position: static;
+		transform: none;
+		display: inline-block;
+		min-width: 1.9em;
+		padding: 1px 6px;
+		border: 1px solid var(--border);
+		border-bottom-width: 2px;
+		border-radius: 6px;
+		background: var(--surface);
+		color: var(--text);
+		font: inherit;
+		font-size: 0.75rem;
+		font-weight: 600;
 		line-height: 1.5;
+		text-align: center;
 	}
 
-	.guide dl {
-		display: grid;
-		grid-template-columns: max-content 1fr;
-		align-items: center;
-		gap: 2px 14px;
-		margin: 0;
-		padding: 2px 10px 6px;
-		font-size: 0.875rem;
+	.go {
+		flex: none;
+	}
+
+	.guide {
+		padding: 16px 16px 0;
 	}
 
 	/* Side by side: by name and together on the left, by amount on the
-	   right, its codes one under the other. */
+	   right. */
 	.guide .cols {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
-		gap: 0 12px;
+		gap: 20px;
+		align-items: start;
+		padding-bottom: 16px;
 	}
 
-	.guide .cols > div {
+	.guide .col {
+		display: grid;
+		gap: 20px;
 		min-width: 0;
 	}
 
-	.guide dd {
-		margin: 0;
-		color: var(--muted);
+	/* The examples: a list on its own surface, one row each, the whole
+	   row a button that fills the field. */
+	.examples {
+		display: grid;
+		border: 1px solid var(--border);
+		border-radius: var(--radius-sm);
+		background: var(--surface-2);
+		overflow: hidden;
 	}
 
 	.ex {
-		padding: 0;
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		width: 100%;
+		padding: 8px 12px;
 		border: 0;
 		background: none;
+		color: var(--muted);
 		font: inherit;
-		color: inherit;
+		font-size: 0.875rem;
+		text-align: left;
 		cursor: pointer;
 	}
 
-	.guide code {
-		display: inline-block;
-		padding: 1px 6px;
-		border-radius: 6px;
+	.ex + .ex {
+		border-top: 1px solid var(--border);
+	}
+
+	.ex:hover,
+	.ex:focus-visible {
+		background: var(--accent-soft);
+		color: var(--text);
+	}
+
+	.ex:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: -2px;
+	}
+
+	.ex code {
+		flex: none;
+		min-width: 6.5em;
+		color: var(--text);
+		font-size: 0.8125rem;
+		font-weight: 600;
+	}
+
+	.ex:hover code,
+	.ex:focus-visible code {
+		color: var(--accent);
+	}
+
+	.guide .hint {
+		margin: 8px 2px 0;
+		color: var(--muted);
+		font-size: 0.85rem;
+		line-height: 1.55;
+	}
+
+	.hint code {
+		padding: 1px 5px;
+		border-radius: 5px;
 		background: var(--surface-2);
 		color: var(--text);
 		font-size: 0.8125rem;
 	}
 
-	.ex:hover code,
-	.ex:focus-visible code {
-		background: var(--accent-soft);
-		color: var(--accent);
-	}
-
-	.ex:focus-visible {
-		outline: 2px solid var(--accent);
-		outline-offset: 2px;
-		border-radius: 6px;
-	}
-
-	.guide .keys {
-		margin: 6px 0 0;
-		padding: 8px 10px 0;
+	/* The keys, at the card's foot. */
+	.keys {
+		position: sticky;
+		bottom: 0;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px 18px;
+		margin: 0 -12px;
+		padding: 10px 16px 12px;
 		border-top: 1px solid var(--border);
+		background: var(--surface);
 		color: var(--muted);
 		font-size: 0.8125rem;
 	}
 
-	.guide .keys kbd {
-		position: static;
-		transform: none;
-		display: inline-block;
-		margin-right: 3px;
-		padding: 0 5px;
-		border: 1px solid var(--border);
-		border-radius: 5px;
-		color: var(--text);
-		font: inherit;
-		font-size: 0.75rem;
+	.guide .keys {
+		margin: 0 -16px;
+	}
+
+	.keys > span {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
 	}
 
 	.note {
 		margin: 0;
-		padding: 12px 10px;
+		padding: 18px 8px 20px;
 		color: var(--muted);
+		text-align: center;
 	}
 
 	/* The Pretraga page: the field on the page (in the card colours, as on
@@ -670,6 +770,7 @@
 
 	.full .panel {
 		position: static;
+		background: radial-gradient(circle at 0 0, var(--glow), transparent 60%), var(--surface);
 		margin-top: 12px;
 		max-height: none;
 		overflow: visible;
@@ -681,6 +782,18 @@
 	/* Fingers, not a pointer: taller rows. */
 	.full [role='option'] {
 		padding: 11px 10px;
+	}
+
+	.full .panel {
+		padding: 8px 12px;
+	}
+
+	.full .guide {
+		padding: 16px;
+	}
+
+	.full .guide .cols {
+		padding-bottom: 0;
 	}
 
 	@media (max-width: 720px) {

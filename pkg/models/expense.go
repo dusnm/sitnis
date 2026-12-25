@@ -2,6 +2,7 @@ package models
 
 import (
 	"math/big"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -66,6 +67,13 @@ type Expense struct {
 	// Plan is how the expense is paid over time; nil when it was paid
 	// at once, when it was issued.
 	Plan *Plan
+	// Bookmark is the requesting member's bookmark on the expense; nil
+	// when they haven't bookmarked it. Each member's are their own.
+	Bookmark *Bookmark
+	// Logo is the logo of the shop: a subscription charge's
+	// subscription's icon, or for a seller whose price list is in the
+	// open data catalog its logo; nil otherwise.
+	Logo *ShopLogo
 	// SubscriptionID is the subscription this expense is a charge of;
 	// invalid for any other expense, and once it is deleted.
 	SubscriptionID pgtype.UUID
@@ -178,6 +186,37 @@ type Split struct {
 	// Mode is split.ModeEqual, ModePercent or ModeAmounts.
 	Mode  string
 	Parts []SplitPart
+}
+
+// Kinds of ShopLogo.
+const (
+	// LogoShop is a price list shop's logo; ID is its catalog
+	// organization.
+	LogoShop = "shop"
+	// LogoSubscription is a subscription's icon; ID is the subscription.
+	LogoSubscription = "subscription"
+)
+
+// ShopLogo is the picture shown for an expense's shop: where it is and
+// the version stored.
+type ShopLogo struct {
+	Kind    string
+	ID      string
+	Version string
+}
+
+// ShopLogoVersion is a price list shop logo's version as clients see it.
+func ShopLogoVersion(n int) string { return strconv.Itoa(n) }
+
+// SubscriptionIconVersion is a subscription icon's version as clients see
+// it: when it was fetched.
+func SubscriptionIconVersion(fetched time.Time) string {
+	return strconv.FormatInt(fetched.UnixMilli(), 36)
+}
+
+// Bookmark marks an expense for one member to find again.
+type Bookmark struct {
+	CreatedAt time.Time
 }
 
 // SplitPart is one member's part of a split bill.
@@ -317,6 +356,10 @@ type ExpenseFilter struct {
 	Uncategorized bool
 	// Sort orders by IssuedAt (newest by default) or by Total.
 	Sort ItemSort
+	// ViewerID is the member asking: Bookmarked keeps only their
+	// bookmarked expenses.
+	ViewerID   pgtype.UUID
+	Bookmarked bool
 }
 
 // Totals is how many of a list's rows match in all, and their sums by
@@ -440,6 +483,11 @@ type ItemFilter struct {
 	// OwnerID keeps the items of one member's expenses.
 	OwnerID pgtype.UUID
 	Sort    ItemSort
+	// ViewerID is the member asking: Bookmarked keeps only the items of
+	// their bookmarked expenses, and Merchant matches their bookmarks'
+	// notes.
+	ViewerID   pgtype.UUID
+	Bookmarked bool
 }
 
 // SearchResults is what a few typed letters find in a household: the
@@ -478,6 +526,8 @@ type SearchName struct {
 	Name   string
 	Count  int
 	LastAt time.Time
+	// Logo is a merchant's shop logo, when it has one.
+	Logo *ShopLogo
 }
 
 // SearchCategory is a category with the group it is counted in.
