@@ -15,6 +15,13 @@ export interface Release {
 
 export const releases: Release[] = [
 	{
+		version: '1.10.1',
+		date: '2026-12-25',
+		highlights: [
+			'Za administratore servera: nova kartica Rezervne kopije u Administraciji pokazuje kada je napravljena poslednja kopija baze i fotografija, na serveru i van njega, koliko zauzimaju i koje kopije postoje; Pregled upozorava kada kopija ne uspe ili je nema duže od 36 sati.'
+		]
+	},
+	{
 		version: '1.10.0',
 		date: '2026-12-25',
 		highlights: [
