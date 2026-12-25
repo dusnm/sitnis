@@ -28,8 +28,8 @@ release you deploy. Unpack the release's `docker/prod` and
 
 ```sh
 sudo mkdir -p /usr/local/docker/sitnis && cd /usr/local/docker/sitnis
-curl -fsSL https://github.com/dusnm/sitnis/archive/refs/tags/v1.9.0.tar.gz |
-  sudo tar -xz --strip-components=2 sitnis-1.9.0/docker/prod sitnis-1.9.0/docker/provision
+curl -fsSL https://github.com/dusnm/sitnis/archive/refs/tags/v1.9.1.tar.gz |
+  sudo tar -xz --strip-components=2 sitnis-1.9.1/docker/prod sitnis-1.9.1/docker/provision
 ```
 
 The commands below run in `/usr/local/docker/sitnis`. Any other directory
@@ -66,7 +66,7 @@ the two keys base64:
 | `POWERSYNC_DB_PASSWORD` | A password for the replication role PowerSync (mobile sync) will use. The role is created now, even before PowerSync is deployed. | hex |
 | `APP_SIGNING_KEY` | Signs session tokens. Changing it signs everyone out. | base64 |
 | `APP_TOTP_KEY` | Encrypts two-factor secrets. **Losing it disables everyone's two-factor sign-in**: keep a copy somewhere other than the database backups. | base64 |
-| `SITNIS_VERSION` | The release to run, e.g. `1.9.0`. Leaving it unset means `latest`. | |
+| `SITNIS_VERSION` | The release to run, e.g. `1.9.1`. Leaving it unset means `latest`. | |
 
 ```sh
 head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n'; echo   # hex
@@ -303,8 +303,8 @@ the new release, then upgrade with it as usual:
 
 ```sh
 cd /usr/local/docker/sitnis
-curl -fsSL https://github.com/dusnm/sitnis/archive/refs/tags/v1.9.0.tar.gz |
-  sudo tar -xz --strip-components=2 sitnis-1.9.0/docker/prod/sitnisctl
+curl -fsSL https://github.com/dusnm/sitnis/archive/refs/tags/v1.9.1.tar.gz |
+  sudo tar -xz --strip-components=2 sitnis-1.9.1/docker/prod/sitnisctl
 sudo prod/sitnisctl upgrade
 ```
 

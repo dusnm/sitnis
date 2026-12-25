@@ -15,6 +15,16 @@ export interface Release {
 
 export const releases: Release[] = [
 	{
+		version: '1.9.1',
+		date: '2026-12-25',
+		highlights: [
+			'Trošak možete poslati nekome iz domaćinstva: dugme Podeli na računu šalje njegov link, koji se na Androidu otvara u instaliranoj aplikaciji, a drugde u pregledaču.',
+			'Deljenje računa na članove sada se zove raspodela: „Raspodeli račun“.',
+			'Štampanje fiskalnog računa radi i na iPhoneu i iPadu: otvara se meni za deljenje, a u njemu Štampaj.',
+			'Iznos u stranoj valuti više ne izlazi preko ivice računa na telefonu, a raspodela i plan otplate imaju više prostora.'
+		]
+	},
+	{
 		version: '1.9.0',
 		date: '2026-12-24',
 		highlights: [

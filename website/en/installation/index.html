@@ -91,8 +91,8 @@
 					install (see the list on <a href="https://github.com/dusnm/sitnis/releases">GitHub</a>):
 				</p>
 				<pre><code>sudo mkdir -p /usr/local/docker/sitnis &amp;&amp; cd /usr/local/docker/sitnis
-curl -fsSL https://github.com/dusnm/sitnis/archive/refs/tags/v1.9.0.tar.gz |
-  sudo tar -xz --strip-components=2 sitnis-1.9.0/docker/prod sitnis-1.9.0/docker/provision</code></pre>
+curl -fsSL https://github.com/dusnm/sitnis/archive/refs/tags/v1.9.1.tar.gz |
+  sudo tar -xz --strip-components=2 sitnis-1.9.1/docker/prod sitnis-1.9.1/docker/provision</code></pre>
 
 				<h3>2. Install</h3>
 				<pre><code>sudo prod/sitnisctl install --domain sitnis.example.rs</code></pre>
@@ -143,10 +143,10 @@ echo "$DB_PASSWORD"   # you need it for APP_DATABASE_URL</code></pre>
 
 				<h3>2. Build the program</h3>
 				<p>You need Go 1.26 and Node.js 22:</p>
-				<pre><code>git clone --branch v1.9.0 https://github.com/dusnm/sitnis.git
+				<pre><code>git clone --branch v1.9.1 https://github.com/dusnm/sitnis.git
 cd sitnis
 (cd ui &amp;&amp; npm ci &amp;&amp; npm run build)
-CGO_ENABLED=0 go build -ldflags="-s -w -X main.version=v1.9.0" -o sitnis ./main.go</code></pre>
+CGO_ENABLED=0 go build -ldflags="-s -w -X main.version=v1.9.1" -o sitnis ./main.go</code></pre>
 
 				<h3>3. The database schema</h3>
 				<p>
