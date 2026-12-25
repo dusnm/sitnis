@@ -102,6 +102,10 @@ Optional settings:
   five of up to 10 MB, none older than 14 days), for the admin page's
   **Dnevnik** and **Revizija**; default `/var/log/sitnis`, on the `logs`
   volume, which backups leave out. Empty keeps both in Docker's log only.
+- `APP_BACKUP_REPORT`: the report of the [backups](#backups) that
+  `sitnisctl` writes after each one, for the admin page's **Rezervne
+  kopije**; default `/var/lib/sitnis-backups/report.json`, on the
+  `backups` volume, which the app only reads. Empty hides the report.
 - `APP_PRICE_REFRESH`: `off` disables the nightly retail price-list
   download; default `on`.
 - `APP_TRUSTED_PROXIES`: by default, trusts NGINX reaching the app through
@@ -400,6 +404,17 @@ On a new server, run `install` with the old `prod/.env`, and copy
 the local repository, get `backups/borg` back from BorgBase with `borg`,
 or restore with `--borgbase`. After restoring an older backup, users who
 deleted their account since are back: delete them again, and tell them.
+
+**Watching them.** After each backup `sitnisctl` writes a report into
+the `backups` volume: for each repository, whether the backup worked,
+its archives, and the newest one's sizes, from `borg list` and `borg
+info`. The report has no passphrase, key or BorgBase address, and the
+app can't open the repositories. Administrators see it in
+**Administracija → Rezervne kopije**, and **Pregled** says when a backup
+failed, a repository can't be read, or the newest backup is more than 36
+hours old. `sudo prod/sitnisctl backup-report` rewrites the report
+without making a backup, e.g. right after upgrading to a release that
+brings it.
 
 ### Backups by hand
 

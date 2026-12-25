@@ -140,6 +140,55 @@
                 }
             }
         },
+        "/api/v1/admin/backups": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The server's borg backups of the database and stored files, as sitnisctl last reported them (APP_BACKUP_REPORT): for the local and the offsite repository, how the last run went, its archives, newest first, the newest one's sizes and the repository's. Names, times and sizes only; available is false when there is no report. Administrators only.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Admin: backups",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AdminBackups"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "403": {
+                        "description": "Not an administrator (code admin_only)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/admin/email": {
             "get": {
                 "security": [
@@ -6719,6 +6768,142 @@
                 }
             }
         },
+        "AdminBackupArchive": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "example": "daily-2026-12-25T03-30-10"
+                },
+                "start": {
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "tag": {
+                    "description": "Tag is why it was made: daily (the timer), pre-upgrade-X.Y.Z\n(before an upgrade), or another sitnisctl backup --tag.",
+                    "type": "string",
+                    "example": "daily"
+                }
+            }
+        },
+        "AdminBackupLatest": {
+            "type": "object",
+            "properties": {
+                "added_bytes": {
+                    "type": "integer"
+                },
+                "compressed_bytes": {
+                    "type": "integer"
+                },
+                "duration_seconds": {
+                    "type": "number"
+                },
+                "end": {
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "files": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "original_bytes": {
+                    "description": "OriginalBytes is the database dump and stored files; CompressedBytes\nthem compressed; AddedBytes what this archive alone added to the\nrepository.",
+                    "type": "integer"
+                },
+                "start": {
+                    "type": "string",
+                    "format": "date-time"
+                }
+            }
+        },
+        "AdminBackupProblem": {
+            "type": "object",
+            "properties": {
+                "problem": {
+                    "type": "string",
+                    "enum": [
+                        "unreadable",
+                        "failed",
+                        "none",
+                        "stale"
+                    ]
+                },
+                "repository": {
+                    "type": "string",
+                    "enum": [
+                        "local",
+                        "offsite"
+                    ]
+                }
+            }
+        },
+        "AdminBackupRepository": {
+            "type": "object",
+            "properties": {
+                "archives": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/AdminBackupArchive"
+                    }
+                },
+                "latest": {
+                    "$ref": "#/definitions/AdminBackupLatest"
+                },
+                "name": {
+                    "type": "string",
+                    "enum": [
+                        "local",
+                        "offsite"
+                    ]
+                },
+                "outcome": {
+                    "description": "Outcome is how the run that wrote the report went here; empty when\nit only reported (sitnisctl backup-report).",
+                    "type": "string",
+                    "enum": [
+                        "ok",
+                        "failed"
+                    ]
+                },
+                "readable": {
+                    "description": "Readable is false when borg couldn't list it; Archives is empty\nthen.",
+                    "type": "boolean"
+                },
+                "stored_bytes": {
+                    "description": "StoredBytes is what the repository takes on disk, compressed and\ndeduplicated; TotalBytes what its archives hold uncompressed. 0\nwhen unknown.",
+                    "type": "integer"
+                },
+                "total_bytes": {
+                    "type": "integer"
+                }
+            }
+        },
+        "AdminBackups": {
+            "type": "object",
+            "properties": {
+                "available": {
+                    "description": "Available is false when there is no report (backups aren't set up,\nor the server isn't told where the report is).",
+                    "type": "boolean"
+                },
+                "keep_within": {
+                    "description": "KeepWithin is how long backups are kept, e.g. 30d.",
+                    "type": "string",
+                    "example": "30d"
+                },
+                "repositories": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/AdminBackupRepository"
+                    }
+                },
+                "written_at": {
+                    "description": "WrittenAt is when sitnisctl wrote the report.",
+                    "type": "string",
+                    "format": "date-time"
+                }
+            }
+        },
         "AdminCacheStats": {
             "type": "object",
             "properties": {
@@ -7182,6 +7367,13 @@
         "AdminOverview": {
             "type": "object",
             "properties": {
+                "backup_problems": {
+                    "description": "BackupProblems are the backup repositories in trouble.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/AdminBackupProblem"
+                    }
+                },
                 "cache": {
                     "type": "array",
                     "items": {

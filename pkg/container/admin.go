@@ -33,10 +33,11 @@ func (c *Container) AdminService() *adminsvc.Service {
 				MonthlyReports: cfg.MonthlyReports, Cache: cfg.Cache.Entries > 0 && cfg.Cache.TTL > 0,
 				LogFile: logDir != "",
 			},
-			LogDir:   logDir,
-			AuditDir: c.AuditDir(),
-			Version:  c.res.Version,
-			Started:  c.started,
+			LogDir:       logDir,
+			AuditDir:     c.AuditDir(),
+			BackupReport: cfg.BackupReport,
+			Version:      c.res.Version,
+			Started:      c.started,
 		})
 	})
 
@@ -92,6 +93,9 @@ func (c *Container) AdminRunJobHandler() sienna.HandlerFunc { return c.adminHand
 
 // AdminAuditHandler handles GET /api/v1/admin/audit.
 func (c *Container) AdminAuditHandler() sienna.HandlerFunc { return c.adminHandlers().Audit() }
+
+// AdminBackupsHandler handles GET /api/v1/admin/backups.
+func (c *Container) AdminBackupsHandler() sienna.HandlerFunc { return c.adminHandlers().Backups() }
 
 // AdminLogsHandler handles GET /api/v1/admin/logs.
 func (c *Container) AdminLogsHandler() sienna.HandlerFunc { return c.adminHandlers().Logs() }

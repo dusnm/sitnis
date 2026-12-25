@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"sitnis/pkg/backups"
 	"sitnis/pkg/cache"
 	"sitnis/pkg/jobs"
 	"sitnis/pkg/logfile"
@@ -27,6 +28,10 @@ var (
 	ErrNoLog = errors.New("admin: the log file isn't written")
 	// ErrNoAudit means the server doesn't write the audit log file.
 	ErrNoAudit = errors.New("admin: the audit log file isn't written")
+	// ErrNoBackups means there's no report of the backups: the server
+	// isn't told where it is (APP_BACKUP_REPORT), or sitnisctl hasn't
+	// written it.
+	ErrNoBackups = errors.New("admin: no backup report")
 	// ErrUnknownJob means no job has the name.
 	ErrUnknownJob = errors.New("admin: unknown job")
 	// ErrJobNotRunnable means the job can't be started by hand.
@@ -70,7 +75,10 @@ type Deps struct {
 	// AuditDir is where the audit log file is; empty when it isn't
 	// written.
 	AuditDir string
-	Version  string
+	// BackupReport is the file sitnisctl reports the backups in; empty
+	// when the server isn't told.
+	BackupReport string
+	Version      string
 	// Started is when the server started.
 	Started time.Time
 	Now     func() time.Time
@@ -108,6 +116,14 @@ type Overview struct {
 	Cache    []cache.Stats
 	// FailedJobs are the jobs whose last run failed.
 	FailedJobs []string
+	// BackupProblems are the backup repositories in trouble (see
+	// backups.Repository.Problem); none when backups aren't reported.
+	BackupProblems []BackupProblem
+}
+
+// BackupProblem is a backup repository in trouble.
+type BackupProblem struct {
+	Repository, Problem string
 }
 
 // Overview reads the overview.
@@ -140,6 +156,16 @@ func (s *Service) Overview(ctx context.Context) (Overview, error) {
 	for _, j := range Catalog {
 		if st := s.d.Jobs.State(j.Name); st.LastError != "" && !st.Running {
 			o.FailedJobs = append(o.FailedJobs, j.Name)
+		}
+	}
+
+	// The report is a small file; one that can't be read is the backups
+	// tab's to show.
+	if r, err := s.Backups(); err == nil {
+		for _, repo := range r.Repositories {
+			if p := repo.Problem(now); p != "" {
+				o.BackupProblems = append(o.BackupProblems, BackupProblem{Repository: repo.Name, Problem: p})
+			}
 		}
 	}
 
@@ -284,6 +310,20 @@ func (s *Service) RunJob(name string) error {
 	default:
 		return err
 	}
+}
+
+// Backups reads the report of the server's backups.
+func (s *Service) Backups() (backups.Report, error) {
+	if s.d.BackupReport == "" {
+		return backups.Report{}, ErrNoBackups
+	}
+
+	r, err := backups.Read(s.d.BackupReport, time.Local)
+	if errors.Is(err, backups.ErrNoReport) {
+		return backups.Report{}, ErrNoBackups
+	}
+
+	return r, err
 }
 
 // Logs reads the log file.

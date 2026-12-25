@@ -15,6 +15,7 @@ import (
 	"github.com/dusnm/sienna/audit"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"sitnis/pkg/backups"
 	"sitnis/pkg/dto"
 	dtoadmin "sitnis/pkg/dto/admin"
 	"sitnis/pkg/handlers/handlererrors"
@@ -38,6 +39,7 @@ type Service interface {
 	Jobs(ctx context.Context) ([]adminsvc.Job, adminrepo.JobFacts, error)
 	RunJob(name string) error
 	Logs(q logfile.Query) (logfile.Page, error)
+	Backups() (backups.Report, error)
 	Audit(ctx context.Context, q adminsvc.AuditQuery) (adminsvc.AuditPage, error)
 	Memory() adminsvc.Memory
 }
@@ -402,6 +404,32 @@ func (h Handlers) Logs() sienna.HandlerFunc {
 		}
 
 		return sienna.OK(w, dtoadmin.FromLogs(p))
+	}
+}
+
+// Backups handles GET /api/v1/admin/backups.
+//
+//	@Summary		Admin: backups
+//	@Description	The server's borg backups of the database and stored files, as sitnisctl last reported them (APP_BACKUP_REPORT): for the local and the offsite repository, how the last run went, its archives, newest first, the newest one's sizes and the repository's. Names, times and sizes only; available is false when there is no report. Administrators only.
+//	@Tags			admin
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Success		200	{object}	apidoc.Envelope{data=dtoadmin.Backups}
+//	@Failure		401	{object}	apidoc.Problem	"Not signed in"
+//	@Failure		403	{object}	apidoc.Problem	"Not an administrator (code admin_only)"
+//	@Router			/api/v1/admin/backups [get]
+func (h Handlers) Backups() sienna.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		rep, err := h.Svc.Backups()
+		if errors.Is(err, adminsvc.ErrNoBackups) {
+			return sienna.OK(w, dtoadmin.Backups{Repositories: []dtoadmin.BackupRepository{}})
+		}
+
+		if err != nil {
+			return handlererrors.Map(err)
+		}
+
+		return sienna.OK(w, dtoadmin.FromBackups(rep))
 	}
 }
 

@@ -2,10 +2,12 @@
 package admin
 
 import (
+	"regexp"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"sitnis/pkg/backups"
 	"sitnis/pkg/dto"
 	"sitnis/pkg/jobs"
 	"sitnis/pkg/logfile"
@@ -104,7 +106,17 @@ type Overview struct {
 	Counts    Counts       `json:"counts"`
 	Cache     []CacheStats `json:"cache"`
 	FailedJob []string     `json:"failed_jobs"`
+	// BackupProblems are the backup repositories in trouble.
+	BackupProblems []BackupProblem `json:"backup_problems"`
 } //	@name	AdminOverview
+
+// BackupProblem is a backup repository in trouble: unreadable (borg
+// couldn't list it), failed (the last backup failed), none (no backups)
+// or stale (the newest is more than 36 hours old).
+type BackupProblem struct {
+	Repository string `json:"repository" enums:"local,offsite"`
+	Problem    string `json:"problem" enums:"unreadable,failed,none,stale"`
+} //	@name	AdminBackupProblem
 
 // FromOverview converts the overview.
 func FromOverview(o adminsvc.Overview) Overview {
@@ -120,8 +132,13 @@ func FromOverview(o adminsvc.Overview) Overview {
 			MailQueued: c.MailQueued, MailFailed: c.MailFailed, MailSent: c.MailSent,
 			ExportsStuck: c.ExportsStuck, ExportsFailed: c.ExportsFailed,
 		},
-		Cache:     make([]CacheStats, 0, len(o.Cache)),
-		FailedJob: append([]string{}, o.FailedJobs...),
+		Cache:          make([]CacheStats, 0, len(o.Cache)),
+		FailedJob:      append([]string{}, o.FailedJobs...),
+		BackupProblems: make([]BackupProblem, 0, len(o.BackupProblems)),
+	}
+
+	for _, p := range o.BackupProblems {
+		out.BackupProblems = append(out.BackupProblems, BackupProblem{Repository: p.Repository, Problem: p.Problem})
 	}
 
 	for _, s := range o.Cache {
@@ -448,6 +465,103 @@ func FromLogs(p logfile.Page) Logs {
 
 	if p.More && len(p.Records) > 0 {
 		out.Before = p.Records[len(p.Records)-1].Time.UTC().Format(time.RFC3339Nano)
+	}
+
+	return out
+}
+
+// BackupArchive is one backup.
+type BackupArchive struct {
+	Name  string `json:"name" example:"daily-2026-12-25T03-30-10"`
+	Start string `json:"start" format:"date-time"`
+	// Tag is why it was made: daily (the timer), pre-upgrade-X.Y.Z
+	// (before an upgrade), or another sitnisctl backup --tag.
+	Tag string `json:"tag" example:"daily"`
+} //	@name	AdminBackupArchive
+
+// BackupLatest is the newest archive's details.
+type BackupLatest struct {
+	Name            string  `json:"name"`
+	Start           string  `json:"start" format:"date-time"`
+	End             string  `json:"end,omitempty" format:"date-time"`
+	DurationSeconds float64 `json:"duration_seconds"`
+	// OriginalBytes is the database dump and stored files; CompressedBytes
+	// them compressed; AddedBytes what this archive alone added to the
+	// repository.
+	OriginalBytes   int64 `json:"original_bytes"`
+	CompressedBytes int64 `json:"compressed_bytes"`
+	AddedBytes      int64 `json:"added_bytes"`
+	Files           int64 `json:"files"`
+} //	@name	AdminBackupLatest
+
+// BackupRepository is one borg repository.
+type BackupRepository struct {
+	Name string `json:"name" enums:"local,offsite"`
+	// Outcome is how the run that wrote the report went here; empty when
+	// it only reported (sitnisctl backup-report).
+	Outcome string `json:"outcome,omitempty" enums:"ok,failed"`
+	// Readable is false when borg couldn't list it; Archives is empty
+	// then.
+	Readable bool `json:"readable"`
+	// StoredBytes is what the repository takes on disk, compressed and
+	// deduplicated; TotalBytes what its archives hold uncompressed. 0
+	// when unknown.
+	StoredBytes int64           `json:"stored_bytes"`
+	TotalBytes  int64           `json:"total_bytes"`
+	Latest      *BackupLatest   `json:"latest,omitempty"`
+	Archives    []BackupArchive `json:"archives"`
+} //	@name	AdminBackupRepository
+
+// Backups is GET /api/v1/admin/backups.
+type Backups struct {
+	// Available is false when there is no report (backups aren't set up,
+	// or the server isn't told where the report is).
+	Available bool `json:"available"`
+	// WrittenAt is when sitnisctl wrote the report.
+	WrittenAt string `json:"written_at,omitempty" format:"date-time"`
+	// KeepWithin is how long backups are kept, e.g. 30d.
+	KeepWithin   string             `json:"keep_within,omitempty" example:"30d"`
+	Repositories []BackupRepository `json:"repositories"`
+} //	@name	AdminBackups
+
+// archiveTag is the part of an archive's name before its date
+// (daily-2026-12-25T03-30-10 → daily).
+var archiveDate = regexp.MustCompile(`-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}$`)
+
+func archiveTag(name string) string {
+	if loc := archiveDate.FindStringIndex(name); loc != nil && loc[0] > 0 {
+		return name[:loc[0]]
+	}
+
+	return name
+}
+
+// FromBackups converts the backups' report.
+func FromBackups(r backups.Report) Backups {
+	out := Backups{
+		Available: true, WrittenAt: timeOf(r.WrittenAt), KeepWithin: r.KeepWithin,
+		Repositories: make([]BackupRepository, 0, len(r.Repositories)),
+	}
+
+	for _, repo := range r.Repositories {
+		br := BackupRepository{
+			Name: repo.Name, Outcome: repo.Outcome, Readable: repo.Readable,
+			StoredBytes: repo.StoredSize, TotalBytes: repo.TotalSize,
+			Archives: make([]BackupArchive, 0, len(repo.Archives)),
+		}
+
+		for _, a := range repo.Archives {
+			br.Archives = append(br.Archives, BackupArchive{Name: a.Name, Start: timeOf(a.Start), Tag: archiveTag(a.Name)})
+		}
+
+		if l := repo.Latest; l != nil {
+			br.Latest = &BackupLatest{
+				Name: l.Name, Start: timeOf(l.Start), End: timeOf(l.End), DurationSeconds: l.Duration.Seconds(),
+				OriginalBytes: l.OriginalSize, CompressedBytes: l.CompressedSize, AddedBytes: l.DeduplicatedSize, Files: l.Files,
+			}
+		}
+
+		out.Repositories = append(out.Repositories, br)
 	}
 
 	return out

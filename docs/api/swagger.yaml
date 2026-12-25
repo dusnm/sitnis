@@ -73,6 +73,116 @@ definitions:
       name:
         type: string
     type: object
+  AdminBackupArchive:
+    properties:
+      name:
+        example: daily-2026-12-25T03-30-10
+        type: string
+      start:
+        format: date-time
+        type: string
+      tag:
+        description: |-
+          Tag is why it was made: daily (the timer), pre-upgrade-X.Y.Z
+          (before an upgrade), or another sitnisctl backup --tag.
+        example: daily
+        type: string
+    type: object
+  AdminBackupLatest:
+    properties:
+      added_bytes:
+        type: integer
+      compressed_bytes:
+        type: integer
+      duration_seconds:
+        type: number
+      end:
+        format: date-time
+        type: string
+      files:
+        type: integer
+      name:
+        type: string
+      original_bytes:
+        description: |-
+          OriginalBytes is the database dump and stored files; CompressedBytes
+          them compressed; AddedBytes what this archive alone added to the
+          repository.
+        type: integer
+      start:
+        format: date-time
+        type: string
+    type: object
+  AdminBackupProblem:
+    properties:
+      problem:
+        enum:
+        - unreadable
+        - failed
+        - none
+        - stale
+        type: string
+      repository:
+        enum:
+        - local
+        - offsite
+        type: string
+    type: object
+  AdminBackupRepository:
+    properties:
+      archives:
+        items:
+          $ref: '#/definitions/AdminBackupArchive'
+        type: array
+      latest:
+        $ref: '#/definitions/AdminBackupLatest'
+      name:
+        enum:
+        - local
+        - offsite
+        type: string
+      outcome:
+        description: |-
+          Outcome is how the run that wrote the report went here; empty when
+          it only reported (sitnisctl backup-report).
+        enum:
+        - ok
+        - failed
+        type: string
+      readable:
+        description: |-
+          Readable is false when borg couldn't list it; Archives is empty
+          then.
+        type: boolean
+      stored_bytes:
+        description: |-
+          StoredBytes is what the repository takes on disk, compressed and
+          deduplicated; TotalBytes what its archives hold uncompressed. 0
+          when unknown.
+        type: integer
+      total_bytes:
+        type: integer
+    type: object
+  AdminBackups:
+    properties:
+      available:
+        description: |-
+          Available is false when there is no report (backups aren't set up,
+          or the server isn't told where the report is).
+        type: boolean
+      keep_within:
+        description: KeepWithin is how long backups are kept, e.g. 30d.
+        example: 30d
+        type: string
+      repositories:
+        items:
+          $ref: '#/definitions/AdminBackupRepository'
+        type: array
+      written_at:
+        description: WrittenAt is when sitnisctl wrote the report.
+        format: date-time
+        type: string
+    type: object
   AdminCacheStats:
     properties:
       entries:
@@ -409,6 +519,11 @@ definitions:
     type: object
   AdminOverview:
     properties:
+      backup_problems:
+        description: BackupProblems are the backup repositories in trouble.
+        items:
+          $ref: '#/definitions/AdminBackupProblem'
+        type: array
       cache:
         items:
           $ref: '#/definitions/AdminCacheStats'
@@ -3182,6 +3297,38 @@ paths:
       security:
       - BearerAuth: []
       summary: 'Admin: the audit log'
+      tags:
+      - admin
+  /api/v1/admin/backups:
+    get:
+      description: 'The server''s borg backups of the database and stored files, as
+        sitnisctl last reported them (APP_BACKUP_REPORT): for the local and the offsite
+        repository, how the last run went, its archives, newest first, the newest
+        one''s sizes and the repository''s. Names, times and sizes only; available
+        is false when there is no report. Administrators only.'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdminBackups'
+              type: object
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "403":
+          description: Not an administrator (code admin_only)
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: 'Admin: backups'
       tags:
       - admin
   /api/v1/admin/email:

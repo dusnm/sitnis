@@ -68,6 +68,9 @@ services:
       # container (5 of up to 10 MB, none older than 14 days), for the
       # admin page; empty to keep it in Docker's log only.
       APP_LOG_DIR: ${APP_LOG_DIR-/var/log/sitnis}
+      # The report sitnisctl writes after each backup, for the admin page;
+      # empty to hide it.
+      APP_BACKUP_REPORT: ${APP_BACKUP_REPORT-/var/lib/sitnis-backups/report.json}
       APP_DATABASE_URL: postgres://sitnis:${POSTGRES_PASSWORD}@db:5432/sitnis?sslmode=disable
       APP_SIGNING_KEY: ${APP_SIGNING_KEY:?set APP_SIGNING_KEY in docker/prod/.env}
       APP_TOTP_KEY: ${APP_TOTP_KEY:?set APP_TOTP_KEY in docker/prod/.env}
@@ -109,8 +112,12 @@ services:
       - storage:/var/lib/sitnis
       # The application log's files (APP_LOG_DIR); not backed up.
       - logs:/var/log/sitnis
+      # The backups' report (APP_BACKUP_REPORT), written by sitnisctl on
+      # the host; the app only reads it.
+      - backups:/var/lib/sitnis-backups:ro
 
 volumes:
   pgdata:
   storage:
   logs:
+  backups:

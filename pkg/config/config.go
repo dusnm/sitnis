@@ -33,6 +33,7 @@ const (
 	EnvTrustedOrigins  = "APP_TRUSTED_ORIGINS"
 	EnvLogLevel        = "APP_LOG_LEVEL"
 	EnvLogDir          = "APP_LOG_DIR"
+	EnvBackupReport    = "APP_BACKUP_REPORT"
 	EnvRequestIDHeader = "APP_REQUEST_ID_HEADER"
 	EnvDatabaseURL     = "APP_DATABASE_URL"
 	EnvSigningKey      = "APP_SIGNING_KEY"
@@ -95,7 +96,11 @@ type Config struct {
 	// LogDir (APP_LOG_DIR), when set, is where the application log is
 	// also written, in rotated files the admin page reads (see
 	// pkg/logfile); the log still goes to stderr. Empty: stderr only.
-	LogDir          string
+	LogDir string
+	// BackupReport (APP_BACKUP_REPORT), when set, is the report of the
+	// server's borg backups that sitnisctl writes after each one (see
+	// pkg/backups), for the admin page. Empty: the page shows none.
+	BackupReport    string
 	RequestIDHeader string
 
 	// DatabaseURL is the Postgres connection string, e.g.
@@ -296,6 +301,7 @@ func New() (*Config, error) {
 	}
 
 	cfg.LogDir = strings.TrimSpace(os.Getenv(EnvLogDir))
+	cfg.BackupReport = strings.TrimSpace(os.Getenv(EnvBackupReport))
 
 	cfg.SigningKey, err = cfg.secret(EnvSigningKey, "session tokens stop working after a restart")
 	if err != nil {

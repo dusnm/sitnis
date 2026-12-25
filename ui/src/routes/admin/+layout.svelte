@@ -15,6 +15,7 @@
 		{ id: 'invites', href: '/admin/invites', label: 'Pozivnice' },
 		{ id: 'delivery', href: '/admin/delivery', label: 'Pošta' },
 		{ id: 'jobs', href: '/admin/jobs', label: 'Poslovi' },
+		{ id: 'backups', href: '/admin/backups', label: 'Rezervne kopije' },
 		{ id: 'logs', href: '/admin/logs', label: 'Dnevnik' },
 		{ id: 'audit', href: '/admin/audit', label: 'Revizija' }
 	];
@@ -43,7 +44,7 @@
 {/if}
 
 <style>
-	/* Seven tabs don't fit a phone: they scroll sideways, each as wide as
+	/* Eight tabs don't fit a phone: they scroll sideways, each as wide as
 	   its label, instead of widening the page. */
 	@media (max-width: 720px) {
 		.admin :global(nav.switch.big) {

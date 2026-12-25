@@ -30,6 +30,9 @@ HEALTH_TIMEOUT=180
 # The volume of profile photos, reports and exports (Compose's project
 # name, sitnis, and the volume's).
 STORAGE_VOLUME=sitnis_storage
+# The volume the backups' report goes in, for the app's admin page, which
+# mounts it read-only (APP_BACKUP_REPORT).
+REPORT_VOLUME=sitnis_backups
 # shellcheck source=/dev/null
 [ -f "$CONF_FILE" ] && . "$CONF_FILE"
 
@@ -239,6 +242,54 @@ borg_compact() {
 	borg compact "$1" 2>/dev/null || log "note: couldn't compact $1 (append-only?); its server-side compaction frees the space"
 }
 
+# repo_label REPO: local or offsite, as the report names it; BorgBase's
+# address stays out of the report.
+repo_label() { if [ "$1" = "$BORG_LOCAL_REPO" ]; then echo local; else echo offsite; fi; }
+
+# json_or_null CMD...: the command's JSON, or null when it fails.
+json_or_null() {
+	if json=$("$@" 2>/dev/null) && [ -n "$json" ]; then printf '%s' "$json"; else printf null; fi
+}
+
+# write_report [LABEL:ok|failed ...]: writes the backups' report into the
+# REPORT_VOLUME for the admin page: per repository, how this run went
+# there (when there was one), borg list --json and the newest archive's
+# borg info --json. Names, times and sizes; no passphrase, key or
+# address. Fails (and the caller carries on) when the volume isn't there
+# yet: docker compose up makes it.
+write_report() {
+	if ! dir=$(docker volume inspect -f '{{.Mountpoint}}' "$REPORT_VOLUME" 2>/dev/null) || [ -z "$dir" ]; then
+		log "note: no $REPORT_VOLUME volume yet (docker compose up makes it), so no backup report"
+		return 1
+	fi
+
+	tmp=$dir/.report.json.tmp
+	if {
+		printf '{"written_at":"%s","keep_within":"%s","repositories":[' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$BORG_KEEP_WITHIN"
+		sep=
+		for repo in $(borg_repos); do
+			label=$(repo_label "$repo")
+			outcome=
+			for o in ${1:-}; do
+				case $o in "$label":*) outcome=${o#*:} ;; esac
+			done
+			printf '%s{"name":"%s","outcome":"%s","list":' "$sep" "$label" "$outcome"
+			json_or_null borg list --json "$repo"
+			printf ',"info":'
+			json_or_null borg info --json --last 1 "$repo"
+			printf '}'
+			sep=,
+		done
+		printf ']}\n'
+	} > "$tmp" && chmod 644 "$tmp" && mv "$tmp" "$dir/report.json"; then
+		return 0
+	fi
+
+	rm -f "$tmp"
+	log "note: couldn't write the backup report in $dir"
+	return 1
+}
+
 cmd_backup() {
 	need_root
 	need borg
@@ -256,20 +307,33 @@ cmd_backup() {
 	name="$tag-$(date +%Y-%m-%dT%H-%M-%S)"
 
 	rc=0
+	outcomes=
 	for repo in $(borg_repos); do
 		if (cd "$work" &&
 			borg create --compression zstd "$repo::$name" sitnis.sql storage &&
 			borg prune --keep-within "$BORG_KEEP_WITHIN" "$repo"); then
 			log "backed up to $repo::$name"
 			borg_compact "$repo"
+			outcomes="$outcomes $(repo_label "$repo"):ok"
 		else
 			log "backing up to $repo failed"
+			outcomes="$outcomes $(repo_label "$repo"):failed"
 			rc=1
 		fi
 	done
 	umount "$work/storage"
 	rm -rf "$work"
+	# The report never fails the backup.
+	write_report "$outcomes" || true
 	return $rc
+}
+
+cmd_backup_report() {
+	need_root
+	need borg
+	[ "${SITNIS_LOCKED:-}" = 1 ] || lock
+	borg_env
+	write_report && log "wrote the backup report for the admin page"
 }
 
 cmd_backups() {
@@ -551,6 +615,7 @@ usage() {
 		                           last upgrade
 		  backup [--tag T]         back up the database and stored files with borg
 		  backups                  list the backups
+		  backup-report            rewrite the backups' report for the admin page
 		  restore [--borgbase] A   restore backup A (the app stops meanwhile)
 		  borg-init [--borgbase R] make the encrypted borg repository (and BorgBase's)
 		  timers                   install the daily backup timer (systemd)
@@ -570,6 +635,7 @@ upgrade) cmd_upgrade "$@" ;;
 rollback) cmd_rollback ;;
 backup) cmd_backup "$@" ;;
 backups) cmd_backups ;;
+backup-report) cmd_backup_report ;;
 restore) cmd_restore "$@" ;;
 borg-init) cmd_borg_init "$@" ;;
 timers) cmd_timers ;;

@@ -54,6 +54,8 @@ export interface Overview {
 	counts: AdminCounts;
 	cache: CacheStats[];
 	failed_jobs: string[];
+	/** Backup repositories in trouble. */
+	backup_problems: { repository: 'local' | 'offsite'; problem: 'unreadable' | 'failed' | 'none' | 'stale' }[];
 }
 
 export interface AdminUser {
@@ -205,6 +207,80 @@ export const retryAllMail = () => post<{ queued: number }>('/admin/email/retry')
 export const loadPush = () => get<Push>('/admin/push').then((r) => r.data);
 export const loadJobs = () => get<Jobs>('/admin/jobs').then((r) => r.data);
 export const runJob = (name: JobName) => post<void>(`/admin/jobs/${name}/run`);
+
+export interface BackupArchive {
+	name: string;
+	start: string;
+	/** daily, pre-upgrade-X.Y.Z, or another tag. */
+	tag: string;
+}
+
+export interface BackupRepository {
+	name: 'local' | 'offsite';
+	outcome?: 'ok' | 'failed';
+	readable: boolean;
+	stored_bytes: number;
+	total_bytes: number;
+	latest?: {
+		name: string;
+		start: string;
+		end?: string;
+		duration_seconds: number;
+		original_bytes: number;
+		compressed_bytes: number;
+		added_bytes: number;
+		files: number;
+	};
+	/** Newest first. */
+	archives: BackupArchive[];
+}
+
+export interface Backups {
+	available: boolean;
+	written_at?: string;
+	keep_within?: string;
+	repositories: BackupRepository[];
+}
+
+export const loadBackups = () => get<Backups>('/admin/backups').then((r) => r.data);
+
+/** A backup more than this old means the daily one didn't happen. */
+export const BACKUP_STALE_HOURS = 36;
+
+/** How a repository's backups are: what to say and whether it's trouble. */
+export function backupHealth(r: BackupRepository, now = Date.now()): { text: string; kind: 'good' | 'bad' } {
+	if (!r.readable) return { text: 'nedostupna', kind: 'bad' };
+	if (r.outcome === 'failed') return { text: 'poslednja nije uspela', kind: 'bad' };
+	const newest = r.archives[0];
+	if (!newest) return { text: 'još nema kopija', kind: 'bad' };
+	if (now - new Date(newest.start).getTime() > BACKUP_STALE_HOURS * 3600_000) return { text: 'zastarela', kind: 'bad' };
+
+	return { text: 'u redu', kind: 'good' };
+}
+
+/** A backup problem from the overview, in a sentence. */
+export function backupProblem(p: Overview['backup_problems'][number]): string {
+	const where = p.repository === 'local' ? 'na ovom serveru' : 'van servera';
+	switch (p.problem) {
+		case 'unreadable':
+			return `Rezervne kopije ${where} ne mogu da se pročitaju`;
+		case 'failed':
+			return `Poslednja rezervna kopija ${where} nije uspela`;
+		case 'none':
+			return `Još nema rezervnih kopija ${where}`;
+		default:
+			return `Nijedna rezervna kopija ${where} u poslednjih ${BACKUP_STALE_HOURS} sati`;
+	}
+}
+
+/** An archive's tag in Serbian. */
+export function backupTag(tag: string): string {
+	if (tag === 'daily') return 'dnevna';
+	const up = /^pre-upgrade-(.+)$/.exec(tag);
+	if (up) return `pre nadogradnje na ${up[1]}`;
+
+	return tag;
+}
 
 /** The log's query string: level, text, request log, page. */
 export function logParams(q: LogQuery): string {

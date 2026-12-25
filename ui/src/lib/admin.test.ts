@@ -1,7 +1,31 @@
 import { describe, expect, it } from 'vitest';
-import { ago, bytes, hitRate, logParams, mailKind, pushService, release, uptime, cacheKind, addSample, chartPath, chartTop, used, auditParams, auditAction, auditName, auditReason } from './admin';
+import { ago, bytes, hitRate, logParams, mailKind, pushService, release, uptime, cacheKind, addSample, chartPath, chartTop, used, auditParams, auditAction, auditName, auditReason, backupHealth, backupProblem, backupTag, type BackupRepository } from './admin';
 
 describe('admin', () => {
+	it('tells how the backups are', () => {
+		const now = Date.parse('2026-12-25T12:00:00Z');
+		const repo = (r: Partial<BackupRepository>): BackupRepository => ({
+			name: 'local', readable: true, stored_bytes: 0, total_bytes: 0, archives: [{ name: 'daily-x', start: '2026-12-25T02:30:00Z', tag: 'daily' }], ...r
+		});
+		expect(backupHealth(repo({}), now)).toEqual({ text: 'u redu', kind: 'good' });
+		expect(backupHealth(repo({ outcome: 'failed' }), now).kind).toBe('bad');
+		expect(backupHealth(repo({ readable: false, archives: [] }), now).text).toBe('nedostupna');
+		expect(backupHealth(repo({ archives: [] }), now).text).toBe('još nema kopija');
+		// The daily one missed: the newest is two days old.
+		expect(backupHealth(repo({ archives: [{ name: 'daily-y', start: '2026-12-23T02:30:00Z', tag: 'daily' }] }), now).text).toBe('zastarela');
+	});
+
+	it('says what is wrong with the backups', () => {
+		expect(backupProblem({ repository: 'offsite', problem: 'failed' })).toBe('Poslednja rezervna kopija van servera nije uspela');
+		expect(backupProblem({ repository: 'local', problem: 'stale' })).toBe('Nijedna rezervna kopija na ovom serveru u poslednjih 36 sati');
+	});
+
+	it('names backups by why they were made', () => {
+		expect(backupTag('daily')).toBe('dnevna');
+		expect(backupTag('pre-upgrade-1.10.0')).toBe('pre nadogradnje na 1.10.0');
+		expect(backupTag('by-hand')).toBe('by-hand');
+	});
+
 	it('formats sizes', () => {
 		expect(bytes(0)).toBe('0 B');
 		expect(bytes(1536)).toBe('1,5 KB');

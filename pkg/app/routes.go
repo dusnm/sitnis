@@ -210,6 +210,7 @@ func New(c *container.Container) (*sienna.Router, error) {
 		api.Get("/admin/jobs", c.AdminJobsHandler(), admin("jobs")...)
 		api.Post("/admin/jobs/{name}/run", c.AdminRunJobHandler(), admin("jobs.run")...)
 		api.Get("/admin/logs", c.AdminLogsHandler(), admin("logs")...)
+		api.Get("/admin/backups", c.AdminBackupsHandler(), admin("backups")...)
 		api.Get("/admin/audit", c.AdminAuditHandler(), admin("audit")...)
 		// Polled every few seconds by the open page, so not audited: it
 		// only reads the process's own memory figures.

@@ -16,7 +16,7 @@
 	import Server from '@lucide/svelte/icons/server';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import Users from '@lucide/svelte/icons/users';
-	import { bytes, cacheKind, JOBS, loadOverview, release, uptime, type CacheStats, type Overview } from '#lib/admin.ts';
+	import { backupProblem, bytes, cacheKind, JOBS, loadOverview, release, uptime, type CacheStats, type Overview } from '#lib/admin.ts';
 	import Skeleton from '#lib/components/Skeleton.svelte';
 	import MemoryPanel from './MemoryPanel.svelte';
 	import { count, dateTime } from '#lib/format.ts';
@@ -47,6 +47,7 @@
 		if (!o) return [];
 		const c = o.counts;
 		const out: { text: string; href?: string; link?: string }[] = [];
+		for (const p of o.backup_problems ?? []) out.push({ text: backupProblem(p), href: '/admin/backups', link: 'Rezervne kopije' });
 		if (c.mail_failed)
 			out.push({
 				text: `${count(c.mail_failed, 'poruka nije poslata', 'poruke nisu poslate', 'poruka nije poslato')}`,

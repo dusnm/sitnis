@@ -28,6 +28,10 @@
 # volume's).
 #STORAGE_VOLUME=sitnis_storage
 
+# The Compose volume sitnisctl writes the backups' report in, for the
+# admin page.
+#REPORT_VOLUME=sitnis_backups
+
 # Where releases come from.
 #SITNIS_REPO=dusnm/sitnis
 #SITNIS_TARBALL_URL=https://github.com/dusnm/sitnis/archive/refs/tags/v%s.tar.gz
