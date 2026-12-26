@@ -62,6 +62,11 @@ func (c *Container) SearchHandler() sienna.HandlerFunc {
 	return expenses.Search(c.ExpensesService())
 }
 
+// ItemPricesHandler handles GET /api/v1/items/{id}/prices.
+func (c *Container) ItemPricesHandler() sienna.HandlerFunc {
+	return expenses.ItemPrices(c.ExpensesService())
+}
+
 // GetItemHandler handles GET /api/v1/items/{id}.
 func (c *Container) GetItemHandler() sienna.HandlerFunc {
 	return expenses.GetItem(c.ExpensesService())

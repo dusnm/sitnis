@@ -445,6 +445,37 @@ type ListedItem struct {
 	Portion *Amount
 }
 
+// Purchase is one purchase of a product, for its price history: the
+// product's lines on one of the household's receipts, added up, with the
+// receipt's time, shop and currency. ItemID is the first of the lines.
+type Purchase struct {
+	ItemID, ExpenseID, OwnerID pgtype.UUID
+	IssuedAt                   time.Time
+	Currency                   string
+	Merchant                   Merchant
+	Quantity                   Quantity
+	Total                      Amount
+	// UnitPrice is Total over Quantity: per piece, or per kilogram or
+	// litre of weighed goods.
+	UnitPrice Amount
+	// Previous is the unit price of the purchase before it in the same
+	// currency; nil for the first.
+	Previous *Amount
+}
+
+// PriceHistory is what a household paid for a product over time.
+type PriceHistory struct {
+	Item ListedItem
+	// ByBarcode is whether purchases were matched by the item's barcode
+	// (any shop) as well as its printed name.
+	ByBarcode bool
+	// Purchases are the newest first, at most MaxPurchases.
+	Purchases []Purchase
+}
+
+// MaxPurchases is how many purchases a price history goes back.
+const MaxPurchases = 200
+
 // ItemSort orders listed items; ties are broken by item ID.
 type ItemSort string
 

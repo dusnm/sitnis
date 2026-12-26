@@ -14,6 +14,8 @@
 	import X from '@lucide/svelte/icons/x';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import PlanDialog from '#lib/components/PlanDialog.svelte';
+	import PriceHistoryDialog from '#lib/components/PriceHistoryDialog.svelte';
+	import PriceButton from '#lib/components/PriceButton.svelte';
 	import SplitDialog from '#lib/components/SplitDialog.svelte';
 	import { ask } from '#lib/dialog.svelte.ts';
 	import { matches, skip, titled } from '#lib/shortcuts.ts';
@@ -207,6 +209,8 @@
 	}
 
 	const shared = $derived((session.household?.members.length ?? 0) > 1);
+	// The item whose price history is open.
+	let prices = $state<{ id: string; name: string } | null>(null);
 
 	// The expense's own address, for someone in the household: the share
 	// sheet on phones, else copied. It opens in the installed app where
@@ -523,7 +527,7 @@
 			{#each expense.items as it (it.id)}
 				<li class="item">
 					<div class="what">
-						<div class="name">{it.name}</div>
+						<PriceButton name={it.name} disabled={it.total <= 0} onclick={() => (prices = { id: it.id, name: it.name })} />
 						<div class="small muted num">{quantity(it.quantity_milli)} ×</div>
 					</div>
 					<CategorySelect
@@ -565,6 +569,8 @@
 {:else if !error}
 	<Skeleton variant="card" />
 {/if}
+
+<PriceHistoryDialog item={prices} onclose={() => (prices = null)} />
 
 <style>
 	.owner {
@@ -777,11 +783,6 @@
 
 	.what {
 		min-width: 0;
-	}
-
-	.name {
-		font-weight: 500;
-		overflow-wrap: anywhere;
 	}
 
 	.amount {

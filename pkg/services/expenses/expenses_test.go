@@ -24,6 +24,7 @@ type fakeStore struct {
 
 	currencies []string
 	searched   models.SearchFilter
+	purchases  []models.Purchase
 }
 
 func newStore() *fakeStore {
@@ -280,6 +281,10 @@ func (f *fakeStore) GetItem(_ context.Context, _, id pgtype.UUID) (models.Listed
 	}
 
 	return models.ListedItem{}, repositories.ErrNotFound
+}
+
+func (f *fakeStore) Purchases(context.Context, pgtype.UUID, pgtype.UUID) ([]models.Purchase, error) {
+	return f.purchases, f.err
 }
 
 // fakeCategories owns the listed categories.
@@ -732,5 +737,22 @@ func TestSetBookmark(t *testing.T) {
 
 	if err := s.DeleteBookmark(context.Background(), sc, models.NewID()); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("delete unknown: %v", err)
+	}
+}
+
+func TestPriceHistory(t *testing.T) {
+	id := models.NewID()
+	store := newStore()
+	store.items = map[pgtype.UUID]models.ListedItem{id: {Item: models.Item{ID: id, Name: "KAFA 200G", GTIN: "08600000000017"}}}
+	store.purchases = []models.Purchase{{ItemID: id, UnitPrice: 39999}}
+	s := New(store, &fakeCategories{})
+
+	h, err := s.PriceHistory(context.Background(), owner, id)
+	if err != nil || h.Item.ID != id || !h.ByBarcode || len(h.Purchases) != 1 {
+		t.Fatalf("PriceHistory = %+v, %v", h, err)
+	}
+
+	if _, err := s.PriceHistory(context.Background(), owner, models.NewID()); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unknown item: %v", err)
 	}
 }

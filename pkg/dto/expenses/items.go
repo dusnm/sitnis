@@ -266,3 +266,58 @@ func FromListedItems(list []models.ListedItem) []ItemDetails {
 
 	return out
 }
+
+// Purchase is one purchase in a price history: a receipt's lines of the
+// product, added up; ItemID is the first of them.
+type Purchase struct {
+	ItemID    string   `json:"item_id" format:"uuid"`
+	ExpenseID string   `json:"expense_id" format:"uuid"`
+	OwnerID   string   `json:"owner_id" format:"uuid"`
+	IssuedAt  string   `json:"issued_at"`
+	Currency  string   `json:"currency"`
+	Merchant  Merchant `json:"merchant"`
+	// QuantityMilli is in thousandths (1.5 kg = 1500).
+	QuantityMilli int64 `json:"quantity_milli"`
+	Total         int64 `json:"total"`
+	// UnitPrice is Total over the quantity, in minor units.
+	UnitPrice int64 `json:"unit_price"`
+	// PreviousUnitPrice is that of the purchase before it in the same
+	// currency; absent for the first.
+	PreviousUnitPrice *int64 `json:"previous_unit_price,omitempty"`
+} //	@name	Purchase
+
+// PriceHistory is what the household paid for an item's product.
+type PriceHistory struct {
+	Item ItemDetails `json:"item"`
+	// ByBarcode: purchases were matched by barcode too, in any shop.
+	ByBarcode bool `json:"by_barcode"`
+	// Purchases are the newest first.
+	Purchases []Purchase `json:"purchases"`
+} //	@name	PriceHistory
+
+// FromPriceHistory converts a price history for an API response.
+func FromPriceHistory(h models.PriceHistory) PriceHistory {
+	out := PriceHistory{Item: FromListedItem(h.Item), ByBarcode: h.ByBarcode, Purchases: make([]Purchase, 0, len(h.Purchases))}
+	for _, p := range h.Purchases {
+		var prev *int64
+		if p.Previous != nil {
+			v := int64(*p.Previous)
+			prev = &v
+		}
+
+		out.Purchases = append(out.Purchases, Purchase{
+			ItemID:            dto.FormatID(p.ItemID),
+			ExpenseID:         dto.FormatID(p.ExpenseID),
+			OwnerID:           dto.FormatID(p.OwnerID),
+			IssuedAt:          p.IssuedAt.UTC().Format(time.RFC3339),
+			Currency:          p.Currency,
+			Merchant:          Merchant{Name: p.Merchant.Name, TaxID: p.Merchant.TaxID, Location: p.Merchant.Location},
+			QuantityMilli:     int64(p.Quantity),
+			Total:             int64(p.Total),
+			UnitPrice:         int64(p.UnitPrice),
+			PreviousUnitPrice: prev,
+		})
+	}
+
+	return out
+}

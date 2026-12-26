@@ -32,6 +32,7 @@ type Service interface {
 	Delete(ctx context.Context, s models.Scope, id pgtype.UUID) error
 	ListItems(ctx context.Context, s models.Scope, f models.ItemFilter, limit, offset int) ([]models.ListedItem, models.Totals, error)
 	GetItem(ctx context.Context, s models.Scope, id pgtype.UUID) (models.ListedItem, error)
+	PriceHistory(ctx context.Context, s models.Scope, id pgtype.UUID) (models.PriceHistory, error)
 	Search(ctx context.Context, s models.Scope, q models.SearchQuery) (models.SearchResults, error)
 }
 

@@ -1881,6 +1881,19 @@ definitions:
     - current_password
     - new_password
     type: object
+  PriceHistory:
+    properties:
+      by_barcode:
+        description: 'ByBarcode: purchases were matched by barcode too, in any shop.'
+        type: boolean
+      item:
+        $ref: '#/definitions/ItemDetails'
+      purchases:
+        description: Purchases are the newest first.
+        items:
+          $ref: '#/definitions/Purchase'
+        type: array
+    type: object
   Privacy:
     properties:
       operator:
@@ -2014,6 +2027,37 @@ definitions:
         type: string
       totp_enabled:
         type: boolean
+    type: object
+  Purchase:
+    properties:
+      currency:
+        type: string
+      expense_id:
+        format: uuid
+        type: string
+      issued_at:
+        type: string
+      item_id:
+        format: uuid
+        type: string
+      merchant:
+        $ref: '#/definitions/Merchant'
+      owner_id:
+        format: uuid
+        type: string
+      previous_unit_price:
+        description: |-
+          PreviousUnitPrice is that of the purchase before it in the same
+          currency; absent for the first.
+        type: integer
+      quantity_milli:
+        description: QuantityMilli is in thousandths (1.5 kg = 1500).
+        type: integer
+      total:
+        type: integer
+      unit_price:
+        description: UnitPrice is Total over the quantity, in minor units.
+        type: integer
     type: object
   PushStatus:
     properties:
@@ -6131,6 +6175,47 @@ paths:
       summary: Categorize an item
       tags:
       - expenses
+  /api/v1/items/{id}/prices:
+    get:
+      description: 'What the household paid for the product over time, newest first,
+        at most 200 purchases: items with the same barcode (in any shop) or printed
+        with the same name (ignoring case, diacritics and spacing). A receipt is one
+        purchase however many lines it has the product on; discounts are left out.
+        unit_price is the line total over its quantity (per piece, or per kg or litre
+        of weighed goods); previous_unit_price is that of the purchase before it in
+        the same currency.'
+      parameters:
+      - description: Item ID
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/PriceHistory'
+              type: object
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "404":
+          description: No such item
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: Price history of an item's product
+      tags:
+      - items
   /api/v1/items/export:
     get:
       description: 'Every item matching the filters of GET /api/v1/items (no paging;

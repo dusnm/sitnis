@@ -4638,6 +4638,65 @@
                 }
             }
         },
+        "/api/v1/items/{id}/prices": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "What the household paid for the product over time, newest first, at most 200 purchases: items with the same barcode (in any shop) or printed with the same name (ignoring case, diacritics and spacing). A receipt is one purchase however many lines it has the product on; discounts are left out. unit_price is the line total over its quantity (per piece, or per kg or litre of weighed goods); previous_unit_price is that of the purchase before it in the same currency.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "items"
+                ],
+                "summary": "Price history of an item's product",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Item ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/PriceHistory"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "404": {
+                        "description": "No such item",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/me": {
             "get": {
                 "security": [
@@ -9087,6 +9146,25 @@
                 }
             }
         },
+        "PriceHistory": {
+            "type": "object",
+            "properties": {
+                "by_barcode": {
+                    "description": "ByBarcode: purchases were matched by barcode too, in any shop.",
+                    "type": "boolean"
+                },
+                "item": {
+                    "$ref": "#/definitions/ItemDetails"
+                },
+                "purchases": {
+                    "description": "Purchases are the newest first.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/Purchase"
+                    }
+                }
+            }
+        },
         "Privacy": {
             "type": "object",
             "properties": {
@@ -9246,6 +9324,47 @@
                 },
                 "totp_enabled": {
                     "type": "boolean"
+                }
+            }
+        },
+        "Purchase": {
+            "type": "object",
+            "properties": {
+                "currency": {
+                    "type": "string"
+                },
+                "expense_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "issued_at": {
+                    "type": "string"
+                },
+                "item_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "merchant": {
+                    "$ref": "#/definitions/Merchant"
+                },
+                "owner_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "previous_unit_price": {
+                    "description": "PreviousUnitPrice is that of the purchase before it in the same\ncurrency; absent for the first.",
+                    "type": "integer"
+                },
+                "quantity_milli": {
+                    "description": "QuantityMilli is in thousandths (1.5 kg = 1500).",
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                },
+                "unit_price": {
+                    "description": "UnitPrice is Total over the quantity, in minor units.",
+                    "type": "integer"
                 }
             }
         },

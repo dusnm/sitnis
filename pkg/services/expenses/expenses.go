@@ -96,6 +96,7 @@ type Store interface {
 	Delete(ctx context.Context, householdID, id pgtype.UUID) error
 	ListItems(ctx context.Context, householdID pgtype.UUID, f models.ItemFilter, limit, offset int) ([]models.ListedItem, models.Totals, error)
 	GetItem(ctx context.Context, householdID, id pgtype.UUID) (models.ListedItem, error)
+	Purchases(ctx context.Context, householdID, id pgtype.UUID) ([]models.Purchase, error)
 	Search(ctx context.Context, householdID pgtype.UUID, f models.SearchFilter, limit int) (models.SearchResults, error)
 	// Currencies are the currencies of the household's expenses.
 	Currencies(ctx context.Context, householdID pgtype.UUID) ([]string, error)
@@ -472,6 +473,22 @@ func (s *Service) GetItem(ctx context.Context, sc models.Scope, id pgtype.UUID) 
 	it, err := s.store.GetItem(ctx, sc.HouseholdID, id)
 
 	return it, translate(err)
+}
+
+// PriceHistory returns what the household paid for the product that item
+// id is, purchase by purchase; ErrNotFound when the item isn't theirs.
+func (s *Service) PriceHistory(ctx context.Context, sc models.Scope, id pgtype.UUID) (models.PriceHistory, error) {
+	it, err := s.store.GetItem(ctx, sc.HouseholdID, id)
+	if err != nil {
+		return models.PriceHistory{}, translate(err)
+	}
+
+	list, err := s.store.Purchases(ctx, sc.HouseholdID, id)
+	if err != nil {
+		return models.PriceHistory{}, err
+	}
+
+	return models.PriceHistory{Item: it, ByBarcode: it.GTIN != "", Purchases: list}, nil
 }
 
 // manual prepares an expense entered by hand for storing: in the member's

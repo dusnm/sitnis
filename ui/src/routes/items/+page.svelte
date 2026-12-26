@@ -14,6 +14,8 @@
 	import FilterPanel from '#lib/components/FilterPanel.svelte';
 	import BookmarkedToggle from '#lib/components/BookmarkedToggle.svelte';
 	import ListTotal from '#lib/components/ListTotal.svelte';
+	import PriceButton from '#lib/components/PriceButton.svelte';
+	import PriceHistoryDialog from '#lib/components/PriceHistoryDialog.svelte';
 	import Money from '#lib/components/Money.svelte';
 	import { activeCount, filterQuery, filterSearch, readFilters, type Filters } from '#lib/filters.ts';
 	import { count, date, quantity } from '#lib/format.ts';
@@ -33,6 +35,8 @@
 	let error = $state('');
 	let saving = $state<string | null>(null);
 	let showFilters = $state(false);
+	// The item whose price history is open.
+	let prices = $state<{ id: string; name: string } | null>(null);
 
 	$effect(() => {
 		const f = applied;
@@ -142,7 +146,11 @@
 		{#each items as it (it.id || it.expense_id)}
 			<li class="item">
 				<div class="what">
-					<div class="name" class:missing={it.missing_items}>{it.missing_items ? 'Stavke nedostaju' : it.name}</div>
+					{#if it.missing_items}
+						<div class="name missing">Stavke nedostaju</div>
+					{:else}
+						<PriceButton name={it.name} disabled={it.total <= 0} onclick={() => (prices = { id: it.id, name: it.name })} />
+					{/if}
 					<div class="small muted">
 						<a href={`/expenses/${it.expense_id}`}>{it.merchant.name || 'Račun'}</a>
 						<span class="nowrap">· {date(it.issued_at)}</span>
@@ -178,6 +186,8 @@
 		</nav>
 	{/if}
 {/if}
+
+<PriceHistoryDialog item={prices} onclose={() => (prices = null)} />
 
 <style>
 	.filters-toggle {

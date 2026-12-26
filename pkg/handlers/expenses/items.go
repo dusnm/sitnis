@@ -98,3 +98,36 @@ func GetItem(svc Service) sienna.HandlerFunc {
 		return sienna.OK(w, dtoexpenses.FromListedItem(it))
 	}
 }
+
+// ItemPrices handles GET /api/v1/items/{id}/prices.
+//
+//	@Summary		Price history of an item's product
+//	@Description	What the household paid for the product over time, newest first, at most 200 purchases: items with the same barcode (in any shop) or printed with the same name (ignoring case, diacritics and spacing). A receipt is one purchase however many lines it has the product on; discounts are left out. unit_price is the line total over its quantity (per piece, or per kg or litre of weighed goods); previous_unit_price is that of the purchase before it in the same currency.
+//	@Tags			items
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			id	path		string	true	"Item ID"	format(uuid)
+//	@Success		200	{object}	apidoc.Envelope{data=dtoexpenses.PriceHistory}
+//	@Failure		401	{object}	apidoc.Problem	"Not signed in"
+//	@Failure		404	{object}	apidoc.Problem	"No such item"
+//	@Router			/api/v1/items/{id}/prices [get]
+func ItemPrices(svc Service) sienna.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		sc, err := scope(r)
+		if err != nil {
+			return err
+		}
+
+		id, err := pathID(r, "The item was not found.")
+		if err != nil {
+			return err
+		}
+
+		h, err := svc.PriceHistory(r.Context(), sc, id)
+		if err != nil {
+			return handlererrors.Map(err)
+		}
+
+		return sienna.OK(w, dtoexpenses.FromPriceHistory(h))
+	}
+}

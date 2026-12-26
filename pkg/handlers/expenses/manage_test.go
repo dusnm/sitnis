@@ -149,6 +149,19 @@ func (f *fakeService) GetItem(_ context.Context, _ models.Scope, id pgtype.UUID)
 	return listedItem(f.stored), nil
 }
 
+func (f *fakeService) PriceHistory(ctx context.Context, s models.Scope, id pgtype.UUID) (models.PriceHistory, error) {
+	it, err := f.GetItem(ctx, s, id)
+	if err != nil {
+		return models.PriceHistory{}, err
+	}
+
+	prev := models.Amount(18999)
+
+	return models.PriceHistory{Item: it, Purchases: []models.Purchase{
+		{ItemID: it.ID, ExpenseID: it.ExpenseID, IssuedAt: it.IssuedAt, Currency: "RSD", Quantity: 2000, Total: 39998, UnitPrice: 19999, Previous: &prev},
+	}}, nil
+}
+
 func listedItem(e models.Expense) models.ListedItem {
 	it := e.Items[0]
 	it.ExpenseID = e.ID
@@ -174,6 +187,7 @@ func manageRouter(s expenses.Service, p auth.Principal) *sienna.Router {
 		api.Delete("/expenses/{id}", expenses.Delete(s))
 		api.Get("/items", expenses.ListItems(s))
 		api.Get("/items/{id}", expenses.GetItem(s))
+		api.Get("/items/{id}/prices", expenses.ItemPrices(s))
 		api.Get("/search", expenses.Search(s))
 		api.Put("/items/{id}/category", expenses.SetItemCategory(s))
 		api.Put("/expenses/{id}/group", expenses.SetGroup(s))
@@ -400,6 +414,9 @@ func TestItemRoutes(t *testing.T) {
 		{"get", "/api/v1/items/" + item, nil, false, http.StatusOK},
 		{"get unknown", "/api/v1/items/" + models.NewID().String(), nil, false, http.StatusNotFound},
 		{"get malformed", "/api/v1/items/nope", nil, false, http.StatusNotFound},
+		{"prices", "/api/v1/items/" + item + "/prices", nil, false, http.StatusOK},
+		{"prices unknown", "/api/v1/items/" + models.NewID().String() + "/prices", nil, false, http.StatusNotFound},
+		{"prices anonymous", "/api/v1/items/" + item + "/prices", nil, true, http.StatusUnauthorized},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			var p auth.Principal = user
@@ -571,5 +588,38 @@ func TestBookmark(t *testing.T) {
 	do(manageRouter(s, user), http.MethodGet, "/api/v1/items?bookmarked=1", "")
 	if !s.gotItemFilter.Bookmarked {
 		t.Fatalf("item filter %+v", s.gotItemFilter)
+	}
+}
+
+func TestItemPricesResponse(t *testing.T) {
+	e := storedExpense()
+	rec := do(manageRouter(&fakeService{stored: e}, user), http.MethodGet, "/api/v1/items/"+e.Items[0].ID.String()+"/prices", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+	}
+
+	var body struct {
+		Data struct {
+			Item struct {
+				ID string `json:"id"`
+			} `json:"item"`
+			Purchases []struct {
+				QuantityMilli     int64  `json:"quantity_milli"`
+				UnitPrice         int64  `json:"unit_price"`
+				PreviousUnitPrice *int64 `json:"previous_unit_price"`
+			} `json:"purchases"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+
+	d := body.Data
+	if d.Item.ID != e.Items[0].ID.String() || len(d.Purchases) != 1 {
+		t.Fatalf("body %s", rec.Body.String())
+	}
+
+	if p := d.Purchases[0]; p.QuantityMilli != 2000 || p.UnitPrice != 19999 || p.PreviousUnitPrice == nil || *p.PreviousUnitPrice != 18999 {
+		t.Fatalf("purchase %+v", p)
 	}
 }
