@@ -13,20 +13,6 @@ import (
 	"sitnis/pkg/models"
 )
 
-// fold is the SQL that compares column without regard to Serbian
-// diacritics: Đ and đ as Dj and dj, the others as their plain letters.
-// What is left is ASCII, whose case ILIKE ignores in any collation.
-func fold(column string) string {
-	return `replace(replace(translate(` + column + `, 'ČĆŽŠčćžš', 'CCZScczs'), 'Đ', 'Dj'), 'đ', 'dj')`
-}
-
-// foldPattern is the ILIKE pattern of what was typed, folded as fold
-// does, so "cokolada" finds ČOKOLADA and "djak" Đak.
-func foldPattern(q string) string {
-	q = strings.NewReplacer("Č", "C", "Ć", "C", "Ž", "Z", "Š", "S", "č", "c", "ć", "c", "ž", "z", "š", "s", "Đ", "Dj", "đ", "dj").Replace(q)
-	return likePattern(q)
-}
-
 // amountIn is the condition that column (an amount in minor units of
 // e.currency) is in one of f's ranges: TRUE without an amount, FALSE when
 // no range could be worked out.
@@ -132,7 +118,6 @@ func convertedIn(c *conditions, column string, r models.ConvertedRange) {
 // lines of it, and the receipts themselves come too (with f.Text, those
 // whose merchant or an item has it); categories and groups need words.
 func (r *Repository) Search(ctx context.Context, householdID pgtype.UUID, f models.SearchFilter, limit int) (models.SearchResults, error) {
-	pattern := foldPattern(f.Text)
 	res := models.SearchResults{Categories: []models.SearchCategory{}, Groups: []models.SearchGroup{}, Expenses: []models.SearchExpense{}}
 	var err error
 
@@ -146,7 +131,7 @@ func (r *Repository) Search(ctx context.Context, householdID pgtype.UUID, f mode
 	c := &conditions{}
 	c.add("e.household_id = ?", householdID)
 	if f.Text != "" {
-		c.add(fold("e.merchant")+` ILIKE ? ESCAPE '\'`, pattern)
+		c.match("e.merchant", f.Text)
 	}
 	amountIn(c, "e.total", f)
 	// With its picture: the latest subscription's icon for a
@@ -190,7 +175,7 @@ func (r *Repository) Search(ctx context.Context, householdID pgtype.UUID, f mode
 	c = &conditions{}
 	c.add("i.household_id = ?", householdID)
 	if f.Text != "" {
-		c.add(fold("i.name")+` ILIKE ? ESCAPE '\'`, pattern)
+		c.match("i.name", f.Text)
 	}
 	amountIn(c, "i.total", f)
 	res.Items, err = collect(ctx, r, scanName, `
@@ -208,8 +193,10 @@ func (r *Repository) Search(ctx context.Context, householdID pgtype.UUID, f mode
 		c = &conditions{}
 		c.add("e.household_id = ?", householdID)
 		if f.Text != "" {
-			c.add(`(`+fold("e.merchant")+` ILIKE ? ESCAPE '\' OR EXISTS (
-				SELECT 1 FROM expense_items i WHERE i.expense_id = e.id AND `+fold("i.name")+` ILIKE ? ESCAPE '\'))`, pattern, pattern)
+			merchant, margs := matching("e.merchant", f.Text)
+			item, iargs := matching("i.name", f.Text)
+			c.add(`(`+merchant+` OR EXISTS (
+				SELECT 1 FROM expense_items i WHERE i.expense_id = e.id AND `+item+`))`, append(margs, iargs...)...)
 		}
 		amountIn(c, "e.total", f)
 		res.Expenses, err = collect(ctx, r, func(row pgx.CollectableRow) (models.SearchExpense, error) {
@@ -230,6 +217,15 @@ func (r *Repository) Search(ctx context.Context, householdID pgtype.UUID, f mode
 		return res, nil
 	}
 
+	// The household's rows of table alias t whose name matches.
+	named := func(t string) *conditions {
+		c := &conditions{}
+		c.add(t+".household_id = ?", householdID)
+		c.match(t+".name", f.Text)
+
+		return c
+	}
+
 	res.Categories, err = collect(ctx, r, func(row pgx.CollectableRow) (models.SearchCategory, error) {
 		var c models.SearchCategory
 		err := row.Scan(&c.ID, &c.Name, &c.GroupID, &c.GroupName)
@@ -238,9 +234,9 @@ func (r *Repository) Search(ctx context.Context, householdID pgtype.UUID, f mode
 		SELECT c.id, c.name, g.id, g.name
 		FROM categories c
 		JOIN category_groups g ON g.id = c.group_id
-		WHERE c.household_id = $1 AND `+fold("c.name")+` ILIKE $2 ESCAPE '\'
+		`+named("c").where()+`
 		ORDER BY c.name
-		LIMIT $3`, householdID, pattern, limit)
+		LIMIT `+fmt.Sprint(limit), named("c").args...)
 	if err != nil {
 		return models.SearchResults{}, err
 	}
@@ -252,9 +248,9 @@ func (r *Repository) Search(ctx context.Context, householdID pgtype.UUID, f mode
 	}, `
 		SELECT g.id, g.name
 		FROM category_groups g
-		WHERE g.household_id = $1 AND `+fold("g.name")+` ILIKE $2 ESCAPE '\'
+		`+named("g").where()+`
 		ORDER BY g.name
-		LIMIT $3`, householdID, pattern, limit)
+		LIMIT `+fmt.Sprint(limit), named("g").args...)
 	if err != nil {
 		return models.SearchResults{}, err
 	}

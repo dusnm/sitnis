@@ -563,6 +563,34 @@ CREATE INDEX price_list_products_name_key_idx ON price_list_products (name_key);
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
 CREATE INDEX price_list_products_name_gin_idx ON price_list_products USING gin (name_key gin_trgm_ops);
 
+-- Searching names (pkg/repositories/expenses/match.go): sitnis_fold
+-- writes a name in plain Latin (Serbian Cyrillic as Latin, without
+-- diacritics, Đ as Dj), sitnis_words is its words through the Serbian
+-- stemmer, punctuation as spaces. Both are IMMUTABLE so the indexes below
+-- can keep their results; the code calls them by name, so the queries and
+-- the indexes can't drift apart. foldText in match.go folds what was
+-- typed the same way.
+CREATE FUNCTION sitnis_fold(t text) RETURNS text
+    LANGUAGE sql IMMUTABLE PARALLEL SAFE
+    RETURN replace(replace(translate(
+        replace(replace(replace(replace(replace(replace(t,
+            'Љ', 'Lj'), 'љ', 'lj'), 'Њ', 'Nj'), 'њ', 'nj'), 'Џ', 'Dz'), 'џ', 'dz'),
+        'АБВГДЂЕЖЗИЈКЛМНОПРСТЋУФХЦЧШабвгдђежзијклмнопрстћуфхцчшČĆŽŠčćžš',
+        'ABVGDĐEZZIJKLMNOPRSTCUFHCCSabvgdđezzijklmnoprstcufhccsCCZScczs'),
+        'Đ', 'Dj'), 'đ', 'dj');
+
+CREATE FUNCTION sitnis_words(t text) RETURNS tsvector
+    LANGUAGE sql IMMUTABLE PARALLEL SAFE
+    RETURN to_tsvector('serbian'::regconfig, regexp_replace(sitnis_fold(t), '[^a-zA-Z0-9]+', ' ', 'g'));
+
+-- A name matches by its stemmed words (@@) or by containing what was
+-- typed (ILIKE '%…%', which trigrams answer from three characters on).
+-- Each side of that OR needs its index for either to be used.
+CREATE INDEX expense_items_name_words_idx ON expense_items USING gin (sitnis_words(name));
+CREATE INDEX expense_items_name_trgm_idx ON expense_items USING gin (sitnis_fold(name) gin_trgm_ops);
+CREATE INDEX expenses_merchant_words_idx ON expenses USING gin (sitnis_words(merchant));
+CREATE INDEX expenses_merchant_trgm_idx ON expenses USING gin (sitnis_fold(merchant) gin_trgm_ops);
+
 -- A member's category choice on a receipt item, which automatic
 -- categorization learns from: a product put in the same category twice
 -- goes there from then on. name_key is productname.Normalize(name).Key.
@@ -847,6 +875,7 @@ INSERT INTO schema_migrations (version) VALUES
     ('1.7.0'),
     ('1.8.0'),
     ('1.9.0'),
-    ('1.10.0');
+    ('1.10.0'),
+    ('1.11.0');
 
 COMMIT;

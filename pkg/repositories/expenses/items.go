@@ -159,11 +159,11 @@ func itemConditions(householdID pgtype.UUID, f models.ItemFilter) *conditions {
 	}
 
 	if f.Query != "" {
-		c.add(`i.name ILIKE ? ESCAPE '\'`, likePattern(f.Query))
+		c.match("i.name", f.Query)
 	}
 
 	if f.Merchant != "" {
-		c.add(`e.merchant ILIKE ? ESCAPE '\'`, likePattern(f.Merchant))
+		c.match("e.merchant", f.Merchant)
 	}
 
 	if f.Bookmarked {

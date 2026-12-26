@@ -253,7 +253,7 @@ func expenseConditions(householdID pgtype.UUID, f models.ExpenseFilter) (c *cond
 	}
 
 	if f.Merchant != "" {
-		c.add(`e.merchant ILIKE ? ESCAPE '\'`, likePattern(f.Merchant))
+		c.match("e.merchant", f.Merchant)
 	}
 
 	if f.Bookmarked {
@@ -279,7 +279,7 @@ func expenseConditions(householdID pgtype.UUID, f models.ExpenseFilter) (c *cond
 	categorized(ic, f.CategoryIDs, f.GroupIDs, f.Uncategorized)
 
 	if f.Query != "" {
-		ic.add(`i.name ILIKE ? ESCAPE '\'`, likePattern(f.Query))
+		ic.match("i.name", f.Query)
 	}
 
 	c.args = ic.args

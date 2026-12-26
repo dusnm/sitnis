@@ -264,3 +264,115 @@ func TestSearchConverted(t *testing.T) {
 		}
 	})
 }
+
+// Names match the Serbian way: in either script, without diacritics, in
+// any form of their words and any order, and still by parts of words.
+func TestSerbianMatching(t *testing.T) {
+	withTx(t, func(ctx context.Context, tx pgx.Tx) {
+		repo := expenses.New(tx)
+		u := newUser(t, ctx, tx, "serbian")
+		day := time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC)
+
+		insert := func(merchant string, names ...string) {
+			t.Helper()
+			e := models.Expense{ID: models.NewID(), IssuedAt: day, Currency: "RSD", Merchant: merchant}
+			for _, n := range names {
+				e.Items = append(e.Items, models.Item{Name: n, Quantity: 1000, Total: 100})
+				e.Total += 100
+			}
+
+			if err := repo.Insert(ctx, sc(u), e); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		insert("АПОТЕКА БЕОГРАД", "ЈАЈА 10/1", "Џем од шљива")
+		insert("LIDL SRBIJA KD", "Mlevena kafa 200g", "COKOL.MLECNA 100G", "Skyr jogurt natur/KOM/0144376")
+		insert("Pekara Đurđa", "Kifla sa sirom")
+
+		items := func(q string) []string {
+			t.Helper()
+			res, err := repo.Search(ctx, u.ID, models.SearchFilter{Text: q}, 10)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			out := []string{}
+			for _, n := range res.Items {
+				out = append(out, n.Name)
+			}
+
+			slices.Sort(out)
+
+			return out
+		}
+
+		for q, want := range map[string][]string{
+			"jaje":        {"ЈАЈА 10/1"},                     // Cyrillic, another form
+			"jaja":        {"ЈАЈА 10/1"},                     // Latin for Cyrillic
+			"džem šljive": {"Џем од шљива"},                  // both words, another form
+			"dzem":        {"Џем од шљива"},                  // without diacritics
+			"kafe mlev":   {"Mlevena kafa 200g"},             // another order, a word begun
+			"mlecne":      {"COKOL.MLECNA 100G"},             // glued by a dot
+			"natur":       {"Skyr jogurt natur/KOM/0144376"}, // glued by slashes
+			"gurt":        {"Skyr jogurt natur/KOM/0144376"}, // a part of a word
+			"kafa sir":    {},                                // every word, not any
+			"sir":         {"Kifla sa sirom"},                // sirom is a form of sir
+			"ki":          {"Kifla sa sirom"},                // two letters: a word's start
+			"fl":          {},                                // but not inside a word
+		} {
+			if got := items(q); !slices.Equal(got, want) {
+				t.Errorf("items %q = %v, want %v", q, got, want)
+			}
+		}
+
+		res, err := repo.Search(ctx, u.ID, models.SearchFilter{Text: "apoteke"}, 10)
+		if err != nil || len(res.Merchants) != 1 || res.Merchants[0].Name != "АПОТЕКА БЕОГРАД" {
+			t.Fatalf("apoteke merchants = %+v, %v", res.Merchants, err)
+		}
+
+		res, err = repo.Search(ctx, u.ID, models.SearchFilter{Text: "djurdja"}, 10)
+		if err != nil || len(res.Merchants) != 1 || res.Merchants[0].Name != "Pekara Đurđa" {
+			t.Fatalf("djurdja merchants = %+v, %v", res.Merchants, err)
+		}
+
+		// The lists' filters match the same way.
+		listed, _, err := repo.ListItems(ctx, u.ID, models.ItemFilter{Query: "jaje"}, 10, 0)
+		if err != nil || len(listed) != 1 || listed[0].Name != "ЈАЈА 10/1" {
+			t.Fatalf("items jaje = %+v, %v", listed, err)
+		}
+
+		list, _, err := repo.List(ctx, u.ID, models.ExpenseFilter{Merchant: "apoteka beograd"})
+		if err != nil || len(list) != 1 || list[0].Merchant != "АПОТЕКА БЕОГРАД" {
+			t.Fatalf("expenses apoteka = %+v, %v", list, err)
+		}
+
+		list, _, err = repo.List(ctx, u.ID, models.ExpenseFilter{Query: "kafe"})
+		if err != nil || len(list) != 1 || list[0].Merchant != "LIDL SRBIJA KD" {
+			t.Fatalf("expenses kafe = %+v, %v", list, err)
+		}
+	})
+}
+
+// sitnis_fold, in the database, folds as foldText does in Go: what was
+// typed and the names it is looked for in must come out the same.
+func TestFoldMatchesGo(t *testing.T) {
+	withTx(t, func(ctx context.Context, tx pgx.Tx) {
+		for in, want := range map[string]string{
+			"ЧОКОЛАДА Млечна":  "COKOLADA Mlecna",
+			"Љубав Њива Џем":   "Ljubav Njiva Dzem",
+			"ЂАК ћевап":        "DjAK cevap",
+			"Đak đon ČĆŽŠčćžš": "Djak djon CCZScczs",
+			"Milka 100g 2,8%":  "Milka 100g 2,8%",
+		} {
+			var got string
+			if err := tx.QueryRow(ctx, `SELECT sitnis_fold($1)`, in).Scan(&got); err != nil {
+				t.Fatal(err)
+			}
+
+			if got != want {
+				t.Errorf("sitnis_fold(%q) = %q, want %q", in, got, want)
+			}
+		}
+	})
+}
