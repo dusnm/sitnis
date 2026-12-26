@@ -15,6 +15,13 @@ export interface Release {
 
 export const releases: Release[] = [
 	{
+		version: '1.11.1',
+		date: '2026-12-26',
+		highlights: [
+			'Za administratore servera: rezervna kopija pre nadogradnje čuva se samo u šifrovanom borg repozitorijumu, bez nešifrovane kopije baze na disku; sitnisctl rollback vraća bazu iz nje.'
+		]
+	},
+	{
 		version: '1.11.0',
 		date: '2026-12-26',
 		highlights: [
