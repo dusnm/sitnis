@@ -15,6 +15,18 @@ export interface Release {
 
 export const releases: Release[] = [
 	{
+		version: '1.11.0',
+		date: '2026-12-26',
+		highlights: [
+			'Koliko je nešto koštalo kroz vreme: dugme sa grafikonom na kraju reda stavke pokazuje poslednju, najnižu i najvišu cenu i svaku kupovinu tog proizvoda, u bilo kojoj prodavnici.',
+			'Pretraga razume srpski: nalazi nazive i ćirilicom i latinicom, bez kvačica i u bilo kom obliku reči, pa „kafe mlev“ nalazi „Mlevena kafa“.',
+			'Svi padajući meniji su novi i isti u svakom pregledaču: duži spiskovi, kao kategorije, imaju polje za pretragu, a na telefonu se otvaraju odozdo, sa velikim redovima.',
+			'Stavke na računu i u Stavkama su poravnate: kategorija, odakle je došla, iznos i dugme za cenu stoje jedni ispod drugih; na telefonu kategorija je obojena pilula, a količina piše rečima.',
+			'Kod iznosa preračunatog po kursu NBS dodirnite valutu da vidite originalni iznos.',
+			'Račun na telefonu ima dugmad za najčešće radnje i više prostora, a kartice na Početnoj su poravnate i budžet prati izabranu valutu.'
+		]
+	},
+	{
 		version: '1.10.1',
 		date: '2026-12-25',
 		highlights: [
