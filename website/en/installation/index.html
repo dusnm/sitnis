@@ -233,9 +233,10 @@ journalctl -u sitnis -f</code></pre>
 
 				<h3>New releases</h3>
 				<p>
-					With Docker: <code>sudo prod/sitnisctl upgrade</code>. It downloads the latest release, backs up the database, and
-					applies the database changes of every release you skipped, in order. Then it restarts and checks the app, and rolls back
-					if it doesn't come up. By hand: build the new release and replace the program and <code>/usr/share/sitnis/ui</code>.
+					With Docker: <code>sudo prod/sitnisctl upgrade</code>. It downloads the latest release, makes an encrypted backup
+					(backups must be set up, above), and applies the database changes of every release you skipped, in order. Then it
+					restarts and checks the app, and goes back to the previous release if it doesn't come up;
+					<code>sitnisctl rollback</code> brings back the database from that backup. By hand: build the new release and replace the program and <code>/usr/share/sitnis/ui</code>.
 					Back up, run <code>sitnis migrate</code> (it applies the database changes), then <code>systemctl restart sitnis</code>.
 				</p>
 

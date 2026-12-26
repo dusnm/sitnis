@@ -148,10 +148,16 @@ wait_healthy() {
 	esac
 }
 
-# dump FILE: the database as plain SQL, gzipped.
-dump() {
-	compose exec -T db pg_dump -U sitnis -d sitnis | gzip > "$1.tmp"
-	mv "$1.tmp" "$1"
+# backup_dir: $BACKUP_DIR, made if missing, for root alone: it holds the
+# local borg repository and, while a backup runs, the database as plain SQL.
+backup_dir() {
+	mkdir -p "$BACKUP_DIR"
+	chmod 700 "$BACKUP_DIR"
+}
+
+# applied_scripts: how many upgrade scripts the database has applied.
+applied_scripts() {
+	compose exec -T db psql -U sitnis -d sitnis -tAq -c 'SELECT count(*) FROM schema_migrations'
 }
 
 # load_dump FILE: the database recreated from a dump (gzipped or plain
@@ -179,6 +185,19 @@ borg_env() {
 	BORG_PASSCOMMAND="cat $PASSPHRASE_FILE"
 	export BORG_PASSCOMMAND
 	[ -n "${BORG_RSH:-}" ] && export BORG_RSH
+	return 0
+}
+
+# borg_env_read: borg_env for reading a backup. Without the passphrase
+# file (kept off the server), borg asks for the passphrase, or takes it
+# from BORG_PASSPHRASE.
+borg_env_read() {
+	if [ -f "$PASSPHRASE_FILE" ] && [ -z "${BORG_PASSPHRASE:-}" ]; then
+		borg_env
+	else
+		log "no $PASSPHRASE_FILE: borg asks for the repository's passphrase"
+		[ -n "${BORG_RSH:-}" ] && export BORG_RSH
+	fi
 	return 0
 }
 
@@ -298,10 +317,15 @@ cmd_backup() {
 	[ "${SITNIS_LOCKED:-}" = 1 ] || lock
 	borg_env
 
+	backup_dir
 	work=$BACKUP_DIR/.work
 	if mountpoint -q "$work/storage" 2>/dev/null; then umount "$work/storage"; fi
 	rm -rf "$work" && mkdir -p "$work/storage"
-	(umask 077 && compose exec -T db pg_dump -U sitnis -d sitnis > "$work/sitnis.sql")
+	if ! (umask 077 && compose exec -T db pg_dump -U sitnis -d sitnis > "$work/sitnis.sql"); then
+		rm -rf "$work"
+		log "dumping the database failed; nothing was backed up"
+		return 1
+	fi
 	# The volume's files appear as storage/ in the archive.
 	mount --bind "$(storage_dir)" "$work/storage"
 	name="$tag-$(date +%Y-%m-%dT%H-%M-%S)"
@@ -339,7 +363,7 @@ cmd_backup_report() {
 cmd_backups() {
 	need_root
 	need borg
-	borg_env
+	borg_env_read
 	for repo in $(borg_repos); do
 		echo "$repo:"
 		borg list "$repo"
@@ -356,11 +380,12 @@ cmd_restore() {
 	fi
 	archive=${1:?give the archive to restore, from $0 backups}
 	lock
-	borg_env
+	borg_env_read
 
+	backup_dir
 	work=$BACKUP_DIR/.restore
 	rm -rf "$work" && mkdir -p "$work"
-	(cd "$work" && borg extract "$repo::$archive")
+	(cd "$work" && umask 077 && borg extract "$repo::$archive")
 	[ -f "$work/sitnis.sql" ] || die "$archive has no sitnis.sql"
 
 	log "restoring $archive: the app stops until it's done"
@@ -380,20 +405,56 @@ cmd_restore() {
 
 # ------------------------------------------------------------- upgrade
 
-# rollback_to: back to the release, files and database the last upgrade
-# saved in $STATE_FILE.
+# rollback_to: back to the release and files the last upgrade saved in
+# $STATE_FILE and, when the database has changed since, to the database
+# in the borg backup the upgrade made first (in the local repository; borg
+# asks for its passphrase when prod/borg-passphrase isn't there). The
+# backup is read before anything is stopped, so a wrong passphrase
+# changes nothing.
 rollback_to() {
 	[ -f "$STATE_FILE" ] || die "nothing to roll back to ($STATE_FILE is missing)"
+	PREV_ARCHIVE='' PREV_DUMP='' APPLIED_BEFORE='' MIGRATED=0
 	# shellcheck source=/dev/null
 	. "$STATE_FILE"
+
+	db=
+	work=$BACKUP_DIR/.rollback
+	if [ -n "$APPLIED_BEFORE" ]; then
+		# Empty when the database can't be asked: restore to be safe.
+		[ "$(applied_scripts 2>/dev/null)" = "$APPLIED_BEFORE" ] || db=restore
+	elif [ "$MIGRATED" = 1 ]; then
+		db=restore
+	fi
+	if [ -n "$db" ]; then
+		if [ -n "$PREV_ARCHIVE" ]; then
+			need borg
+			borg_env_read
+			backup_dir
+			rm -rf "$work" && mkdir -p "$work"
+			log "reading the database from $BORG_LOCAL_REPO::$PREV_ARCHIVE"
+			if ! (cd "$work" && umask 077 && borg extract "$BORG_LOCAL_REPO::$PREV_ARCHIVE" sitnis.sql) || [ ! -s "$work/sitnis.sql" ]; then
+				rm -rf "$work"
+				die "couldn't read $PREV_ARCHIVE from $BORG_LOCAL_REPO; nothing was changed"
+			fi
+			db=$work/sitnis.sql
+		elif [ -f "$PREV_DUMP" ]; then
+			# Older upgrades left a plain dump.
+			db=$PREV_DUMP
+		else
+			die "the database has changed since the upgrade, and there's no backup of it from before"
+		fi
+	fi
+
 	log "rolling back to $PREV_VERSION"
 	compose stop sitnis || true
 	# shellcheck disable=SC2153 # set by the state file
 	[ -d "$PREV_FILES" ] && install_files "$PREV_FILES"
 	env_set SITNIS_VERSION "$PREV_VERSION"
-	if [ "${MIGRATED:-0}" = 1 ]; then
-		log "restoring the database from $PREV_DUMP"
-		load_dump "$PREV_DUMP"
+	if [ -n "$db" ]; then
+		log "restoring the database from before the upgrade"
+		load_dump "$db"
+		rm -rf "$work"
+		[ -n "$PREV_DUMP" ] && rm -f "$PREV_DUMP"
 	fi
 	compose up -d
 	if is_version "$PREV_VERSION"; then
@@ -403,13 +464,39 @@ rollback_to() {
 	fi
 }
 
+# abandon_upgrade WHY: a failed upgrade goes back to the old release's
+# files and version. If the database is as it was (the migration failed
+# in its first script, or there was none), the old release starts again.
+# Otherwise the app stays stopped until `rollback` restores the database
+# from the backup the upgrade made, which may need its passphrase.
+abandon_upgrade() {
+	compose stop sitnis || true
+	install_files "$prev_files"
+	env_set SITNIS_VERSION "${from:-latest}"
+	if [ "$(applied_scripts 2>/dev/null)" = "$applied_before" ]; then
+		compose up -d
+		wait_healthy || true
+		die "$1; ${from:-the old release} runs again, with the database as it was"
+	fi
+	cat >&2 <<-EOF
+
+		The database has some of $to's changes, so the app is stopped. To
+		restore it from the backup made before the upgrade ($archive):
+
+		  sudo $0 rollback
+
+	EOF
+	die "$1"
+}
+
 cmd_upgrade() {
 	need_root
-	need docker curl tar gzip flock
+	need docker curl tar gzip flock borg
 	to=${1:-}
 	[ -n "$to" ] || to=$(latest_version)
 	is_version "$to" || die "not a release version: $to"
 	[ -f "$ENV_FILE" ] || die "no $ENV_FILE: run $0 install first"
+	[ -f "$PASSPHRASE_FILE" ] || die "upgrading backs up with borg first, and there's no repository yet: run $0 borg-init"
 	lock
 	export SITNIS_LOCKED=1
 
@@ -420,7 +507,7 @@ cmd_upgrade() {
 	fi
 	log "upgrading ${from:-?} to $to"
 
-	mkdir -p "$BACKUP_DIR"
+	backup_dir
 	stage=$BACKUP_DIR/.stage-$to
 	rm -rf "$stage" && mkdir -p "$stage"
 	fetch "$to" "$stage" || die "couldn't download the $to release files"
@@ -431,31 +518,32 @@ cmd_upgrade() {
 		log "couldn't pull dusnm1/sitnis:$to; using the local image"
 	fi
 
-	# What a rollback returns to.
+	# What a rollback returns to: the files, and the database in an
+	# encrypted borg backup. No plain copy of the database is kept.
 	prev_files=$BACKUP_DIR/previous-release
 	save_files "$prev_files"
-	dumpfile=$BACKUP_DIR/pre-upgrade-${from:-unknown}-to-$to.sql.gz
-	rm -f "$BACKUP_DIR"/pre-upgrade-*.sql.gz
-	log "backing up the database to $dumpfile"
-	dump "$dumpfile" || die "the backup failed; nothing was changed"
+	applied_before=$(applied_scripts) || die "couldn't read the database's schema_migrations; nothing was changed"
+	log "backing up with borg before upgrading"
+	outcomes= name=
+	cmd_backup --tag "pre-upgrade-$to" || true
+	case " $outcomes " in
+	*" local:ok "*) archive=$name ;;
+	*) die "the backup to $BORG_LOCAL_REPO failed; nothing was changed" ;;
+	esac
 	cat > "$STATE_FILE" <<-EOF
 		PREV_VERSION=${from:-latest}
 		PREV_FILES=$prev_files
-		PREV_DUMP=$dumpfile
+		PREV_ARCHIVE=$archive
+		APPLIED_BEFORE=$applied_before
 		NEW_VERSION=$to
-		MIGRATED=0
 	EOF
-	if [ -f "$PASSPHRASE_FILE" ] && command -v borg >/dev/null 2>&1; then
-		cmd_backup --tag "pre-upgrade-$to" || log "the borg backup failed; going on with the local dump"
-	fi
+	# Plain dumps that older upgrades left.
+	rm -f "$BACKUP_DIR"/pre-upgrade-*.sql.gz
 
 	compose stop sitnis
-	sed -i 's/^MIGRATED=0/MIGRATED=1/' "$STATE_FILE"
 	log "migrating the database"
 	if ! SITNIS_VERSION=$to compose run --rm --no-deps -T sitnis /bin/sitnis migrate; then
-		log "the migration failed"
-		rollback_to || die "the rollback failed too: restore $dumpfile by hand ($0 help)"
-		die "upgrading to $to failed and was rolled back to ${from:-latest}"
+		abandon_upgrade "migrating the database to $to failed"
 	fi
 
 	install_files "$stage"
@@ -463,8 +551,7 @@ cmd_upgrade() {
 	compose up -d --remove-orphans
 	if ! wait_healthy "$to"; then
 		compose logs --tail 100 sitnis >&2 || true
-		rollback_to || die "the rollback failed too: restore $dumpfile by hand ($0 help)"
-		die "$to didn't start and was rolled back to ${from:-latest}"
+		abandon_upgrade "$to didn't start"
 	fi
 
 	rm -rf "$stage"
@@ -609,10 +696,12 @@ usage() {
 
 		  install [--domain D]     start a new server: .env with new secrets, the
 		                           containers, NGINX and HTTPS for D, a first invite
-		  upgrade [X.Y.Z]          upgrade to a release (default: the latest):
-		                           back up, migrate, restart, check; rolls back on failure
+		  upgrade [X.Y.Z]          upgrade to a release (default: the latest): back up
+		                           with borg, migrate, restart, check; on failure, back
+		                           to the old release (and say if the database needs
+		                           rollback)
 		  rollback                 go back to the release and database before the
-		                           last upgrade
+		                           last upgrade (the database from its borg backup)
 		  backup [--tag T]         back up the database and stored files with borg
 		  backups                  list the backups
 		  backup-report            rewrite the backups' report for the admin page

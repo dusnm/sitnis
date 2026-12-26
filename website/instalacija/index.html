@@ -231,9 +231,10 @@ journalctl -u sitnis -f</code></pre>
 
 				<h3>Nova izdanja</h3>
 				<p>
-					Uz Docker: <code>sudo prod/sitnisctl upgrade</code>. Preuzima najnovije izdanje, pravi rezervnu kopiju baze i redom
-					primenjuje izmene baze svih preskočenih izdanja. Zatim ponovo pokreće i proverava aplikaciju, a ako se ne podigne,
-					vraća prethodno izdanje. Ručno: izgradite novo izdanje i zamenite program i <code>/usr/share/sitnis/ui</code>.
+					Uz Docker: <code>sudo prod/sitnisctl upgrade</code>. Preuzima najnovije izdanje, pravi šifrovanu rezervnu kopiju
+					(rezervne kopije moraju biti podešene, gore) i redom primenjuje izmene baze svih preskočenih izdanja. Zatim ponovo
+					pokreće i proverava aplikaciju, a ako se ne podigne, vraća prethodno izdanje; <code>sitnisctl rollback</code> vraća
+					bazu iz te kopije. Ručno: izgradite novo izdanje i zamenite program i <code>/usr/share/sitnis/ui</code>.
 					Napravite rezervnu kopiju, pokrenite <code>sitnis migrate</code> (primenjuje izmene baze), pa
 					<code>systemctl restart sitnis</code>.
 				</p>

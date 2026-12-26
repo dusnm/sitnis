@@ -280,8 +280,10 @@ It does, in order:
 
 1. It downloads the release's files and pulls its image, while the old
    release keeps serving.
-2. It backs up the database: a SQL dump in `backups/`, kept until the next
-   upgrade, and a borg backup when [backups](#backups) are set up.
+2. It backs up the database and stored files with borg, as
+   `pre-upgrade-X.Y.Z`, so [backups](#backups) must be set up first. No
+   plain copy of the database is left on the disk: the SQL dump borg reads
+   is in `backups/` (readable by root alone) only while the backup runs.
 3. It stops the app and runs `sitnis migrate` with the new image. That
    applies the database changes (`docs/upgrade/X.Y.Z.sql`) of every release
    you don't have yet, in order, each once. `schema_migrations` records
@@ -289,13 +291,21 @@ It does, in order:
 4. It installs the new files, sets `SITNIS_VERSION` in `prod/.env`, and
    starts the app.
 5. It waits for the app to be healthy and to serve the new release. If it
-   doesn't, or the migration fails, it rolls back: the old release, its
-   files, and the database from the dump.
+   doesn't, or the migration fails, it puts the old release and its files
+   back. When the database is as it was (the migration failed at once, or
+   the release had no database changes), the old release starts again.
+   Otherwise the app stays stopped, and the database is restored by hand
+   with `rollback`.
 
 Your own files stay: `prod/.env`, `prod/sitnisctl.conf`,
 `prod/borg-passphrase` and `backups/`. `sudo prod/sitnisctl rollback`
-returns to the release before the last upgrade, with its database as it
-was then. Changes made since that upgrade are lost. `sudo prod/sitnisctl
+returns to the release before the last upgrade. If the database has
+changed since, it restores it from that upgrade's `pre-upgrade-X.Y.Z`
+backup in the local repository; changes made since that upgrade are lost.
+It reads the backup before stopping anything. Without
+`prod/borg-passphrase` on the server, borg asks for the passphrase (or
+takes it from `BORG_PASSPHRASE`), as `restore` and `backups` do. The
+upgrade backup is pruned with the others after 30 days. `sudo prod/sitnisctl
 status` shows the release, its health, the database changes it has, and
 the last backup.
 
