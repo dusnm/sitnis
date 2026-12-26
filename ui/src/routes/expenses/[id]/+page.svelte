@@ -353,6 +353,10 @@
 					{#if expense.location}·
 						<span class="wide-only">{expense.location}</span><span class="phone-only">{place(expense.location)}</span>{/if}
 					{#if expense.invoice_type === INVOICE_ADVANCE}<span class="badge">Avansni račun</span>{/if}
+					{#if expense.subscription_id}·
+						<a class="from-sub" href={`/obligations/subscriptions/${expense.subscription_id}`}
+							><Repeat size={14} aria-hidden="true" /> Naplata pretplate</a
+						>{/if}
 				</div>
 			</div>
 			<div class="total num"><Money amount={expense.total} currency={expense.currency} on={expense.issued_at} big /></div>
@@ -364,14 +368,6 @@
 				</div>
 			{/if}
 		</div>
-
-		{#if expense.subscription_id}
-			<p class="small muted from-sub">
-				<a class="iconic" href={`/obligations/subscriptions/${expense.subscription_id}`}
-					><Repeat size={16} aria-hidden="true" /> Naplata pretplate</a
-				>
-			</p>
-		{/if}
 
 		{#if expense.split}
 			<div class="split stack">
@@ -682,6 +678,15 @@
 	.ident {
 		grid-area: ident;
 		min-width: 0;
+	}
+
+	/* A subscription's charge: its link among the details. */
+	.from-sub {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		white-space: nowrap;
+		vertical-align: bottom;
 	}
 
 	.head .total {
