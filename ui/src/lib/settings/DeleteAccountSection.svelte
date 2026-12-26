@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Picker from '#lib/components/Picker.svelte';
 	import { goto } from '$app/navigation';
 	import { ApiError, clearSession } from '#lib/api.ts';
 	import { confirmsDeletion, deleteAccount, farewell } from '#lib/account.ts';
@@ -96,17 +97,14 @@
 					<div class="choice">
 						<input type="radio" id="brisanje-give" name="delete-expenses" value="give" bind:group={expenses} />
 						<label for="brisanje-give">Predajte ih članu:</label>
-						<select
-							aria-label="Član kome predajete troškove"
+						<Picker
+							label="Član kome predajete troškove"
 							bind:value={giveTo}
+							options={others.map((m) => ({ value: m.id, label: m.label }))}
+							placeholder="Izaberite člana"
 							disabled={expenses !== 'give'}
 							required={expenses === 'give'}
-						>
-							<option value="" disabled>Izaberite člana</option>
-							{#each others as m (m.id)}
-								<option value={m.id}>{m.label}</option>
-							{/each}
-						</select>
+						/>
 					</div>
 					<div class="choice">
 						<input type="radio" id="brisanje-delete" name="delete-expenses" value="delete" bind:group={expenses} />
@@ -197,7 +195,7 @@
 		cursor: pointer;
 	}
 
-	.choice select {
+	.choice :global(.pk) {
 		width: auto;
 		min-width: 180px;
 	}

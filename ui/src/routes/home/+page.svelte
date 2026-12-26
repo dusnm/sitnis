@@ -23,7 +23,7 @@
 	import Avatar from '#lib/components/Avatar.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import ExpenseRow from '#lib/components/ExpenseRow.svelte';
-	import { count, dateText, fromLocalInput, money, monthLabel } from '#lib/format.ts';
+	import { count, dateText, fromLocalInput, money, moneyParts, monthLabel } from '#lib/format.ts';
 	import { memberName } from '#lib/members.ts';
 	import { message } from '#lib/messages.ts';
 	import { profile } from '#lib/profile.svelte.ts';
@@ -124,6 +124,9 @@
 	const dueSums = $derived((obligations?.sums ?? []).filter((x) => x.this_month > 0).sort((a, b) => b.this_month - a.this_month));
 	const owed = $derived(dueSums[0] ?? null);
 	const owedElse = $derived(dueSums.slice(1));
+	// How many characters the one-number cards' figures have, so each is
+	// as large as its card allows (see .solo).
+	const owedChars = $derived(moneyParts(owed?.this_month ?? 0, owed?.currency ?? 'RSD').number.length);
 	// All that's left of the installments, in the currency with the most.
 	const owedTotal = $derived(obligations?.sums[0]?.remaining ? obligations.sums[0] : null);
 	// Each charge from today to the month's end, soonest first.
@@ -254,10 +257,12 @@
 			<section class="card figure budget" class:glow={budgetOver} class:over={budgetOver}>
 				<span class="small muted">{budgetOver ? `Budžet${ofHousehold} je prekoračen za` : `Preostalo od budžeta${ofHousehold}`}</span>
 				{#if budget?.budget}
-					<div class="total num"><BigMoney amount={Math.abs(budget.remaining)} currency={budget.currency} /></div>
+					<!-- In the budget's own currency from the server; Money shows it in
+					     the one chosen above, at today's rate. -->
+					<div class="total num"><Money amount={Math.abs(budget.remaining)} currency={budget.currency} big /></div>
 					<div class={`budget-meter ${meterLevel(budget.spent, budget.budget.amount)}`} aria-hidden="true"><span style:width={`${budgetUsed * 100}%`}></span></div>
 					<div class="small muted foot">
-						od <span class="nowrap">{money(budget.budget.amount, budget.currency)}</span> · još {count(budget.days_left, 'dan', 'dana', 'dana')} ·
+						od <span class="nowrap"><Money amount={budget.budget.amount} currency={budget.currency} /></span> · još {count(budget.days_left, 'dan', 'dana', 'dana')} ·
 						<a class="iconic" href="/household/budget">Budžet <ArrowRight size={16} aria-hidden="true" /></a>
 					</div>
 				{:else if budgetLoaded}
@@ -268,20 +273,20 @@
 				{/if}
 			</section>
 
-			<section class="card figure">
+			<section class="card figure solo">
 				<span class="small muted">Računi ovog meseca</span>
 				{#if stats}
-					<div class="total num">{stats.count}</div>
+					<div class="total num" style:--chars={String(stats.count).length} style:--unit="0"><span>{stats.count}</span></div>
 					<a class="small iconic foot" href={expensesLink}>Svi troškovi <ArrowRight size={16} aria-hidden="true" /></a>
 				{:else if loading}
 					<Skeleton variant="lines" />
 				{/if}
 			</section>
 
-			<section class="card figure">
+			<section class="card figure solo">
 				<span class="small muted">Obaveze do kraja meseca</span>
 				{#if obligations}
-					<div class="total num">
+					<div class="total num" style:--chars={owedChars} style:--unit="1">
 						{#if owed}<BigMoney amount={owed.this_month} currency={owed.currency} />{:else}<BigMoney amount={0} currency={cur} />{/if}
 					</div>
 					<div class="small muted foot">
@@ -523,7 +528,7 @@
 	}
 
 	.figure .budget-meter {
-		align-self: stretch;
+		justify-self: stretch;
 		height: 6px;
 		margin-top: 6px;
 	}
@@ -533,20 +538,74 @@
 		color: var(--budget-over);
 	}
 
+	/* Each card's label, amount, budget bar and footer on rows shared with
+	   the cards beside it, so their amounts sit on one line however the
+	   labels wrap; the footer at the bottom. */
 	.figure {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		gap: 2px;
+		display: grid;
+		grid-row: span 4;
+		grid-template-rows: subgrid;
+		row-gap: 2px;
+		justify-items: start;
 		min-width: 0;
+	}
+
+	.figure > :global(*) {
+		min-width: 0;
+		max-width: 100%;
+	}
+
+	.figure > .small:first-child {
+		grid-row: 1;
+		align-self: start;
+	}
+
+	/* The amount's line is as wide as the card and sizes the amount by
+	   it (a card can't be the container: that would turn its subgrid off). */
+	.figure > .total {
+		grid-row: 2;
+		align-self: last baseline;
+		justify-self: stretch;
 		container-type: inline-size;
 	}
 
-	/* Smaller in a half-width card on a phone, so a large amount fits. */
+	.figure > .budget-meter {
+		grid-row: 3;
+	}
+
+	.figure > .foot {
+		grid-row: 4;
+		align-self: end;
+	}
+
+	/* As large as the card allows: a six-figure amount and its currency
+	   fit in the narrowest card, or a half-width one on a phone. */
+	.figure .total > :global(*) {
+		font-size: clamp(1.1rem, 13cqi, 2rem);
+	}
+
 	.figure .total {
-		font-size: clamp(1.1rem, 15cqi, 2rem);
 		font-weight: 700;
 		margin: 4px 0 2px;
+	}
+
+	/* A card with one figure and a link: all centred, the figure large in
+	   the room between them. Its size fits its characters (about 0.62em
+	   each in the amounts' monospace, the currency about 1.5em more) to
+	   the card's width, up to 3rem. */
+	.solo {
+		justify-items: center;
+		text-align: center;
+	}
+
+	.solo > .total {
+		grid-row: 2 / 4;
+		align-self: center;
+		margin: 6px 0;
+	}
+
+	.figure.solo .total > :global(*) {
+		font-size: clamp(1.1rem, calc(100cqi / (var(--chars) * 0.62 + var(--unit) * 1.5 + 0.2)), 3rem);
 	}
 
 	.pair {

@@ -63,7 +63,7 @@
 	);
 </script>
 
-<Sheet open={item !== null} {onclose} onopen={() => closeButton?.focus()} labelledby="prices-title" width={600} fit>
+<Sheet open={item !== null} {onclose} onopen={() => closeButton?.focus()} labelledby="prices-title" width={600} fit glow>
 	<header>
 		<h2 id="prices-title">Cena kroz vreme</h2>
 		<p class="product">{item?.name}</p>

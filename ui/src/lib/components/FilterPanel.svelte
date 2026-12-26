@@ -1,8 +1,10 @@
 <script lang="ts">
+	import Picker from '#lib/components/Picker.svelte';
 	// The filters of Računi and Stavke (see filters.ts). The form edits a
 	// copy of the applied filters; Primeni applies it. On phones it shows
 	// only when open (the header's Filteri button).
-	import { categories } from '#lib/categories.svelte.ts';
+	import { categoryOptions, groupOptions } from '#lib/categories.svelte.ts';
+	import { categoryColor } from '#lib/colors.ts';
 	import DateField from '#lib/components/DateField.svelte';
 	import { activeCount, GROUP, noFilters, UNCATEGORIZED, type Filters } from '#lib/filters.ts';
 	import { session } from '#lib/session.svelte.ts';
@@ -45,26 +47,17 @@
 	</label>
 	<label class="field">
 		<span>{receipts ? 'Stavka iz kategorije' : 'Kategorija'}</span>
-		<select bind:value={form.category}>
-			<option value="">Sve</option>
-			<option value={UNCATEGORIZED}>Bez kategorije</option>
-			{#if categories.groups.length}
-				<optgroup label="Grupe">
-					{#each categories.groups as g (g.id)}
-						<option value={GROUP + g.id}>{g.name}</option>
-					{/each}
-				</optgroup>
-				<optgroup label="Kategorije">
-					{#each categories.list as c (c.id)}
-						<option value={c.id}>{c.name}</option>
-					{/each}
-				</optgroup>
-			{:else}
-				{#each categories.list as c (c.id)}
-					<option value={c.id}>{c.name}</option>
-				{/each}
-			{/if}
-		</select>
+		<Picker
+			title={receipts ? 'Stavka iz kategorije' : 'Kategorija'}
+			bind:value={form.category}
+			options={[
+				{ value: '', label: 'Sve' },
+				{ value: UNCATEGORIZED, label: 'Bez kategorije', color: categoryColor(null) },
+				...groupOptions().map((o) => ({ ...o, value: GROUP + o.value, label: `${o.label} (cela grupa)`, group: 'Grupe' })),
+				...categoryOptions().slice(1)
+			]}
+			searchable
+		/>
 	</label>
 	<label class="field">
 		<span>{receipts ? 'Račun od' : 'Iznos od'}</span>
@@ -86,22 +79,28 @@
 	{#if shared}
 		<label class="field">
 			<span>Član</span>
-			<select bind:value={form.owner}>
-				<option value="">Svi</option>
-				{#each session.household?.members ?? [] as m (m.user_id)}
-					<option value={m.user_id}>{m.you ? `${m.display_name} (vi)` : m.display_name}</option>
-				{/each}
-			</select>
+			<Picker
+				title="Član"
+				bind:value={form.owner}
+				options={[
+					{ value: '', label: 'Svi' },
+					...(session.household?.members ?? []).map((m) => ({ value: m.user_id, label: m.you ? `${m.display_name} (vi)` : m.display_name }))
+				]}
+			/>
 		</label>
 	{/if}
 	<label class="field">
 		<span>Redosled</span>
-		<select bind:value={form.sort}>
-			<option value="">Najnovije</option>
-			<option value="oldest">Najstarije</option>
-			<option value="total_desc">Najskuplje</option>
-			<option value="total_asc">Najjeftinije</option>
-		</select>
+		<Picker
+			title="Redosled"
+			bind:value={form.sort}
+			options={[
+				{ value: '', label: 'Najnovije' },
+				{ value: 'oldest', label: 'Najstarije' },
+				{ value: 'total_desc', label: 'Najskuplje' },
+				{ value: 'total_asc', label: 'Najjeftinije' }
+			]}
+		/>
 	</label>
 	<div class="row buttons">
 		<button class="btn primary">Primeni</button>

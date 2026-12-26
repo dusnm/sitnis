@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Picker from '#lib/components/Picker.svelte';
 	import X from '@lucide/svelte/icons/x';
 	import { untrack } from 'svelte';
 	import { ApiError } from '#lib/api.ts';
@@ -145,11 +146,7 @@
 				{#if fields.issued_at}<small class="error">{fieldMessage(fields.issued_at)}</small>{/if}
 			</div>
 			<Field label="Valuta" error={fields.currency}>
-				<select bind:value={currency}>
-					{#each currencies as c (c)}
-						<option value={c}>{c} – {currencyName(c)}</option>
-					{/each}
-				</select>
+				<Picker title="Valuta" bind:value={currency} options={currencies.map((c) => ({ value: c, label: `${c} – ${currencyName(c)}` }))} />
 			</Field>
 		</div>
 	</div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Picker from '#lib/components/Picker.svelte';
 	import ChartColumn from '@lucide/svelte/icons/chart-column';
 	import Skeleton from '#lib/components/Skeleton.svelte';
 	import { colorOf, groupColorOf } from '#lib/categories.svelte.ts';
@@ -141,12 +142,16 @@
 			<button type="button" class="btn small ghost" aria-label="Sledeći period" disabled={choice.offset >= 0} onclick={() => go({ offset: choice.offset + 1 })}>›</button>
 		</div>
 		{#if shared}
-			<select class="owner" aria-label="Član domaćinstva" value={choice.owner} onchange={(e) => go({ owner: (e.currentTarget as HTMLSelectElement).value })}>
-				<option value="">Svi članovi</option>
-				{#each members as mb (mb.user_id)}
-					<option value={mb.user_id}>{mb.you ? `${mb.display_name} (vi)` : mb.display_name}</option>
-				{/each}
-			</select>
+			<Picker
+				class="owner"
+				label="Član domaćinstva"
+				value={choice.owner}
+				options={[
+					{ value: '', label: 'Svi članovi' },
+					...members.map((mb) => ({ value: mb.user_id, label: mb.you ? `${mb.display_name} (vi)` : mb.display_name }))
+				]}
+				onchange={(v) => go({ owner: v })}
+			/>
 		{/if}
 	</div>
 </div>
@@ -363,7 +368,8 @@
 		white-space: nowrap;
 	}
 
-	.owner {
+	:global(.pk.owner) {
+		width: auto;
 		max-width: 220px;
 	}
 

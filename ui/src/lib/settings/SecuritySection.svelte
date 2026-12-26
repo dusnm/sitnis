@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Picker from '#lib/components/Picker.svelte';
 	import Check from '@lucide/svelte/icons/check';
 	import QRCode from 'qrcode';
 	import { ApiError, post } from '#lib/api.ts';
@@ -230,10 +231,14 @@
 			<div class="row">
 				<label class="field algo">
 					<span>Algoritam</span>
-					<select bind:value={algorithm}>
-						<option value="SHA1">SHA-1 (podržavaju sve aplikacije)</option>
-						<option value="SHA256">SHA-256</option>
-					</select>
+					<Picker
+						title="Algoritam"
+						bind:value={algorithm}
+						options={[
+							{ value: 'SHA1', label: 'SHA-1 (podržavaju sve aplikacije)' },
+							{ value: 'SHA256', label: 'SHA-256' }
+						]}
+					/>
 				</label>
 			</div>
 			<div><button class="btn" disabled={tfBusy} onclick={startSetup}>Podesi dvostepenu prijavu</button></div>

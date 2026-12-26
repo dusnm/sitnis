@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Picker from '#lib/components/Picker.svelte';
 	import Monitor from '@lucide/svelte/icons/monitor';
 	import Moon from '@lucide/svelte/icons/moon';
 	import Sun from '@lucide/svelte/icons/sun';
@@ -183,16 +184,14 @@
 	<div class="group">
 		<h3 id="currency-label">Valuta prikaza</h3>
 		<div class="row currency">
-			<select
-				aria-labelledby="currency-label"
+			<Picker
+				labelledby="currency-label"
+				title="Valuta prikaza"
 				value={chosen}
+				options={DISPLAY_CURRENCIES.map((c) => ({ value: c, label: `${c} – ${currencyName(c)}` }))}
 				disabled={!profile.data || currencyBusy}
-				onchange={(e) => setCurrency((e.currentTarget as HTMLSelectElement).value)}
-			>
-				{#each DISPLAY_CURRENCIES as c (c)}
-					<option value={c}>{c} – {currencyName(c)}</option>
-				{/each}
-			</select>
+				onchange={(v) => setCurrency(v)}
+			/>
 			{#if currencyError}<span class="small error">{currencyError}</span>{/if}
 		</div>
 		<p class="small muted hint">
@@ -206,17 +205,17 @@
 	<div class="group">
 		<h3 id="secondary-label">Druga valuta</h3>
 		<div class="row currency">
-			<select
-				aria-labelledby="secondary-label"
+			<Picker
+				labelledby="secondary-label"
+				title="Druga valuta"
 				value={profile.data?.secondary_currency ?? ''}
+				options={[
+					{ value: '', label: 'Nijedna' },
+					...DISPLAY_CURRENCIES.filter((c) => c !== chosen).map((c) => ({ value: c, label: `${c} – ${currencyName(c)}` }))
+				]}
 				disabled={!profile.data || currencyBusy}
-				onchange={(e) => setCurrency((e.currentTarget as HTMLSelectElement).value, 'secondary_currency')}
-			>
-				<option value="">Nijedna</option>
-				{#each DISPLAY_CURRENCIES.filter((c) => c !== chosen) as c (c)}
-					<option value={c}>{c} – {currencyName(c)}</option>
-				{/each}
-			</select>
+				onchange={(v) => setCurrency(v, 'secondary_currency')}
+			/>
 		</div>
 		<p class="small muted hint">
 			Prekidačem u zaglavlju prebacujete sve iznose u drugu valutu i nazad, npr. da vidite koliko je nešto u evrima.
@@ -250,7 +249,7 @@
 		}
 	}
 
-	.currency select {
+	.currency :global(.pk) {
 		max-width: 280px;
 	}
 

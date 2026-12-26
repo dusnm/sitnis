@@ -317,6 +317,34 @@ h2 {
 	letter-spacing: -0.03em;
 }
 
+/* A phone's version of a bit of text (a shorter date, a name without
+   the till's code) beside the wider screens' one. */
+@media (min-width: 721px) {
+	.phone-only {
+		display: none !important;
+	}
+}
+
+@media (max-width: 720px) {
+	.wide-only {
+		display: none !important;
+	}
+}
+
+/* The same inside a list whose rows rearrange by the list's own width
+   (container "rows"): narrow there can be a narrow window beside the menu. */
+@container rows (min-width: 761px) {
+	.narrow-only {
+		display: none !important;
+	}
+}
+
+@container rows (max-width: 760px) {
+	.roomy-only {
+		display: none !important;
+	}
+}
+
 @media (max-width: 720px) {
 	.amount.num {
 		font-size: 0.9375rem;
@@ -464,6 +492,7 @@ label.field > span {
 
 input,
 select,
+.select,
 textarea {
 	width: 100%;
 	min-height: 40px;
@@ -498,7 +527,8 @@ input[type='radio'] {
  * and the open list too where the browser allows it (customizable select,
  * Chromium 135+); elsewhere the system's list opens, on iPhones the wheel.
  */
-select {
+select,
+.select {
 	appearance: none;
 	padding-right: 34px;
 	background-image:
@@ -516,11 +546,13 @@ select {
 	text-overflow: ellipsis;
 }
 
-select:hover:not(:disabled) {
+select:hover:not(:disabled),
+.select:hover:not(:disabled) {
 	border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
 }
 
-select:disabled {
+select:disabled,
+.select:disabled {
 	opacity: 0.6;
 	cursor: default;
 }
@@ -583,6 +615,8 @@ select:disabled {
 
 input:focus,
 select:focus,
+.select:focus-visible,
+.select[aria-expanded='true'],
 textarea:focus,
 .btn:focus-visible {
 	outline: 2px solid var(--accent);

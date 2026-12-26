@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Picker from './Picker.svelte';
 	import { memberChoices, shared } from '#lib/members.ts';
 	import { session } from '#lib/session.svelte.ts';
 
@@ -22,21 +23,11 @@
 </script>
 
 {#if shared(session.household)}
-	<select
-		class="member"
-		aria-label={label}
-		value={selected}
-		{disabled}
-		onchange={(e) => onchange((e.currentTarget as HTMLSelectElement).value)}
-	>
-		{#each choices as c (c.id)}
-			<option value={c.id}>{c.label}</option>
-		{/each}
-	</select>
+	<Picker class="member" {label} value={selected} options={choices.map((c) => ({ value: c.id, label: c.label }))} {disabled} {onchange} />
 {/if}
 
 <style>
-	.member {
+	:global(.pk.member) {
 		width: auto;
 		min-height: 34px;
 		padding: 4px 30px 4px 8px;

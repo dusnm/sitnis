@@ -40,19 +40,25 @@
 <style>
 	.head {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 12px;
 		margin-bottom: 16px;
 	}
 
-	/* The view's controls take the rest of the row. */
+	.switch {
+		flex: none;
+	}
+
+	/* The view's controls take the rest of the row; when they don't fit
+	   beside the tabs (a narrow window beside the menu), a row of their
+	   own under them, never over them. */
 	.end {
-		flex: 1;
+		flex: 1 0 auto;
 		display: flex;
 		justify-content: flex-end;
 		align-items: center;
 		gap: 8px;
-		min-width: 0;
 	}
 
 	/* The views a little wider than the shared .switch's choices. */

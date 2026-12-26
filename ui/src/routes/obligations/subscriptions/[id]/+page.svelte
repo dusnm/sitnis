@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Picker from '#lib/components/Picker.svelte';
 	// A subscription: adding one (/obligations/subscriptions/new), or
 	// editing, cancelling, renewing or deleting one. Edits apply from the
 	// next charge; expenses already charged stay as they are.
@@ -242,21 +243,13 @@
 					<input bind:value={amount} inputmode="decimal" placeholder="npr. 1.199,00" required />
 				</Field>
 				<Field label="Valuta" error={fields.currency}>
-					<select bind:value={currency}>
-						{#each currencies as c (c)}
-							<option value={c}>{c} – {currencyName(c)}</option>
-						{/each}
-					</select>
+					<Picker title="Valuta" bind:value={currency} options={currencies.map((c) => ({ value: c, label: `${c} – ${currencyName(c)}` }))} />
 				</Field>
 			</div>
 			{#if !isNew}<p class="small muted note">Nova cena važi od sledeće naplate.</p>{/if}
 			<div class="two">
 				<Field label="Period" error={fields.period}>
-					<select bind:value={period}>
-						{#each periods as p (p.period)}
-							<option value={p.period}>{p.label}</option>
-						{/each}
-					</select>
+					<Picker title="Period" bind:value={period} options={periods.map((p) => ({ value: p.period, label: p.label }))} />
 				</Field>
 				{#if period === 'months'}
 					<Field label="Broj meseci" error={fields.months}>

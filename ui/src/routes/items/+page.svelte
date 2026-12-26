@@ -19,12 +19,16 @@
 	import Money from '#lib/components/Money.svelte';
 	import { activeCount, filterQuery, filterSearch, readFilters, type Filters } from '#lib/filters.ts';
 	import { count, date, quantity } from '#lib/format.ts';
+	import { quantityText, splitName } from '#lib/itemName.ts';
 	import { memberName } from '#lib/members.ts';
 	import { message } from '#lib/messages.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import type { ItemDetails, PageMeta } from '#lib/types.ts';
 
 	const PAGE = 20;
+	// "16. dec": dates on a phone's one-line row.
+	const shortDay = new Intl.DateTimeFormat('sr-Latn-RS', { day: 'numeric', month: 'short' });
+	const shortDate = (iso: string) => shortDay.format(new Date(iso));
 
 	const applied = $derived(readFilters(page.url.searchParams));
 	const offset = $derived(Math.max(0, Number(page.url.searchParams.get('offset')) || 0));
@@ -142,26 +146,37 @@
 			{#if loading}<span class="spinner"></span>{/if}
 		</p>
 	{/if}
-	<ul class="list card flush" class:dim={loading}>
+	<ul class="list card flush items" class:dim={loading}>
 		{#each items as it (it.id || it.expense_id)}
+			{@const n = splitName(it.name)}
 			<li class="item">
 				<div class="what">
 					{#if it.missing_items}
 						<div class="name missing">Stavke nedostaju</div>
 					{:else}
-						<PriceButton name={it.name} disabled={it.total <= 0} onclick={() => (prices = { id: it.id, name: it.name })} />
+						<div class="name">{n.name}<span class="roomy-only">{n.code}</span></div>
 					{/if}
-					<div class="small muted">
+					<div class="small muted meta">
 						<a href={`/expenses/${it.expense_id}`}>{it.merchant.name || 'Račun'}</a>
-						<span class="nowrap">· {date(it.issued_at)}</span>
-						{#if !it.missing_items}<span class="nowrap">· {quantity(it.quantity_milli)} ×</span>{/if}
-						{#if shared}<span class="nowrap">· {memberName(session.household, it.owner_id)}</span>{/if}
+						<span class="nowrap">· <span class="roomy-only">{date(it.issued_at)}</span><span class="narrow-only">{shortDate(it.issued_at)}</span></span>
+						{#if !it.missing_items}<span class="nowrap"
+								>· <span class="roomy-only">{quantity(it.quantity_milli)} ×</span><span class="narrow-only"
+									>{quantityText(it.quantity_milli, it.total, it.currency, n.unit)}</span
+								></span
+							>{/if}
+						{#if shared}<span class="nowrap"
+								>· <span class="roomy-only">{memberName(session.household, it.owner_id)}</span><span class="narrow-only"
+									>{memberName(session.household, it.owner_id).split(' ')[0]}</span
+								></span
+							>{/if}
 					</div>
 				</div>
 				{#if it.missing_items}
-					<GroupSelect value={it.category_group_id} badge disabled={saving === it.expense_id} onchange={(g) => setGroup(it, g)} />
+					<GroupSelect listed subtitle={it.merchant.name || undefined} value={it.category_group_id} badge disabled={saving === it.expense_id} onchange={(g) => setGroup(it, g)} />
 				{:else}
 					<CategorySelect
+						listed
+						subtitle={n.name}
 						value={it.category_id}
 						source={it.category_source}
 						disabled={saving === it.id}
@@ -174,6 +189,11 @@
 						<div class="small muted part" title="Deo raspodeljenog računa">deo <Money amount={it.portion} currency={it.currency} on={it.issued_at} /></div>
 					{/if}
 				</div>
+				<PriceButton
+					name={it.name}
+					disabled={it.missing_items || it.total <= 0}
+					onclick={() => (prices = { id: it.id, name: it.name })}
+				/>
 			</li>
 		{/each}
 	</ul>
@@ -206,10 +226,25 @@
 		opacity: 0.6;
 	}
 
+	/* One grid for the whole list, its rows on it (subgrid): name, the
+	   category's dot, dropdown and badge, amount and the price history's
+	   button line up from row to row. */
+	.amount {
+		text-align: right;
+	}
+
+	.items {
+		container: rows / inline-size;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto auto auto auto auto;
+		column-gap: 12px;
+	}
+
 	.item {
 		display: grid;
-		grid-template-columns: 1fr auto auto;
-		gap: 12px;
+		grid-column: 1 / -1;
+		grid-template-columns: subgrid;
+		row-gap: 8px;
 		align-items: center;
 		padding: 10px var(--space);
 	}
@@ -252,15 +287,82 @@
 			display: inline-flex;
 			justify-content: center;
 		}
+	}
 
+	/* When the list is narrow (a phone, or a narrow window beside the
+	   menu) its rows rearrange; the list's own width decides, not the
+	   window's. */
+	@container rows (max-width: 760px) {
+		/* Name and amount on top, the category's pill under them with the
+		   price history's button at the end of its line. Each row sizes
+		   its own columns, so one wide amount doesn't narrow every name. */
 		.item {
-			grid-template-columns: 1fr auto;
+			grid-template-columns: minmax(0, 1fr) auto;
+			column-gap: 12px;
+			row-gap: 10px;
+			padding: 12px var(--space);
+		}
+
+		.what {
+			grid-area: 1 / 1;
+		}
+
+		.amount {
+			grid-area: 1 / 2;
+			align-self: start;
+			text-align: right;
+		}
+
+
+		/* The pill may run under the amount, up to the price button. */
+		.item :global(.cat),
+		.item :global(.group) {
+			grid-row: 2;
+			grid-column: 1 / -1;
+			justify-self: start;
+			max-width: calc(100% - 48px);
+		}
+
+		.item :global(.pricebtn) {
+			grid-area: 2 / 2;
+		}
+
+		/* Shop, date, quantity and member on one line under the name
+		   and the amount, across the row; a long shop name gives way. */
+		.what {
+			display: contents;
+		}
+
+		.name {
+			grid-area: 1 / 1;
+		}
+
+		.meta {
+			grid-row: 2;
+			grid-column: 1 / -1;
+			display: flex;
+			gap: 0.3em;
+			min-width: 0;
+			margin-top: -6px;
+			overflow: hidden;
+			white-space: nowrap;
+		}
+
+		.meta > * {
+			flex: none;
+		}
+
+		.meta > a {
+			flex: 0 1 auto;
+			min-width: 3em;
+			overflow: hidden;
+			text-overflow: ellipsis;
 		}
 
 		.item :global(.cat),
-		.item :global(.group) {
-			grid-column: 1 / -1;
-			order: 3;
+		.item :global(.group),
+		.item :global(.pricebtn) {
+			grid-row: 3;
 		}
 	}
 </style>

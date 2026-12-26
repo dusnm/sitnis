@@ -1,11 +1,12 @@
 <script lang="ts">
+	import Picker from '#lib/components/Picker.svelte';
 	// The household's categories and groups: adding, renaming, moving
 	// and deleting them. Shown under Troškovi → Kategorije and as
 	// Domaćinstvo → Kategorije i grupe.
 	import { ask } from '#lib/dialog.svelte.ts';
 	import Skeleton from '#lib/components/Skeleton.svelte';
 	import { del, post, put } from '#lib/api.ts';
-	import { categories, loadCategories } from '#lib/categories.svelte.ts';
+	import { categories, groupOptions, loadCategories } from '#lib/categories.svelte.ts';
 	import { categoryColor, groupColor, OTHER_GROUP } from '#lib/colors.ts';
 	import { count } from '#lib/format.ts';
 	import { message } from '#lib/messages.ts';
@@ -202,12 +203,15 @@
 			<h2>Nova kategorija</h2>
 			<form class="row wrap" onsubmit={add}>
 				<input class="grow" bind:value={name} maxlength={MAX} required placeholder="npr. Kućni ljubimci" aria-label="Naziv nove kategorije" />
-				<select class="pick" bind:value={groupName} aria-label="Grupa nove kategorije">
-					<option value="">{other?.name ?? 'Ostalo'}</option>
-					{#each categories.groups.filter((g) => g !== other) as g (g.id)}
-						<option value={g.id}>{g.name}</option>
-					{/each}
-				</select>
+				<Picker
+					class="pick"
+					label="Grupa nove kategorije"
+					bind:value={groupName}
+					options={[
+						{ value: '', label: other?.name ?? 'Ostalo', color: groupColor(other ?? null) },
+						...groupOptions().filter((o) => o.value !== other?.id)
+					]}
+				/>
 				<button class="btn primary" disabled={busy === 'add' || !name.trim()}>
 					{#if busy === 'add'}<span class="spinner"></span>{/if}
 					Dodaj
@@ -303,17 +307,16 @@
 										</span>
 									</a>
 									<span class="tools">
-										<select
+										<Picker
 											class="pick small"
-											aria-label={`Grupa za ${c.name}`}
+											label={`Grupa za ${c.name}`}
+											title="Grupa kategorije"
+											subtitle={c.name}
 											value={g.id}
+											options={groupOptions()}
 											disabled={busy === `move:${c.id}`}
-											onchange={(e) => move(c.id, (e.currentTarget as HTMLSelectElement).value)}
-										>
-											{#each categories.groups as o (o.id)}
-												<option value={o.id}>{o.name}</option>
-											{/each}
-										</select>
+											onchange={(v) => move(c.id, v)}
+										/>
 										<span class="actions">
 											<button class="btn small ghost" onclick={() => startEdit(c.id, c.name)}>Preimenuj</button>
 											{#if !c.code}
@@ -360,7 +363,7 @@
 		flex-wrap: wrap;
 	}
 
-	.forms .pick {
+	.forms :global(.pk.pick) {
 		flex: 1 1 150px;
 		width: auto;
 		min-width: 0;
@@ -497,7 +500,7 @@
 		margin-left: auto;
 	}
 
-	.pick.small {
+	:global(.pk.pick.small) {
 		width: 190px;
 		min-height: 32px;
 		padding-top: 0;
@@ -525,8 +528,7 @@
 
 	/* On phones the picker and buttons go under the name, indented by
 	   padding rather than a margin so the row stays within the box. The
-	   picker takes what the buttons leave: from a zero basis, since
-	   Safari sizes a select to its longest choice and won't shrink it. */
+	   picker takes what the buttons leave, from a zero basis. */
 	@media (max-width: 720px) {
 		.tools {
 			flex: 1 1 100%;
@@ -535,7 +537,7 @@
 			padding-left: 20px;
 		}
 
-		.pick.small {
+		:global(.pk.pick.small) {
 			flex: 1 1 0;
 			width: 0;
 			min-width: 0;

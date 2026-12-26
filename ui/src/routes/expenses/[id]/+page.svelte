@@ -11,6 +11,8 @@
 	import Share from '@lucide/svelte/icons/share';
 	import { shareLink } from '#lib/share.ts';
 	import Split from '@lucide/svelte/icons/split';
+	import Ellipsis from '@lucide/svelte/icons/ellipsis';
+	import Sheet from '#lib/components/Sheet.svelte';
 	import X from '@lucide/svelte/icons/x';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import PlanDialog from '#lib/components/PlanDialog.svelte';
@@ -32,6 +34,7 @@
 	import MemberSelect from '#lib/components/MemberSelect.svelte';
 	import Money from '#lib/components/Money.svelte';
 	import { dateText, dateTime, money, quantity } from '#lib/format.ts';
+	import { quantityText, splitName } from '#lib/itemName.ts';
 	import { addedByNote, memberName } from '#lib/members.ts';
 	import { dismissPrompt, INVOICE_ADVANCE, paymentText, planPrompt, promptDismissed } from '#lib/payments.ts';
 	import { installmentWord, planSummary } from '#lib/plan.ts';
@@ -271,6 +274,13 @@
 	// The method a new plan starts with: the one the question suggested.
 	let planMethod = $state<PlanMethod>('card');
 	const canPlan = $derived(!!expense && expense.total > 0);
+	// The phone's Više sheet: the rarer actions and the fiscal receipt's
+	// details.
+	let more = $state(false);
+	const hasMore = $derived(!!expense && ((!expense.plan && canPlan) || isPortalLink(expense.url) || !!expense.invoice_number));
+	// A shop's location without the tax portal's number before it
+	// ("1057442-Prodavnica br. 0152").
+	const place = (location: string) => location.replace(/^\d+-\s*/, '');
 
 	function openPlan(method: PlanMethod = 'card') {
 		planMethod = method;
@@ -333,28 +343,26 @@
 {#if error}<div class="alert" role="alert">{error}</div>{/if}
 
 {#if expense}
-	<div class="card glow stack">
-		<div class="spread top">
-			<div>
-				<h1 class="merchant">
-					{#if expense.logo}<ShopTile merchant={expense.merchant} logo={expense.logo} size={40} />{/if}
-					<span>{expense.merchant || 'Račun se učitava…'}</span>
-				</h1>
-				<div class="muted small">
+	<div class="card glow stack summary">
+		<div class="head" class:logo={expense.logo}>
+			{#if expense.logo}<div class="tile"><ShopTile merchant={expense.merchant} logo={expense.logo} size={48} /></div>{/if}
+			<div class="ident">
+				<h1 class="merchant">{expense.merchant || 'Račun se učitava…'}</h1>
+				<div class="muted small meta">
 					{dateTime(expense.issued_at)}
-					{#if expense.location}· {expense.location}{/if}
+					{#if expense.location}·
+						<span class="wide-only">{expense.location}</span><span class="phone-only">{place(expense.location)}</span>{/if}
 					{#if expense.invoice_type === INVOICE_ADVANCE}<span class="badge">Avansni račun</span>{/if}
 				</div>
-
-				{#if shared}
-					<div class="owner muted small">
-						<span>Član:</span>
-						<MemberSelect value={expense.owner_id} disabled={saving === expense.id} onchange={setOwner} label="Čiji je trošak" />
-						{#if addedByNote(session.household, expense)}<span>· {addedByNote(session.household, expense)}</span>{/if}
-					</div>
-				{/if}
 			</div>
 			<div class="total num"><Money amount={expense.total} currency={expense.currency} on={expense.issued_at} big /></div>
+			{#if shared}
+				<div class="owner muted small">
+					<span class="wide-only">Član:</span>
+					<MemberSelect value={expense.owner_id} disabled={saving === expense.id} onchange={setOwner} label="Čiji je trošak" />
+					{#if addedByNote(session.household, expense)}<span>· {addedByNote(session.household, expense)}</span>{/if}
+				</div>
+			{/if}
 		</div>
 
 		{#if expense.subscription_id}
@@ -369,7 +377,9 @@
 			<div class="split stack">
 				<div class="spread">
 					<span class="small muted iconic"><Split size={16} aria-hidden="true" /> {splitSummary(expense.split.mode, expense.split.parts.length)}</span>
-					{#if canSplit}<button class="btn small" onclick={() => (splitting = true)}>Izmeni raspodelu</button>{/if}
+					{#if canSplit}<button class="btn small" onclick={() => (splitting = true)} aria-label="Izmeni raspodelu"
+							><span class="wide-only">Izmeni raspodelu</span><span class="phone-only">Izmeni</span></button
+						>{/if}
 				</div>
 				<ul class="parts">
 					{#each expense.split.parts as p (p.user_id)}
@@ -433,7 +443,29 @@
 		{/if}
 
 		<div class="tools">
-			<div class="row">
+			<!-- On a phone: the common actions as a row of icons, the rest
+			     under Više. -->
+			<div class="quick phone-only">
+				<button type="button" class:marked={!!expense.bookmark} onclick={toggleBookmark} disabled={marking} aria-pressed={!!expense.bookmark}>
+					<span class="ring"><Star size={18} fill={expense.bookmark ? 'currentColor' : 'none'} aria-hidden="true" /></span>
+					{expense.bookmark ? 'Obeleženo' : 'Obeleži'}
+				</button>
+				<button type="button" onclick={sendLink}><span class="ring"><Share size={18} aria-hidden="true" /></span> Podeli</button>
+				{#if !expense.split && canSplit}
+					<button type="button" onclick={() => (splitting = true)}><span class="ring"><Split size={18} aria-hidden="true" /></span> Raspodeli</button>
+				{/if}
+				{#if isPortalLink(expense.url)}
+					<button type="button" onclick={printReceipt} disabled={printing}
+						><span class="ring"><Printer size={18} aria-hidden="true" /></span> {printing ? 'Pripremam…' : 'Štampaj'}</button
+					>
+				{/if}
+				{#if hasMore}
+					<button type="button" onclick={() => (more = true)} aria-haspopup="dialog"
+						><span class="ring"><Ellipsis size={18} aria-hidden="true" /></span> Više</button
+					>
+				{/if}
+			</div>
+			<div class="row wide-only">
 				{#if !expense.split && canSplit}
 					<button class="btn small iconic" onclick={() => (splitting = true)} title={titled('Raspodeli račun među članovima', 'split')}><Split size={16} aria-hidden="true" /> Raspodeli račun</button>
 				{/if}
@@ -474,7 +506,7 @@
 		</div>
 
 		{#if expense.invoice_number}
-			<div class="small muted">
+			<div class="small muted wide-only">
 				Fiskalni račun {expense.invoice_number}
 				{#if expense.tax_id}· PIB {expense.tax_id}{/if}
 				{#if paymentText(expense.payment_methods)}· {paymentText(expense.payment_methods)}{/if}
@@ -519,24 +551,31 @@
 			</p>
 			<div class="spread whole">
 				<span class="small muted">Ceo račun se računa u grupu</span>
-				<GroupSelect value={expense.category_group_id} disabled={saving === expense.id} onchange={setGroup} />
+				<GroupSelect value={expense.category_group_id} subtitle={expense.merchant || undefined} disabled={saving === expense.id} onchange={setGroup} />
 			</div>
 		</div>
 	{:else}
-		<ul class="list card flush">
+		<ul class="list card flush items">
 			{#each expense.items as it (it.id)}
+				{@const n = splitName(it.name)}
 				<li class="item">
 					<div class="what">
-						<PriceButton name={it.name} disabled={it.total <= 0} onclick={() => (prices = { id: it.id, name: it.name })} />
-						<div class="small muted num">{quantity(it.quantity_milli)} ×</div>
+						<div class="name">{n.name}<span class="roomy-only">{n.code}</span></div>
+						<div class="small muted num">
+							<span class="roomy-only">{quantity(it.quantity_milli)} ×</span>
+							<span class="narrow-only">{quantityText(it.quantity_milli, it.total, expense.currency, n.unit)}</span>
+						</div>
 					</div>
 					<CategorySelect
+						listed
+						subtitle={n.name}
 						value={it.category_id}
 						source={it.category_source}
 						disabled={saving === it.id}
 						onchange={(c) => setCategory(it.id, c)}
 					/>
 					<div class="num amount"><Money amount={it.total} currency={expense.currency} on={expense.issued_at} /></div>
+					<PriceButton name={it.name} disabled={it.total <= 0} onclick={() => (prices = { id: it.id, name: it.name })} />
 				</li>
 			{/each}
 		</ul>
@@ -570,23 +609,106 @@
 	<Skeleton variant="card" />
 {/if}
 
+{#if expense}
+	<Sheet open={more} onclose={() => (more = false)} labelledby="more-title">
+		<h2 id="more-title">Više</h2>
+		<div class="more">
+			{#if !expense.plan && canPlan}
+				<button
+					class="btn iconic"
+					onclick={() => {
+						more = false;
+						openPlan();
+					}}><CalendarClock size={18} aria-hidden="true" /> Plaćeno na rate</button
+				>
+			{/if}
+			{#if isPortalLink(expense.url)}
+				<button class="btn iconic" onclick={saveReceiptPDF} disabled={savingPDF}
+					><FileDown size={18} aria-hidden="true" /> {savingPDF ? 'Pripremam PDF…' : 'Sačuvaj PDF'}</button
+				>
+			{/if}
+		</div>
+		{#if expense.invoice_number}
+			<dl class="fiscal small">
+				<dt class="muted">Fiskalni račun</dt>
+				<dd class="num">{expense.invoice_number}</dd>
+				{#if expense.tax_id}<dt class="muted">PIB</dt>
+					<dd class="num">{expense.tax_id}</dd>{/if}
+				{#if paymentText(expense.payment_methods)}<dt class="muted">Plaćeno</dt>
+					<dd>{paymentText(expense.payment_methods)}</dd>{/if}
+				{#if expense.location}<dt class="muted">Prodajno mesto</dt>
+					<dd>{expense.location}</dd>{/if}
+			</dl>
+			{#if expense.url}<a href={expense.url} target="_blank" rel="noopener noreferrer">Provera na portalu Poreske uprave</a>{/if}
+		{/if}
+		<button class="btn close-more" onclick={() => (more = false)}>Zatvori</button>
+	</Sheet>
+{/if}
+
 <PriceHistoryDialog item={prices} onclose={() => (prices = null)} />
 
 <style>
+	/* The receipt's card: room around the shop, its details and the
+	   actions. */
+	.summary {
+		padding: 28px 28px 24px;
+	}
+
+	/* The shop's logo in a column of its own, so its name, the details
+	   and the member line up; the total beside them, centred on them. */
+	.head {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		grid-template-areas:
+			'ident total'
+			'owner owner';
+		column-gap: 24px;
+		align-items: center;
+	}
+
+	.head.logo {
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		grid-template-areas:
+			'tile ident total'
+			'. owner owner';
+		column-gap: 16px;
+	}
+
+	.tile {
+		grid-area: tile;
+		display: flex;
+	}
+
+	.ident {
+		grid-area: ident;
+		min-width: 0;
+	}
+
+	.head .total {
+		grid-area: total;
+		padding-left: 8px;
+	}
+
 	.owner {
+		grid-area: owner;
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 6px;
-		margin-top: 6px;
+		margin-top: 16px;
 	}
 
 	h1 {
-		margin: 0 0 4px;
+		margin: 0 0 6px;
+		line-height: 1.2;
 	}
 
 	.tools {
-		margin-top: 24px;
+		margin-top: 28px;
+	}
+
+	.summary > .small.muted:last-child {
+		margin-top: 22px;
 	}
 
 	.tools .marked {
@@ -700,16 +822,6 @@
 		white-space: nowrap;
 	}
 
-	.top {
-		align-items: flex-start;
-	}
-
-	/* On a narrow card a converted total's currency chip goes under the
-	   amount rather than past the card's edge. */
-	.top > :first-child {
-		min-width: 0;
-	}
-
 	.total :global(.converted) {
 		flex-wrap: wrap;
 		justify-content: flex-end;
@@ -756,7 +868,7 @@
 
 	.total {
 		text-align: right;
-		font-size: 1.4rem;
+		font-size: 1.75rem;
 		font-weight: 700;
 	}
 
@@ -773,16 +885,36 @@
 		padding: 0;
 	}
 
+	/* One grid for the whole list, its rows on it (subgrid): name, the
+	   category's dot, dropdown and badge, amount and the price history's
+	   button line up from row to row. */
+	.amount {
+		text-align: right;
+	}
+
+	.items {
+		container: rows / inline-size;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto auto auto auto auto;
+		column-gap: 12px;
+	}
+
 	.item {
 		display: grid;
-		grid-template-columns: 1fr auto auto;
-		gap: 12px;
+		grid-column: 1 / -1;
+		grid-template-columns: subgrid;
+		row-gap: 8px;
 		align-items: center;
 		padding: 10px var(--space);
 	}
 
 	.what {
 		min-width: 0;
+	}
+
+	.name {
+		font-weight: 500;
+		overflow-wrap: anywhere;
 	}
 
 	.amount {
@@ -795,7 +927,161 @@
 		margin-top: 20px;
 	}
 
+
+	/* The phone's Više sheet. */
+	.more {
+		display: grid;
+		gap: 8px;
+		margin-top: 6px;
+	}
+
+	.more .btn {
+		justify-content: flex-start;
+		min-height: 46px;
+	}
+
+	.fiscal {
+		display: grid;
+		grid-template-columns: auto 1fr;
+		gap: 6px 14px;
+		margin: 14px 0 4px;
+	}
+
+	.fiscal dd {
+		margin: 0;
+		overflow-wrap: anywhere;
+	}
+
+	.close-more {
+		min-height: 46px;
+		margin-top: 10px;
+	}
+
 	@media (max-width: 720px) {
+		.summary {
+			padding: 22px 20px 20px;
+		}
+
+		/* The shop and its details on top, the total under them, then
+		   whose it is. */
+		.head,
+		.head.logo {
+			grid-template-columns: minmax(0, 1fr);
+			grid-template-areas:
+				'ident'
+				'total'
+				'owner';
+			column-gap: 12px;
+		}
+
+		.head.logo {
+			grid-template-columns: auto minmax(0, 1fr);
+			grid-template-areas:
+				'tile ident'
+				'total total'
+				'owner owner';
+		}
+
+		h1.merchant {
+			font-size: 1.25rem;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+
+		.head .total {
+			margin-top: 18px;
+			padding-left: 0;
+			text-align: left;
+			font-size: 1.85rem;
+		}
+
+		.owner {
+			margin-top: 8px;
+		}
+
+		/* The split's summary and its short "Izmeni" share a line. */
+		.split > .spread {
+			flex-wrap: nowrap;
+			gap: 12px;
+		}
+
+		.split > .spread > span {
+			min-width: 0;
+		}
+
+		/* The member's picker as quiet text. */
+		.owner :global(.pk) {
+			min-height: 0;
+			padding: 2px 26px 2px 0;
+			border-color: transparent;
+			background-color: transparent;
+			color: var(--muted);
+			font-size: 0.875rem;
+		}
+
+		.tools {
+			margin-top: 24px;
+		}
+
+		/* The actions as a row of round icons, each with its word. */
+		.quick {
+			display: flex;
+			justify-content: space-around;
+			gap: 4px;
+		}
+
+		.quick button {
+			display: grid;
+			justify-items: center;
+			gap: 6px;
+			min-width: 56px;
+			padding: 0;
+			border: 0;
+			background: none;
+			color: var(--muted);
+			font: inherit;
+			font-size: 0.75rem;
+			cursor: pointer;
+		}
+
+		.quick .ring {
+			display: grid;
+			place-items: center;
+			width: 46px;
+			height: 46px;
+			border: 1px solid var(--border);
+			border-radius: 50%;
+			background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+			color: var(--text);
+		}
+
+		.quick button:active .ring {
+			background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+		}
+
+		.quick button:focus-visible {
+			outline: none;
+		}
+
+		.quick button:focus-visible .ring {
+			outline: 2px solid var(--accent);
+			outline-offset: 2px;
+		}
+
+		.quick button:disabled {
+			opacity: 0.6;
+		}
+
+		.quick .marked,
+		.quick .marked .ring {
+			color: var(--star);
+		}
+
+		.quick .marked .ring {
+			border-color: color-mix(in srgb, var(--star) 50%, transparent);
+		}
+
 		/* A cheque's "Nije unovčen" goes under its date. */
 		.installments {
 			gap: 10px;
@@ -816,21 +1102,44 @@
 			grid-column: 2 / -1;
 			justify-self: start;
 		}
-
-		.item {
-			grid-template-columns: 1fr auto;
-		}
-
-		.item :global(.cat) {
-			grid-column: 1 / -1;
-			order: 3;
-		}
 	}
 
-	/* The shop's logo beside its name, for a shop that has one. */
-	h1.merchant {
-		display: flex;
-		align-items: center;
-		gap: 14px;
+	/* When the list is narrow (a phone, or a narrow window beside the
+	   menu) its rows rearrange; the list's own width decides, not the
+	   window's. */
+	@container rows (max-width: 760px) {
+		/* Name and amount on top, the category's pill under them with the
+		   price history's button at the end of its line. Each row sizes
+		   its own columns, so one wide amount doesn't narrow every name. */
+		.item {
+			grid-template-columns: minmax(0, 1fr) auto;
+			column-gap: 12px;
+			row-gap: 10px;
+			padding: 12px var(--space);
+		}
+
+		.what {
+			grid-area: 1 / 1;
+		}
+
+		.amount {
+			grid-area: 1 / 2;
+			align-self: start;
+			text-align: right;
+		}
+
+
+		/* The pill may run under the amount, up to the price button. */
+		.item :global(.cat),
+		.item :global(.group) {
+			grid-row: 2;
+			grid-column: 1 / -1;
+			justify-self: start;
+			max-width: calc(100% - 48px);
+		}
+
+		.item :global(.pricebtn) {
+			grid-area: 2 / 2;
+		}
 	}
 </style>

@@ -1,61 +1,52 @@
 <script lang="ts">
-	// An item's name that opens its price history: it reads as the name,
-	// with a small chart mark after it, and turns the accent color on hover.
-	// A discount line has no price to follow, so it stays plain text.
+	// The button at the end of an item's row that opens its price history.
+	// A discount line has no price to follow: it gets an empty slot of the
+	// same size instead, so the rows' amounts stay in one column. Lists
+	// place it by its class, pricebtn.
 	import ChartLine from '@lucide/svelte/icons/chart-line';
 
 	let { name, disabled = false, onclick }: { name: string; disabled?: boolean; onclick: () => void } = $props();
 </script>
 
 {#if disabled}
-	<div class="name">{name}</div>
+	<span class="pricebtn slot" aria-hidden="true"></span>
 {:else}
-	<button type="button" class="name link" title="Cena kroz vreme" aria-label={`${name}, cena kroz vreme`} {onclick}>
-		{name}<ChartLine class="mark" size={14} aria-hidden="true" />
+	<button type="button" class="pricebtn" title="Cena kroz vreme" aria-label={`Cena kroz vreme: ${name}`} {onclick}>
+		<ChartLine size={18} aria-hidden="true" />
 	</button>
 {/if}
 
 <style>
-	.name {
-		font-weight: 500;
-		overflow-wrap: anywhere;
+	.pricebtn {
+		display: inline-grid;
+		place-items: center;
+		width: 36px;
+		height: 36px;
+		align-self: center;
+		justify-self: end;
 	}
 
-	.link {
-		display: inline;
+	button {
 		padding: 0;
-		border: 0;
+		border: 1px solid transparent;
+		border-radius: 50%;
 		background: none;
-		color: inherit;
-		font: inherit;
-		font-weight: 500;
-		text-align: start;
-		cursor: pointer;
-		border-radius: 4px;
-	}
-
-	.link :global(.mark) {
-		margin-left: 6px;
-		vertical-align: -1px;
 		color: var(--muted);
-		opacity: 0.7;
+		cursor: pointer;
 		transition:
-			opacity 0.15s,
-			color 0.15s;
+			color 0.15s,
+			background-color 0.15s,
+			border-color 0.15s;
 	}
 
-	.link:hover,
-	.link:focus-visible {
+	button:hover {
 		color: var(--accent);
+		background: color-mix(in srgb, var(--accent) 10%, transparent);
+		border-color: color-mix(in srgb, var(--accent) 25%, transparent);
 	}
 
-	.link:hover :global(.mark),
-	.link:focus-visible :global(.mark) {
+	button:focus-visible {
 		color: var(--accent);
-		opacity: 1;
-	}
-
-	.link:focus-visible {
 		outline: 2px solid var(--accent);
 		outline-offset: 2px;
 	}

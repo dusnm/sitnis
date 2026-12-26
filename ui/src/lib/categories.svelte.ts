@@ -3,6 +3,7 @@
 
 import { get } from './api';
 import { categoryColor, groupColor } from './colors';
+import type { PickOption } from './picker';
 import type { Category, CategoryGroup } from './types';
 
 export const categories = $state({ list: [] as Category[], groups: [] as CategoryGroup[], loaded: false });
@@ -45,3 +46,29 @@ export function colorOf(id: string | null | undefined): string {
 
 /** The colour of the household group with this ID; grey for none. */
 export const groupColorOf = (id: string | null | undefined) => groupColor(id ? (groupOf(id) ?? { id }) : null);
+
+/**
+ * The categories as a Picker's choices: "Bez kategorije" first, then each
+ * group's categories under its name, in the groups' order, each with its
+ * colour.
+ */
+export function categoryOptions(none = 'Bez kategorije'): PickOption[] {
+	const out: PickOption[] = [{ value: '', label: none, color: categoryColor(null) }];
+	const grouped = new Set<string>();
+	for (const g of categories.groups) {
+		for (const c of categories.list.filter((c) => c.group_id === g.id)) {
+			out.push({ value: c.id, label: c.name, group: g.name, color: categoryColor(c, g) });
+			grouped.add(c.id);
+		}
+	}
+	for (const c of categories.list.filter((c) => !grouped.has(c.id))) {
+		out.push({ value: c.id, label: c.name, group: categories.groups.length ? 'Ostalo' : undefined, color: categoryColor(c) });
+	}
+	return out;
+}
+
+/** The groups as a Picker's choices, each with its colour. */
+export const groupOptions = (none?: string): PickOption[] => [
+	...(none === undefined ? [] : [{ value: '', label: none, color: groupColor(null) }]),
+	...categories.groups.map((g) => ({ value: g.id, label: g.name, color: groupColor(g) }))
+];

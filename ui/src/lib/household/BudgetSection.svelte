@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Picker from '#lib/components/Picker.svelte';
 	// The household's budget, on Domaćinstvo: how much it means to spend in
 	// a month from a chosen day, what's left of it, and, with "Po grupama"
 	// on, its split by category group, a slider for each that takes from
@@ -212,11 +213,13 @@
 				</label>
 				<label class="field">
 					<span>Mesec počinje</span>
-					<select bind:value={startDay}>
-						{#each { length: 28 } as _, i (i)}
-							<option value={i + 1}>{i + 1}. u mesecu</option>
-						{/each}
-					</select>
+					<Picker
+						title="Mesec počinje"
+						value={String(startDay)}
+						options={Array.from({ length: 28 }, (_, i) => ({ value: String(i + 1), label: `${i + 1}. u mesecu` }))}
+						searchable={false}
+						onchange={(v) => (startDay = Number(v))}
+					/>
 				</label>
 				<div class="row actions">
 					<button class="btn primary" disabled={busy === 'save'}>{budget ? 'Sačuvaj' : 'Postavi budžet'}</button>
