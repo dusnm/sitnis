@@ -15,6 +15,16 @@ export interface Release {
 
 export const releases: Release[] = [
 	{
+		version: '1.12.0',
+		date: '2026-12-28',
+		highlights: [
+			'Deo računa koji su platili drugi: u „Raspodeli račun“ označite koliko je od svake stavke bilo vaše, a ostatak ostaje na računu sa svojim kategorijama, ali se ne računa u potrošnju ni budžet.',
+			'Podela po stavkama: svaka stavka je zajednička, jednog člana ili podeljena po komadima, pa je deo svakog člana tačno ono što je imao, i u Statistici po kategorijama.',
+			'Na računu se vidi šta se računa u budžet, šta su platili drugi i čija je koja stavka; u Stavkama možete prikazati samo jedno ili drugo.',
+			'Stavke pokazuju i cenu po komadu ili kilogramu, na svakom ekranu.'
+		]
+	},
+	{
 		version: '1.11.1',
 		date: '2026-12-26',
 		highlights: [
