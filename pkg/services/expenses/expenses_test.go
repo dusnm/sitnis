@@ -59,7 +59,7 @@ func (f *fakeStore) SetOwner(_ context.Context, _, id, ownerID pgtype.UUID) (pgt
 
 // SetSplit stores the split with equal amounts (enough for the service's
 // tests) and returns who was in it before.
-func (f *fakeStore) SetSplit(_ context.Context, _, id pgtype.UUID, mode string, parts []models.SplitPart) ([]pgtype.UUID, error) {
+func (f *fakeStore) SetSplit(_ context.Context, _, id pgtype.UUID, mode string, parts []models.SplitPart, _ []models.ItemSplit) ([]pgtype.UUID, error) {
 	e, ok := f.stored[id]
 	switch {
 	case f.err != nil:
@@ -112,6 +112,38 @@ func (f *fakeStore) DeleteBookmark(_ context.Context, _, _, id pgtype.UUID) erro
 
 func (f *fakeStore) Bookmarks(context.Context, pgtype.UUID, []models.Expense) error { return nil }
 func (f *fakeStore) ShopLogos(context.Context, []models.Expense) error              { return nil }
+
+func (f *fakeStore) SetOutside(_ context.Context, _, id pgtype.UUID, amount models.Amount, _ []models.OutsideLine) error {
+	if f.err != nil {
+		return f.err
+	}
+
+	e, ok := f.stored[id]
+	if !ok {
+		return repositories.ErrNotFound
+	}
+
+	e.Outside = amount
+	f.stored[id] = e
+
+	return nil
+}
+
+func (f *fakeStore) ClearOutside(_ context.Context, _, id pgtype.UUID) error {
+	if f.err != nil {
+		return f.err
+	}
+
+	e, ok := f.stored[id]
+	if !ok {
+		return repositories.ErrNotFound
+	}
+
+	e.Outside = 0
+	f.stored[id] = e
+
+	return nil
+}
 
 func (f *fakeStore) DeleteSplit(_ context.Context, _, id pgtype.UUID) error {
 	e, ok := f.stored[id]
@@ -624,7 +656,7 @@ func TestSetSplit(t *testing.T) {
 	store.stored[e.ID] = e
 
 	parts := []models.SplitPart{{UserID: owner.UserID, Weight: 1}, {UserID: other, Weight: 1}}
-	got, err := svc.SetSplit(t.Context(), owner, e.ID, "equal", parts)
+	got, err := svc.SetSplit(t.Context(), owner, e.ID, "equal", parts, nil)
 	if err != nil || got.Split == nil || len(got.Split.Parts) != 2 {
 		t.Fatalf("split %+v: %v", got.Split, err)
 	}
@@ -636,7 +668,7 @@ func TestSetSplit(t *testing.T) {
 
 	// Adding a third member tells only them.
 	parts = append(parts, models.SplitPart{UserID: third, Weight: 1})
-	if _, err := svc.SetSplit(t.Context(), owner, e.ID, "equal", parts); err != nil {
+	if _, err := svc.SetSplit(t.Context(), owner, e.ID, "equal", parts, nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -651,7 +683,7 @@ func TestSetSplit(t *testing.T) {
 	}
 
 	byOther := models.Scope{UserID: other, HouseholdID: owner.HouseholdID}
-	if _, err := svc.SetSplit(t.Context(), byOther, e.ID, "equal", parts); err != nil {
+	if _, err := svc.SetSplit(t.Context(), byOther, e.ID, "equal", parts, nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -659,22 +691,21 @@ func TestSetSplit(t *testing.T) {
 		t.Fatalf("told %v", n.split)
 	}
 
-	if _, err := svc.SetSplit(t.Context(), owner, e.ID, "equal",
-		[]models.SplitPart{{UserID: owner.UserID, Weight: 1}, {UserID: unknown, Weight: 1}}); !errors.Is(err, ErrSplitNotMember) {
+	if _, err := svc.SetSplit(t.Context(), owner, e.ID, "equal", []models.SplitPart{{UserID: owner.UserID, Weight: 1}, {UserID: unknown, Weight: 1}}, nil); !errors.Is(err, ErrSplitNotMember) {
 		t.Fatalf("non-member: %v", err)
 	}
 
-	if _, err := svc.SetSplit(t.Context(), owner, e.ID, "equal", parts[:1]); !errors.Is(err, ErrSplitInvalid) {
+	if _, err := svc.SetSplit(t.Context(), owner, e.ID, "equal", parts[:1], nil); !errors.Is(err, ErrSplitInvalid) {
 		t.Fatalf("one member: %v", err)
 	}
 
 	refund := own(models.Expense{ID: models.NewID(), HouseholdID: owner.HouseholdID, Total: -100}, owner.UserID)
 	store.stored[refund.ID] = refund
-	if _, err := svc.SetSplit(t.Context(), owner, refund.ID, "equal", parts); !errors.Is(err, ErrSplitNotAllowed) {
+	if _, err := svc.SetSplit(t.Context(), owner, refund.ID, "equal", parts, nil); !errors.Is(err, ErrSplitNotAllowed) {
 		t.Fatalf("refund: %v", err)
 	}
 
-	if _, err := svc.SetSplit(t.Context(), owner, models.NewID(), "equal", parts); !errors.Is(err, ErrNotFound) {
+	if _, err := svc.SetSplit(t.Context(), owner, models.NewID(), "equal", parts, nil); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unknown expense: %v", err)
 	}
 }

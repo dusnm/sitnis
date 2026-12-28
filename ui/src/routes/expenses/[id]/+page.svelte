@@ -11,6 +11,11 @@
 	import Share from '@lucide/svelte/icons/share';
 	import { shareLink } from '#lib/share.ts';
 	import Split from '@lucide/svelte/icons/split';
+	import HandCoins from '@lucide/svelte/icons/hand-coins';
+	import Wallet from '@lucide/svelte/icons/wallet';
+	import OutsideMark from '#lib/components/OutsideMark.svelte';
+	import SplitMark from '#lib/components/SplitMark.svelte';
+	import { canMarkOutside, own, ownLine } from '#lib/outside.ts';
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
 	import Sheet from '#lib/components/Sheet.svelte';
 	import X from '@lucide/svelte/icons/x';
@@ -33,7 +38,7 @@
 	import GroupSelect from '#lib/components/GroupSelect.svelte';
 	import MemberSelect from '#lib/components/MemberSelect.svelte';
 	import Money from '#lib/components/Money.svelte';
-	import { dateText, dateTime, money, quantity } from '#lib/format.ts';
+	import { dateText, dateTime, money } from '#lib/format.ts';
 	import { quantityText, splitName } from '#lib/itemName.ts';
 	import { addedByNote, memberName } from '#lib/members.ts';
 	import { dismissPrompt, INVOICE_ADVANCE, paymentText, planPrompt, promptDismissed } from '#lib/payments.ts';
@@ -264,16 +269,26 @@
 		}
 	}
 
-	// Splitting the bill among members; refunds can't be split.
+	// Dividing the bill: what people outside the household had and paid
+	// back (a bar tab with friends; only for a bill paid at once), then the
+	// household's part among members. Refunds can't be divided.
 	let splitting = $state(false);
-	const canSplit = $derived(shared && !!expense && expense.total > 0);
+	let splitStart = $state<'own' | 'split' | undefined>();
+	const canSplit = $derived(!!expense && expense.total > 0 && (shared || canMarkOutside(expense)));
+	const divided = $derived(!!expense && (!!expense.split || !!expense.outside));
+
+	function openSplit(start?: 'own' | 'split') {
+		splitStart = start;
+		splitting = true;
+	}
 	const photoOf = (id: string) => session.household?.members.find((m) => m.user_id === id)?.photo_version;
 
-	// Paying it in installments; refunds have no plan.
+	// Paying it in installments; refunds and bills others had part of have
+	// no plan.
 	let planning = $state(false);
 	// The method a new plan starts with: the one the question suggested.
 	let planMethod = $state<PlanMethod>('card');
-	const canPlan = $derived(!!expense && expense.total > 0);
+	const canPlan = $derived(!!expense && expense.total > 0 && !expense.outside);
 	// The phone's Više sheet: the rarer actions and the fiscal receipt's
 	// details.
 	let more = $state(false);
@@ -329,7 +344,7 @@
 		else if (matches(e, 'share')) run(sendLink);
 		else if (portal && matches(e, 'print')) run(() => !printing && printReceipt());
 		else if (portal && matches(e, 'pdf')) run(() => !savingPDF && saveReceiptPDF());
-		else if (!expense.split && canSplit && matches(e, 'split')) run(() => (splitting = true));
+		else if (!divided && canSplit && matches(e, 'split')) run(() => openSplit());
 		else if (!expense.plan && canPlan && matches(e, 'plan')) run(() => openPlan());
 	}
 </script>
@@ -359,7 +374,18 @@
 						>{/if}
 				</div>
 			</div>
-			<div class="total num"><Money amount={expense.total} currency={expense.currency} on={expense.issued_at} big /></div>
+			<div class="total num">
+				<Money amount={expense.total} currency={expense.currency} on={expense.issued_at} big />
+				{#if expense.outside}
+					<div class="counted" title="Deo računa su platili drugi; u potrošnju i budžet ulazi samo vaš deo.">
+						<span class="pill"
+							><Wallet size={15} aria-hidden="true" /> U potrošnju i budžet:
+							<strong><Money amount={own(expense)} currency={expense.currency} on={expense.issued_at} /></strong></span
+						>
+						<span class="small muted">drugi su vratili {money(expense.outside, expense.currency)}</span>
+					</div>
+				{/if}
+			</div>
 			{#if shared}
 				<div class="owner muted small">
 					<span class="wide-only">Član:</span>
@@ -369,15 +395,22 @@
 			{/if}
 		</div>
 
-		{#if expense.split}
+		{#if divided}
 			<div class="split stack">
 				<div class="spread">
-					<span class="small muted iconic"><Split size={16} aria-hidden="true" /> {splitSummary(expense.split.mode, expense.split.parts.length)}</span>
-					{#if canSplit}<button class="btn small" onclick={() => (splitting = true)} aria-label="Izmeni raspodelu"
+					<span class="summary-lines small muted">
+						{#if expense.outside}<span class="iconic"
+								><HandCoins size={16} aria-hidden="true" /> Deo su platili drugi: {money(expense.outside, expense.currency)}</span
+							>{/if}
+						{#if expense.split}<span class="iconic"
+								><Split size={16} aria-hidden="true" /> {splitSummary(expense.split.mode, expense.split.parts.length)}</span
+							>{/if}
+					</span>
+					{#if canSplit}<button class="btn small" onclick={() => openSplit(expense?.outside || !expense?.split ? 'own' : 'split')} aria-label="Izmeni raspodelu"
 							><span class="wide-only">Izmeni raspodelu</span><span class="phone-only">Izmeni</span></button
 						>{/if}
 				</div>
-				<ul class="parts">
+				{#if expense.split}<ul class="parts">
 					{#each expense.split.parts as p (p.user_id)}
 						{@const name = memberName(session.household, p.user_id)}
 						<li>
@@ -386,7 +419,7 @@
 							<span class="num"><Money amount={p.amount} currency={expense.currency} on={expense.issued_at} /></span>
 						</li>
 					{/each}
-				</ul>
+				</ul>{/if}
 			</div>
 		{/if}
 
@@ -447,8 +480,8 @@
 					{expense.bookmark ? 'Obeleženo' : 'Obeleži'}
 				</button>
 				<button type="button" onclick={sendLink}><span class="ring"><Share size={18} aria-hidden="true" /></span> Podeli</button>
-				{#if !expense.split && canSplit}
-					<button type="button" onclick={() => (splitting = true)}><span class="ring"><Split size={18} aria-hidden="true" /></span> Raspodeli</button>
+				{#if !divided && canSplit}
+					<button type="button" onclick={() => openSplit()}><span class="ring"><Split size={18} aria-hidden="true" /></span> Raspodeli</button>
 				{/if}
 				{#if isPortalLink(expense.url)}
 					<button type="button" onclick={printReceipt} disabled={printing}
@@ -462,8 +495,10 @@
 				{/if}
 			</div>
 			<div class="row wide-only">
-				{#if !expense.split && canSplit}
-					<button class="btn small iconic" onclick={() => (splitting = true)} title={titled('Raspodeli račun među članovima', 'split')}><Split size={16} aria-hidden="true" /> Raspodeli račun</button>
+				{#if !divided && canSplit}
+					<button class="btn small iconic" onclick={() => openSplit()} title={titled('Šta je od računa bilo vaše, i podela među članovima', 'split')}
+						><Split size={16} aria-hidden="true" /> Raspodeli račun</button
+					>
 				{/if}
 				{#if !expense.plan && canPlan}
 					<button class="btn small iconic" onclick={() => openPlan()} title={titled('Plaćeno na rate, čekovima ili odloženo', 'plan')}
@@ -557,10 +592,7 @@
 				<li class="item">
 					<div class="what">
 						<div class="name">{n.name}<span class="roomy-only">{n.code}</span></div>
-						<div class="small muted num">
-							<span class="roomy-only">{quantity(it.quantity_milli)} ×</span>
-							<span class="narrow-only">{quantityText(it.quantity_milli, it.total, expense.currency, n.unit)}</span>
-						</div>
+						<div class="small muted num">{quantityText(it.quantity_milli, it.total, expense.currency, n.unit)}</div>
 					</div>
 					<CategorySelect
 						listed
@@ -570,7 +602,13 @@
 						disabled={saving === it.id}
 						onchange={(c) => setCategory(it.id, c)}
 					/>
-					<div class="num amount"><Money amount={it.total} currency={expense.currency} on={expense.issued_at} /></div>
+					<div class="num amount" class:theirs={!!it.outside_total && ownLine(it) === 0}>
+						<span class="paper"><Money amount={it.total} currency={expense.currency} on={expense.issued_at} /></span>
+						<OutsideMark item={it} currency={expense.currency} />
+						{#if expense.split?.mode === 'items' && it.split?.length}
+							<SplitMark parts={it.split} members={expense.split.parts.map((p) => p.user_id)} currency={expense.currency} />
+						{/if}
+					</div>
 					<PriceButton name={it.name} disabled={it.total <= 0} onclick={() => (prices = { id: it.id, name: it.name })} />
 				</li>
 			{/each}
@@ -585,11 +623,13 @@
 	<SplitDialog
 		open={splitting}
 		{expense}
+		start={splitStart}
 		onclose={() => (splitting = false)}
 		onsaved={(e) => {
 			expense = e;
 			splitting = false;
 		}}
+		onstored={(e) => (expense = e)}
 	/>
 	<PlanDialog
 		open={planning}
@@ -747,6 +787,13 @@
 		row-gap: 12px;
 	}
 
+	/* Who else paid, and how the rest is split: a line each. */
+	.summary-lines {
+		display: grid;
+		gap: 10px;
+		min-width: 0;
+	}
+
 	.split > .spread .btn,
 	.plan > .spread .btn {
 		white-space: nowrap;
@@ -882,6 +929,47 @@
 		gap: 8px;
 	}
 
+	/* When others had part of the bill: what of it counts, in the accent
+	   colour under the paper's total, and what they paid back. */
+	.counted {
+		display: grid;
+		justify-items: end;
+		gap: 6px;
+		margin-top: 10px;
+		font-size: 1rem;
+		font-weight: 400;
+	}
+
+	.pill {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		padding: 5px 12px;
+		border-radius: 999px;
+		background: var(--accent-soft, color-mix(in srgb, var(--accent) 14%, transparent));
+		color: var(--accent);
+		font-size: 0.875rem;
+		white-space: nowrap;
+	}
+
+	.pill strong {
+		color: var(--text);
+		font-weight: 600;
+	}
+
+	/* An item line: the paper's amount, and under it what of it counts. */
+	.amount {
+		display: grid;
+		justify-items: end;
+		gap: 4px;
+	}
+
+	.amount.theirs .paper {
+		color: var(--muted);
+		font-weight: 400;
+		text-decoration: line-through;
+	}
+
 	.items-title {
 		margin: 24px 0 8px;
 	}
@@ -999,6 +1087,10 @@
 			padding-left: 0;
 			text-align: left;
 			font-size: 1.85rem;
+		}
+
+		.counted {
+			justify-items: start;
 		}
 
 		.owner {

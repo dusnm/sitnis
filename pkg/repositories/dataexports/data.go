@@ -83,13 +83,16 @@ type Expense struct {
 	Role string
 	// OwnerName and AddedByName name the owner and who entered it (""
 	// once they deleted their account).
-	OwnerName     string
-	AddedByName   string
-	Merchant      string
-	TaxID         string
-	Location      string
-	IssuedAt      time.Time
-	Total         int64
+	OwnerName   string
+	AddedByName string
+	Merchant    string
+	TaxID       string
+	Location    string
+	IssuedAt    time.Time
+	Total       int64
+	// Outside is what people outside the household had of the bill and
+	// paid back; 0 when all of it was the household's.
+	Outside       int64
 	Currency      string
 	InvoiceNumber string
 	URL           string
@@ -101,7 +104,8 @@ type Expense struct {
 	// GroupID is the group a receipt without items is counted in.
 	GroupID pgtype.UUID
 	Items   []Item
-	// YourPart is the user's part of the bill (Total when it isn't split,
+	// YourPart is the user's part of the bill (Total less Outside when it
+	// isn't split,
 	// 0 for one they added for someone else and have no part of).
 	YourPart int64
 	// SplitMode and Split are how the bill is split among members, the
@@ -150,10 +154,18 @@ type SplitShare struct {
 type Item struct {
 	Name string
 	// Quantity is as stored, e.g. "1.500".
-	Quantity   string
-	Total      int64
-	CategoryID pgtype.UUID
-	GTIN       string
+	Quantity string
+	Total    int64
+	// OutsideQuantity and OutsideTotal are how much of the line people
+	// outside the household had ("0.000" and 0 when none).
+	OutsideQuantity string
+	OutsideTotal    int64
+	CategoryID      pgtype.UUID
+	GTIN            string
+	// Of a bill split by items: YourPart is the user's part of the line
+	// and Split each member's, the owner first; else invalid and empty.
+	YourPart pgtype.Int8
+	Split    []SplitShare
 }
 
 // Category is a category an exported item is in.
@@ -287,7 +299,7 @@ func expenseList(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, d *Data) er
 				WHEN `+repositories.Involves("e", "$1")+` THEN '`+RoleSplit+`'
 				WHEN e.added_by = $1 THEN '`+RoleAddedFor+`' ELSE '`+RoleBookmarked+`' END,
 			o.display_name, COALESCE(a.display_name, ''), e.merchant, COALESCE(e.tax_id, ''), COALESCE(e.location, ''),
-			e.issued_at, e.total, e.currency, COALESCE(e.invoice_number, ''), COALESCE(e.url, ''), e.category_group_id,
+			e.issued_at, e.total, e.outside, e.currency, COALESCE(e.invoice_number, ''), COALESCE(e.url, ''), e.category_group_id,
 			`+repositories.Portion("e", "$1")+`, COALESCE(e.split_mode, ''), e.invoice_type, e.payment_methods,
 			b.created_at
 		FROM expenses e
@@ -304,7 +316,7 @@ func expenseList(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, d *Data) er
 		var e Expense
 		var marked pgtype.Timestamptz
 		err := row.Scan(&e.ID, &e.Role, &e.OwnerName, &e.AddedByName, &e.Merchant, &e.TaxID, &e.Location,
-			&e.IssuedAt, &e.Total, &e.Currency, &e.InvoiceNumber, &e.URL, &e.GroupID, &e.YourPart, &e.SplitMode,
+			&e.IssuedAt, &e.Total, &e.Outside, &e.Currency, &e.InvoiceNumber, &e.URL, &e.GroupID, &e.YourPart, &e.SplitMode,
 			&e.InvoiceType, &e.PaymentMethods, &marked)
 		if marked.Valid {
 			e.Bookmark = &Bookmark{CreatedAt: marked.Time}
@@ -379,7 +391,7 @@ func splitShares(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, d *Data) er
 	rows, err := tx.Query(ctx, `
 		SELECT s.expense_id, u.display_name,
 			CASE WHEN s.user_id = e.owner_id
-				THEN e.total - (SELECT COALESCE(sum(o.amount), 0) FROM expense_splits o
+				THEN `+repositories.Own("e")+` - (SELECT COALESCE(sum(o.amount), 0) FROM expense_splits o
 					WHERE o.expense_id = e.id AND o.user_id <> e.owner_id)
 				ELSE s.amount END
 		FROM expense_splits s
@@ -410,8 +422,15 @@ func items(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, d *Data) error {
 		index[e.ID] = i
 	}
 
+	shares, err := lineShares(ctx, tx, userID)
+	if err != nil {
+		return err
+	}
+
 	rows, err := tx.Query(ctx, `
-		SELECT i.expense_id, i.name, i.quantity::text, i.total, i.category_id, COALESCE(i.gtin, '')
+		SELECT i.id, i.expense_id, i.name, i.quantity::text, i.total, i.outside_quantity::text, i.outside_total,
+			i.category_id, COALESCE(i.gtin, ''),
+			CASE WHEN e.split_mode = 'items' THEN `+repositories.LinePortion("i", "e", "$1")+` END
 		FROM expense_items i JOIN expenses e ON e.id = i.expense_id
 		WHERE `+exported+`
 		ORDER BY i.expense_id, i.id`, userID)
@@ -419,17 +438,52 @@ func items(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, d *Data) error {
 		return err
 	}
 
-	var expenseID pgtype.UUID
+	var itemID, expenseID pgtype.UUID
 	var it Item
-	_, err = pgx.ForEachRow(rows, []any{&expenseID, &it.Name, &it.Quantity, &it.Total, &it.CategoryID, &it.GTIN}, func() error {
+	_, err = pgx.ForEachRow(rows, []any{&itemID, &expenseID, &it.Name, &it.Quantity, &it.Total, &it.OutsideQuantity, &it.OutsideTotal,
+		&it.CategoryID, &it.GTIN, &it.YourPart}, func() error {
 		if i, ok := index[expenseID]; ok {
-			d.Expenses[i].Items = append(d.Expenses[i].Items, it)
+			line := it
+			line.Split = shares[itemID]
+			d.Expenses[i].Items = append(d.Expenses[i].Items, line)
 		}
 
 		return nil
 	})
 
 	return err
+}
+
+// lineShares are the members' parts of the exported lines of bills split
+// by items, by item ID, the owner first; the owner's is what the others'
+// leave.
+func lineShares(ctx context.Context, tx pgx.Tx, userID pgtype.UUID) (map[pgtype.UUID][]SplitShare, error) {
+	rows, err := tx.Query(ctx, `
+		SELECT s.item_id, u.display_name,
+			CASE WHEN s.user_id = e.owner_id
+				THEN (i.total - i.outside_total) - (SELECT COALESCE(sum(o.amount), 0) FROM expense_item_splits o
+					WHERE o.item_id = i.id AND o.user_id <> e.owner_id)
+				ELSE s.amount END
+		FROM expense_item_splits s
+		JOIN expense_items i ON i.id = s.item_id
+		JOIN expenses e ON e.id = s.expense_id
+		JOIN users u ON u.id = s.user_id
+		WHERE e.split_mode = 'items' AND `+exported+`
+		ORDER BY s.item_id, s.user_id = e.owner_id DESC, s.user_id`, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	out := map[pgtype.UUID][]SplitShare{}
+	var itemID pgtype.UUID
+	var sh SplitShare
+	_, err = pgx.ForEachRow(rows, []any{&itemID, &sh.Name, &sh.Amount}, func() error {
+		out[itemID] = append(out[itemID], sh)
+
+		return nil
+	})
+
+	return out, err
 }
 
 func categories(ctx context.Context, tx pgx.Tx, userID pgtype.UUID, d *Data) error {

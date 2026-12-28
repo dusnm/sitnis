@@ -13,6 +13,7 @@
 	import FilterPanel from '#lib/components/FilterPanel.svelte';
 	import BookmarkedToggle from '#lib/components/BookmarkedToggle.svelte';
 	import ListTotal from '#lib/components/ListTotal.svelte';
+	import { own } from '#lib/outside.ts';
 	import { activeCount, filterQuery, filterSearch, readFilters, type Filters } from '#lib/filters.ts';
 	import { rateNote, sumOn } from '#lib/rates.svelte.ts';
 	import { viewCurrency } from '#lib/view.svelte.ts';
@@ -85,7 +86,7 @@
 			}
 
 			m.expenses.push(e);
-			m.totals.push([e.currency, e.portion ?? e.total, e.issued_at]);
+			m.totals.push([e.currency, e.portion ?? own(e), e.issued_at]);
 		}
 
 		if (out.length && offset > 0) out[0].partial = true;

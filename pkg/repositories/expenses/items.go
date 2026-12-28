@@ -14,14 +14,15 @@ import (
 
 // itemRows are the item lines, and for each expense without items one
 // line standing for its whole total (missing): the expense's ID, owner
-// and group, no name, quantity or category.
+// and group, no name, quantity or category, and what people outside the
+// household had of it as its outside_total.
 const itemRows = `(
 	SELECT i.id, i.expense_id, i.owner_id, i.household_id, i.category_id, i.name, i.quantity, i.total,
-		i.gtin, i.category_source, NULL::uuid AS group_id, false AS missing
+		i.outside_quantity, i.outside_total, i.gtin, i.category_source, NULL::uuid AS group_id, false AS missing
 	FROM expense_items i
 	UNION ALL
 	SELECT x.id, x.id, x.owner_id, x.household_id, NULL, '', 0, x.total,
-		NULL, NULL, x.category_group_id, true
+		0, x.outside, NULL, NULL, x.category_group_id, true
 	FROM expenses x
 	WHERE NOT EXISTS (SELECT 1 FROM expense_items y WHERE y.expense_id = x.id)
 )`
@@ -30,7 +31,7 @@ const itemRows = `(
 // what its expense says; then whether it stands for a whole expense, and
 // that expense's group.
 const listedColumns = `i.id, i.expense_id, i.owner_id, i.household_id, i.category_id, i.name, i.quantity, i.total,
-	COALESCE(i.gtin, ''), COALESCE(i.category_source, ''), COALESCE(c.name, ''),
+	i.outside_quantity, i.outside_total, COALESCE(i.gtin, ''), COALESCE(i.category_source, ''), COALESCE(c.name, ''),
 	e.issued_at, e.currency, COALESCE(e.invoice_number, ''),
 	e.merchant, COALESCE(e.tax_id, ''), COALESCE(e.location, ''),
 	i.missing, i.group_id, COALESCE(g.name, ''), e.added_by`
@@ -55,7 +56,7 @@ func scanListed(row pgx.Row) (models.ListedItem, error) {
 	var it models.ListedItem
 	var portion pgtype.Int8
 	err := row.Scan(&it.ID, &it.ExpenseID, &it.OwnerID, &it.HouseholdID, &it.CategoryID, &it.Name, &it.Quantity, &it.Total,
-		&it.GTIN, &it.CategorySource, &it.CategoryName,
+		&it.OutsideQuantity, &it.OutsideTotal, &it.GTIN, &it.CategorySource, &it.CategoryName,
 		&it.IssuedAt, &it.Currency, &it.InvoiceNumber,
 		&it.Merchant.Name, &it.Merchant.TaxID, &it.Merchant.Location,
 		&it.Missing, &it.GroupID, &it.GroupName, &it.AddedBy, &portion)
@@ -67,12 +68,19 @@ func scanListed(row pgx.Row) (models.ListedItem, error) {
 	return it, err
 }
 
+// itemLine is the SQL for the household's part of item line i: what
+// people outside it didn't have.
+const itemLine = `(i.total - i.outside_total)`
+
 // itemPortion is the SQL for the part of item line i that is the member
-// in parameter user's: in proportion to their part of the bill e.
+// in parameter user's: of a bill e split by items, theirs of the line;
+// else of the household's part of it, in proportion to their part of the
+// household's part of the bill.
 func itemPortion(user string) string {
-	p := repositories.Portion("e", user)
-	return `CASE WHEN e.total = 0 OR (` + p + `) = e.total THEN i.total
-		ELSE round(i.total::numeric * (` + p + `) / e.total)::bigint END`
+	p, own := repositories.Portion("e", user), repositories.Own("e")
+	return `CASE WHEN e.split_mode = 'items' THEN ` + repositories.LinePortion("i", "e", user) + `
+		WHEN ` + own + ` = 0 OR (` + p + `) = ` + own + ` THEN ` + itemLine + `
+		ELSE round(` + itemLine + `::numeric * (` + p + `) / ` + own + `)::bigint END`
 }
 
 // conditions builds a WHERE clause from fixed fragments; values only ever
@@ -170,6 +178,13 @@ func itemConditions(householdID pgtype.UUID, f models.ItemFilter) *conditions {
 		bookmarked(c, f.ViewerID)
 	}
 
+	switch f.Outside {
+	case models.ItemsCounted:
+		c.add("i.total <> i.outside_total")
+	case models.ItemsOutside:
+		c.add("i.outside_total <> 0")
+	}
+
 	if f.TaxID != "" {
 		c.add("e.tax_id = ?", f.TaxID)
 	}
@@ -207,7 +222,8 @@ func (r *Repository) ListItems(ctx context.Context, householdID pgtype.UUID, f m
 		portion = itemPortion(fmt.Sprintf("$%d::uuid", len(c.args)))
 	}
 
-	totals, err := sums(ctx, r.db, `SELECT e.currency, `+issuedDay+`, count(*), sum(i.total)::bigint, NULL::bigint,
+	// The sums are spending: the household's part of each line.
+	totals, err := sums(ctx, r.db, `SELECT e.currency, `+issuedDay+`, count(*), sum(`+itemLine+`)::bigint, NULL::bigint,
 		sum(`+portion+`)::bigint `+listedFrom+` `+c.where()+` GROUP BY 1, 2`, c.args)
 	if err != nil {
 		return nil, models.Totals{}, err

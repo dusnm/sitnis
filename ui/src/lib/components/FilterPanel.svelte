@@ -89,6 +89,20 @@
 			/>
 		</label>
 	{/if}
+	{#if !receipts}
+		<label class="field">
+			<span>Ko je platio</span>
+			<Picker
+				title="Ko je platio"
+				bind:value={form.outside}
+				options={[
+					{ value: '', label: 'Sve stavke' },
+					{ value: 'counted', label: 'Samo što se računa' },
+					{ value: 'outside', label: 'Samo što su platili drugi' }
+				]}
+			/>
+		</label>
+	{/if}
 	<label class="field">
 		<span>Redosled</span>
 		<Picker

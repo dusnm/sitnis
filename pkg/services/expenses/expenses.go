@@ -67,8 +67,18 @@ var (
 	ErrPlanInvalid = errors.New("invalid payment plan")
 
 	// ErrPlanNotAllowed means the expense can't be paid in installments:
-	// a refund.
+	// a refund, or a bill people outside the household had part of.
 	ErrPlanNotAllowed = errors.New("expense can't have a payment plan")
+
+	// ErrOutsideNotAllowed means people outside the household can't have
+	// a part of the bill: a refund, or a bill paid in installments.
+	ErrOutsideNotAllowed = errors.New("expense can't have an outside share")
+
+	// ErrOutsideInvalid means an outside share doesn't fit the bill: an
+	// item that isn't its or is named twice, more of a line than it has,
+	// an amount for a bill with items (or items for one without), or not
+	// less than the whole bill.
+	ErrOutsideInvalid = errors.New("invalid outside share")
 )
 
 // Store persists expenses; *repositories/expenses.Repository implements it.
@@ -82,8 +92,10 @@ type Store interface {
 	SetItemCategory(ctx context.Context, householdID, itemID, categoryID pgtype.UUID) error
 	SetGroup(ctx context.Context, householdID, id, groupID pgtype.UUID) error
 	SetOwner(ctx context.Context, householdID, id, ownerID pgtype.UUID) (previous pgtype.UUID, err error)
-	SetSplit(ctx context.Context, householdID, id pgtype.UUID, mode string, parts []models.SplitPart) (before []pgtype.UUID, err error)
+	SetSplit(ctx context.Context, householdID, id pgtype.UUID, mode string, parts []models.SplitPart, items []models.ItemSplit) (before []pgtype.UUID, err error)
 	DeleteSplit(ctx context.Context, householdID, id pgtype.UUID) error
+	SetOutside(ctx context.Context, householdID, id pgtype.UUID, amount models.Amount, lines []models.OutsideLine) error
+	ClearOutside(ctx context.Context, householdID, id pgtype.UUID) error
 	SetBookmark(ctx context.Context, householdID, userID, id pgtype.UUID) (models.Bookmark, error)
 	DeleteBookmark(ctx context.Context, householdID, userID, id pgtype.UUID) error
 	// Bookmarks fills in the member's bookmarks on list.
@@ -291,13 +303,13 @@ func (s *Service) SetOwner(ctx context.Context, sc models.Scope, id, ownerID pgt
 }
 
 // SetSplit splits one of the household's bills among members by mode
-// (split.ModeEqual, ModePercent or ModeAmounts), replacing any earlier
-// split, and returns it. Members who weren't part of it before are
+// (split.ModeEqual, ModePercent, ModeAmounts, or ModeItems with who had
+// which lines in items), replacing any earlier split, and returns it. Members who weren't part of it before are
 // notified, except the member acting and the owner. Members outside the
 // household are ErrSplitNotMember, parts that don't fit ErrSplitInvalid,
 // a refund ErrSplitNotAllowed.
-func (s *Service) SetSplit(ctx context.Context, sc models.Scope, id pgtype.UUID, mode string, parts []models.SplitPart) (models.Expense, error) {
-	before, err := s.store.SetSplit(ctx, sc.HouseholdID, id, mode, parts)
+func (s *Service) SetSplit(ctx context.Context, sc models.Scope, id pgtype.UUID, mode string, parts []models.SplitPart, items []models.ItemSplit) (models.Expense, error) {
+	before, err := s.store.SetSplit(ctx, sc.HouseholdID, id, mode, parts, items)
 	switch {
 	case errors.Is(err, expensesrepo.ErrNotMember):
 		return models.Expense{}, ErrSplitNotMember
@@ -342,6 +354,35 @@ func (s *Service) SetBookmark(ctx context.Context, sc models.Scope, id pgtype.UU
 // household's expenses.
 func (s *Service) DeleteBookmark(ctx context.Context, sc models.Scope, id pgtype.UUID) error {
 	return translate(s.store.DeleteBookmark(ctx, sc.HouseholdID, sc.UserID, id))
+}
+
+// SetOutside records what people outside the household had of one of its
+// bills and paid back, and returns the bill: of a bill with items how
+// much of each line, of one without the amount. That part isn't the
+// household's spending; the items keep their categories. Errors are
+// ErrOutsideNotAllowed and ErrOutsideInvalid.
+func (s *Service) SetOutside(ctx context.Context, sc models.Scope, id pgtype.UUID, amount models.Amount, lines []models.OutsideLine) (models.Expense, error) {
+	err := s.store.SetOutside(ctx, sc.HouseholdID, id, amount, lines)
+	switch {
+	case errors.Is(err, expensesrepo.ErrOutsideNotAllowed):
+		return models.Expense{}, ErrOutsideNotAllowed
+	case errors.Is(err, expensesrepo.ErrOutsideInvalid):
+		return models.Expense{}, ErrOutsideInvalid
+	case err != nil:
+		return models.Expense{}, translate(err)
+	}
+
+	return s.Get(ctx, sc, id)
+}
+
+// ClearOutside makes all of one of the household's bills its own again,
+// and returns it.
+func (s *Service) ClearOutside(ctx context.Context, sc models.Scope, id pgtype.UUID) (models.Expense, error) {
+	if err := s.store.ClearOutside(ctx, sc.HouseholdID, id); err != nil {
+		return models.Expense{}, translate(err)
+	}
+
+	return s.Get(ctx, sc, id)
 }
 
 // DeleteSplit ends a bill's split: all of it is its owner's again.

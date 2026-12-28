@@ -5,12 +5,15 @@
 	// on its corner in a shared household; the shop,
 	// date and item count; the amount, and in a filtered list the part of
 	// it that matches, or the member's part of a split bill; a badge for a
-	// bill paid in installments. In a column on the left, your star
+	// bill paid in installments; when people outside the household had
+	// part of it, what of it counts. In a column on the left, your star
 	// (bookmark), which you set or take off right here. Goes in a <li>
 	// of a .list.
 	import Star from '@lucide/svelte/icons/star';
 	import CalendarClock from '@lucide/svelte/icons/calendar-clock';
 	import Split from '@lucide/svelte/icons/split';
+	import Wallet from '@lucide/svelte/icons/wallet';
+	import { own } from '#lib/outside.ts';
 	import { colorOf, groupColorOf } from '#lib/categories.svelte.ts';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import Money from '#lib/components/Money.svelte';
@@ -136,6 +139,13 @@
 			<span class="num small muted matched" title="Stavke ovog računa koje odgovaraju filterima">
 				<span>od toga</span>
 				<Money amount={e.matched_total} currency={e.currency} on={e.issued_at} />
+			</span>
+		{/if}
+		{#if e.outside && e.portion === undefined && e.matched_total === undefined}
+			<span class="num small counted" title="Deo računa su platili drugi; u potrošnju i budžet ulazi samo ovo">
+				<Wallet size={12} aria-hidden="true" />
+				<span>u budžet</span>
+				<Money amount={own(e)} currency={e.currency} on={e.issued_at} />
 			</span>
 		{/if}
 		{#if e.portion !== undefined && e.portion !== e.total}
@@ -321,6 +331,14 @@
 		color: var(--accent);
 	}
 
+	.counted {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3em;
+		white-space: nowrap;
+		color: var(--accent);
+	}
+
 	/* On phones a converted amount's chip goes under it, leaving room for
 	   the shop's name. */
 	@media (max-width: 720px) {
@@ -336,7 +354,8 @@
 
 		/* "od toga" beside its amount, smaller, on the one line under the
 		   total: stacked, it made the row taller than the others. */
-		.matched {
+		.matched,
+		.counted {
 			font-size: 0.75rem;
 		}
 

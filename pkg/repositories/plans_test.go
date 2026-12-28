@@ -327,7 +327,7 @@ func TestObligations(t *testing.T) {
 		}
 
 		// Split with b, a member sees their part of each installment.
-		if _, err := repo.SetSplit(ctx, a.ID, tv.ID, split.ModeEqual, parts(a.ID, b.ID)); err != nil {
+		if _, err := repo.SetSplit(ctx, a.ID, tv.ID, split.ModeEqual, parts(a.ID, b.ID), nil); err != nil {
 			t.Fatal(err)
 		}
 

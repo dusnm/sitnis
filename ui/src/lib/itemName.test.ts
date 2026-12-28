@@ -24,8 +24,8 @@ describe('item names', () => {
 	});
 
 	it('words the quantity', () => {
-		expect(quantityText(1000, 13249, 'RSD', 'kom')).toBe('1 kom');
-		expect(quantityText(1000, 13249, 'RSD', '')).toBe('1 ×');
+		expect(quantityText(1000, 13249, 'RSD', 'kom')).toBe('1 kom × 132,49');
+		expect(quantityText(1000, 13249, 'RSD', '')).toBe('1 × 132,49');
 		expect(quantityText(2418, 9670, 'RSD', 'kg')).toBe('2,418 kg × 39,99');
 		expect(quantityText(3000, 29997, 'RSD', '')).toBe('3 × 99,99');
 	});

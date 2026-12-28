@@ -25,10 +25,12 @@ type Service interface {
 	SetItemCategory(ctx context.Context, s models.Scope, itemID, categoryID pgtype.UUID) error
 	SetGroup(ctx context.Context, s models.Scope, id, groupID pgtype.UUID) error
 	SetOwner(ctx context.Context, s models.Scope, id, ownerID pgtype.UUID) error
-	SetSplit(ctx context.Context, s models.Scope, id pgtype.UUID, mode string, parts []models.SplitPart) (models.Expense, error)
+	SetSplit(ctx context.Context, s models.Scope, id pgtype.UUID, mode string, parts []models.SplitPart, items []models.ItemSplit) (models.Expense, error)
 	SetBookmark(ctx context.Context, s models.Scope, id pgtype.UUID) (models.Bookmark, error)
 	DeleteBookmark(ctx context.Context, s models.Scope, id pgtype.UUID) error
 	DeleteSplit(ctx context.Context, s models.Scope, id pgtype.UUID) error
+	SetOutside(ctx context.Context, s models.Scope, id pgtype.UUID, amount models.Amount, lines []models.OutsideLine) (models.Expense, error)
+	ClearOutside(ctx context.Context, s models.Scope, id pgtype.UUID) (models.Expense, error)
 	Delete(ctx context.Context, s models.Scope, id pgtype.UUID) error
 	ListItems(ctx context.Context, s models.Scope, f models.ItemFilter, limit, offset int) ([]models.ListedItem, models.Totals, error)
 	GetItem(ctx context.Context, s models.Scope, id pgtype.UUID) (models.ListedItem, error)
@@ -359,7 +361,7 @@ func SetOwner(svc Service) sienna.HandlerFunc {
 // SetSplit handles PUT /api/v1/expenses/{id}/split.
 //
 //	@Summary		Split a bill among members
-//	@Description	Splits one of the household's bills, receipt or manual, among two to twenty members: equally, by percentages (values in basis points adding up to 10000) or by amounts (values in minor units adding up to the total). Each member's part counts as their spending in statistics, lists filtered by member and personal reports; the household's totals don't change. The owner's part is what the others' parts leave, so the owner may also leave themselves out. It replaces an earlier split; members newly in it are notified, unless it's you. Refunds can't be split.
+//	@Description	Splits one of the household's bills, receipt or manual, among two to twenty members: equally, by percentages (values in basis points adding up to 10000), by amounts (values in minor units adding up to the total), or by items (mode items, a receipt with items: each line in items goes to one member (user_id), or by pieces (pieces, adding up to the household's quantity of the line, whole ones), and lines not named are shared by the members equally; each member's part is the sum of their lines, and their spending by category is their lines'). It divides the household's part of the bill: what people outside it didn't have (see PUT /api/v1/expenses/{id}/outside). Each member's part counts as their spending in statistics, lists filtered by member and personal reports; the household's totals don't change. The owner's part is what the others' parts leave, so the owner may also leave themselves out. It replaces an earlier split; members newly in it are notified, unless it's you. Refunds can't be split.
 //	@Tags			expenses
 //	@Accept			json
 //	@Produce		json
@@ -369,7 +371,7 @@ func SetOwner(svc Service) sienna.HandlerFunc {
 //	@Success		200		{object}	apidoc.Envelope{data=dtoexpenses.Expense}
 //	@Failure		401		{object}	apidoc.Problem	"Not signed in"
 //	@Failure		404		{object}	apidoc.Problem	"No such expense"
-//	@Failure		422		{object}	apidoc.Problem	"Invalid body (code validation_error), a member twice or values that don't add up (code split_invalid), someone outside the household (code split_not_member), or a refund (code split_not_allowed)"
+//	@Failure		422		{object}	apidoc.Problem	"Invalid body (code validation_error), a member twice, values that don't add up, or lines that can't be divided so (code split_invalid), someone outside the household (code split_not_member), or a refund (code split_not_allowed)"
 //	@Router			/api/v1/expenses/{id}/split [put]
 func SetSplit(svc Service) sienna.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) error {
@@ -383,17 +385,17 @@ func SetSplit(svc Service) sienna.HandlerFunc {
 			return err
 		}
 
-		in, err := sienna.DecodeJSON[dtoexpenses.SetSplitRequest](r, 16<<10)
+		in, err := sienna.DecodeJSON[dtoexpenses.SetSplitRequest](r, 256<<10)
 		if err != nil {
 			return err
 		}
 
-		parts, err := in.ToModel()
+		parts, items, err := in.ToModel()
 		if err != nil {
 			return sienna.BadRequest("The request could not be read.")
 		}
 
-		e, err := svc.SetSplit(r.Context(), sc, id, in.Mode, parts)
+		e, err := svc.SetSplit(r.Context(), sc, id, in.Mode, parts, items)
 		if err != nil {
 			return handlererrors.Map(err)
 		}
@@ -494,5 +496,85 @@ func DeleteSplit(svc Service) sienna.HandlerFunc {
 		}
 
 		return sienna.NoContent(w)
+	}
+}
+
+// SetOutside handles PUT /api/v1/expenses/{id}/outside.
+//
+//	@Summary		Mark what others paid of a bill
+//	@Description	Records the part of one of the household's bills that people outside it had and paid back (a bar tab with friends), which then isn't the household's spending: not in totals, statistics, the budget or reports. Of a bill with items give how much of each line was theirs (lines not named were all the household's, quantity_milli 0 makes a line all the household's again); of one without, the amount. The items keep their categories. The bill's split among members divides what is left. Only for a bill paid at once, and less than all of it.
+//	@Tags			expenses
+//	@Accept			json
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			id		path		string							true	"Expense ID"	format(uuid)
+//	@Param			body	body		dtoexpenses.SetOutsideRequest	true	"What others had"
+//	@Success		200		{object}	apidoc.Envelope{data=dtoexpenses.Expense}
+//	@Failure		401		{object}	apidoc.Problem	"Not signed in"
+//	@Failure		404		{object}	apidoc.Problem	"No such expense"
+//	@Failure		409		{object}	apidoc.Problem	"A refund or a bill paid in installments (code outside_not_allowed)"
+//	@Failure		422		{object}	apidoc.Problem	"Invalid body (code validation_error), or items that aren't the bill's, are named twice or exceed their quantity, an amount for a bill with items, or a share not less than the bill (code outside_invalid)"
+//	@Router			/api/v1/expenses/{id}/outside [put]
+func SetOutside(svc Service) sienna.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		sc, err := scope(r)
+		if err != nil {
+			return err
+		}
+
+		id, err := pathID(r, "The expense was not found.")
+		if err != nil {
+			return err
+		}
+
+		in, err := sienna.DecodeJSON[dtoexpenses.SetOutsideRequest](r, 64<<10)
+		if err != nil {
+			return err
+		}
+
+		lines, err := in.ToModel()
+		if err != nil {
+			return sienna.BadRequest("The request could not be read.")
+		}
+
+		e, err := svc.SetOutside(r.Context(), sc, id, models.Amount(in.Amount), lines)
+		if err != nil {
+			return handlererrors.Map(err)
+		}
+
+		return sienna.OK(w, dtoexpenses.FromModel(e))
+	}
+}
+
+// DeleteOutside handles DELETE /api/v1/expenses/{id}/outside.
+//
+//	@Summary		All of a bill is the household's
+//	@Description	Clears what people outside the household had of a bill: all of it counts as the household's spending again. Succeeds when there was nothing.
+//	@Tags			expenses
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			id	path		string	true	"Expense ID"	format(uuid)
+//	@Success		200	{object}	apidoc.Envelope{data=dtoexpenses.Expense}
+//	@Failure		401	{object}	apidoc.Problem	"Not signed in"
+//	@Failure		404	{object}	apidoc.Problem	"No such expense"
+//	@Router			/api/v1/expenses/{id}/outside [delete]
+func DeleteOutside(svc Service) sienna.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		sc, err := scope(r)
+		if err != nil {
+			return err
+		}
+
+		id, err := pathID(r, "The expense was not found.")
+		if err != nil {
+			return err
+		}
+
+		e, err := svc.ClearOutside(r.Context(), sc, id)
+		if err != nil {
+			return handlererrors.Map(err)
+		}
+
+		return sienna.OK(w, dtoexpenses.FromModel(e))
 	}
 }

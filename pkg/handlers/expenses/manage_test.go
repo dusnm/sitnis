@@ -34,6 +34,7 @@ type fakeService struct {
 	gotItemFilter       models.ItemFilter
 	gotLimit, gotOffset int
 	gotPlan             models.Plan
+	outsideLines        []models.OutsideLine
 	gotOwnerFilter      pgtype.UUID
 	gotSearch           models.SearchQuery
 }
@@ -74,7 +75,7 @@ func (f *fakeService) SetOwner(_ context.Context, _ models.Scope, _, ownerID pgt
 	return f.err
 }
 
-func (f *fakeService) SetSplit(_ context.Context, _ models.Scope, _ pgtype.UUID, mode string, parts []models.SplitPart) (models.Expense, error) {
+func (f *fakeService) SetSplit(_ context.Context, _ models.Scope, _ pgtype.UUID, mode string, parts []models.SplitPart, _ []models.ItemSplit) (models.Expense, error) {
 	if f.err != nil {
 		return models.Expense{}, f.err
 	}
@@ -87,6 +88,22 @@ func (f *fakeService) SetSplit(_ context.Context, _ models.Scope, _ pgtype.UUID,
 
 func (f *fakeService) DeleteSplit(context.Context, models.Scope, pgtype.UUID) error {
 	return f.err
+}
+
+func (f *fakeService) SetOutside(_ context.Context, _ models.Scope, _ pgtype.UUID, amount models.Amount, lines []models.OutsideLine) (models.Expense, error) {
+	if f.err != nil {
+		return models.Expense{}, f.err
+	}
+
+	f.outsideLines = lines
+	e := f.stored
+	e.Outside = amount
+
+	return e, nil
+}
+
+func (f *fakeService) ClearOutside(context.Context, models.Scope, pgtype.UUID) (models.Expense, error) {
+	return f.stored, f.err
 }
 
 func (f *fakeService) Get(_ context.Context, _ models.Scope, id pgtype.UUID) (models.Expense, error) {
@@ -194,6 +211,8 @@ func manageRouter(s expenses.Service, p auth.Principal) *sienna.Router {
 		api.Put("/expenses/{id}/owner", expenses.SetOwner(s))
 		api.Put("/expenses/{id}/split", expenses.SetSplit(s))
 		api.Delete("/expenses/{id}/split", expenses.DeleteSplit(s))
+		api.Put("/expenses/{id}/outside", expenses.SetOutside(s))
+		api.Delete("/expenses/{id}/outside", expenses.DeleteOutside(s))
 		api.Put("/expenses/{id}/bookmark", expenses.SetBookmark(s))
 		api.Delete("/expenses/{id}/bookmark", expenses.DeleteBookmark(s))
 		api.Put("/expenses/{id}/plan", expenses.SetPlan(s))
@@ -279,8 +298,24 @@ func TestManageStatuses(t *testing.T) {
 		{"split invalid", http.MethodPut, "/api/v1/expenses/" + id + "/split", splitBody("amounts", 1, 1), svc.ErrSplitInvalid, false, http.StatusUnprocessableEntity},
 		{"split refund", http.MethodPut, "/api/v1/expenses/" + id + "/split", splitBody("equal", 1, 1), svc.ErrSplitNotAllowed, false, http.StatusUnprocessableEntity},
 		{"split unknown expense", http.MethodPut, "/api/v1/expenses/" + id + "/split", splitBody("equal", 1, 1), svc.ErrNotFound, false, http.StatusNotFound},
+		{"split by items", http.MethodPut, "/api/v1/expenses/" + id + "/split", itemsBody(`{"item_id": "` + item + `", "user_id": "` + userA + `"}, {"item_id": "` + item2 + `", "pieces": [{"user_id": "` + userA + `", "quantity_milli": 2000}, {"user_id": "` + userB + `", "quantity_milli": 1000}]}`), nil, false, http.StatusOK},
+		{"split by items, lines shared", http.MethodPut, "/api/v1/expenses/" + id + "/split", itemsBody(``), nil, false, http.StatusOK},
+		{"split by items, member and pieces", http.MethodPut, "/api/v1/expenses/" + id + "/split", itemsBody(`{"item_id": "` + item + `", "user_id": "` + userA + `", "pieces": [{"user_id": "` + userB + `", "quantity_milli": 1000}]}`), nil, false, http.StatusUnprocessableEntity},
+		{"split by items, neither", http.MethodPut, "/api/v1/expenses/" + id + "/split", itemsBody(`{"item_id": "` + item + `"}`), nil, false, http.StatusUnprocessableEntity},
+		{"split by items, no pieces", http.MethodPut, "/api/v1/expenses/" + id + "/split", itemsBody(`{"item_id": "` + item + `", "pieces": [{"user_id": "` + userA + `", "quantity_milli": 0}]}`), nil, false, http.StatusUnprocessableEntity},
+		{"split equal with items", http.MethodPut, "/api/v1/expenses/" + id + "/split", `{"mode": "equal", "parts": [{"user_id": "` + userA + `"}, {"user_id": "` + userB + `"}], "items": [{"item_id": "` + item + `", "user_id": "` + userA + `"}]}`, nil, false, http.StatusUnprocessableEntity},
 		{"split anonymous", http.MethodPut, "/api/v1/expenses/" + id + "/split", splitBody("equal", 1, 1), nil, true, http.StatusUnauthorized},
 		{"unsplit", http.MethodDelete, "/api/v1/expenses/" + id + "/split", "", nil, false, http.StatusNoContent},
+		{"outside items", http.MethodPut, "/api/v1/expenses/" + id + "/outside", `{"items": [{"item_id": "` + item + `", "quantity_milli": 4000}]}`, nil, false, http.StatusOK},
+		{"outside amount", http.MethodPut, "/api/v1/expenses/" + id + "/outside", `{"amount": 1800000}`, nil, false, http.StatusOK},
+		{"outside both", http.MethodPut, "/api/v1/expenses/" + id + "/outside", `{"amount": 1, "items": [{"item_id": "` + item + `", "quantity_milli": 1}]}`, nil, false, http.StatusUnprocessableEntity},
+		{"outside negative", http.MethodPut, "/api/v1/expenses/" + id + "/outside", `{"amount": -1}`, nil, false, http.StatusUnprocessableEntity},
+		{"outside bad item", http.MethodPut, "/api/v1/expenses/" + id + "/outside", `{"items": [{"item_id": "x", "quantity_milli": 1}]}`, nil, false, http.StatusUnprocessableEntity},
+		{"outside invalid", http.MethodPut, "/api/v1/expenses/" + id + "/outside", `{"amount": 1}`, svc.ErrOutsideInvalid, false, http.StatusUnprocessableEntity},
+		{"outside planned", http.MethodPut, "/api/v1/expenses/" + id + "/outside", `{"amount": 1}`, svc.ErrOutsideNotAllowed, false, http.StatusConflict},
+		{"outside unknown", http.MethodPut, "/api/v1/expenses/" + id + "/outside", `{"amount": 1}`, svc.ErrNotFound, false, http.StatusNotFound},
+		{"outside anonymous", http.MethodPut, "/api/v1/expenses/" + id + "/outside", `{"amount": 1}`, nil, true, http.StatusUnauthorized},
+		{"outside cleared", http.MethodDelete, "/api/v1/expenses/" + id + "/outside", "", nil, false, http.StatusOK},
 		{"unsplit unknown expense", http.MethodDelete, "/api/v1/expenses/" + id + "/split", "", svc.ErrNotFound, false, http.StatusNotFound},
 		{"update bad owner", http.MethodPut, "/api/v1/expenses/" + id, strings.Replace(update, `"total"`, `"owner_id": "x", "total"`, 1), nil, false, http.StatusUnprocessableEntity},
 		{"update owner not member", http.MethodPut, "/api/v1/expenses/" + id, update, svc.ErrOwnerNotMember, false, http.StatusUnprocessableEntity},
@@ -307,6 +342,16 @@ func TestManageStatuses(t *testing.T) {
 		})
 	}
 }
+
+// itemsBody is a split by items between userA and userB with lines.
+func itemsBody(lines string) string {
+	return `{"mode": "items", "parts": [{"user_id": "` + userA + `"}, {"user_id": "` + userB + `"}], "items": [` + lines + `]}`
+}
+
+var (
+	userA, userB = models.NewID().String(), models.NewID().String()
+	item, item2  = models.NewID().String(), models.NewID().String()
+)
 
 // splitBody is a split request between two new members with values a
 // and b.

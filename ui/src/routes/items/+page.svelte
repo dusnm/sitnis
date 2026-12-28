@@ -17,8 +17,10 @@
 	import PriceButton from '#lib/components/PriceButton.svelte';
 	import PriceHistoryDialog from '#lib/components/PriceHistoryDialog.svelte';
 	import Money from '#lib/components/Money.svelte';
+	import OutsideMark from '#lib/components/OutsideMark.svelte';
+	import { ownLine } from '#lib/outside.ts';
 	import { activeCount, filterQuery, filterSearch, readFilters, type Filters } from '#lib/filters.ts';
-	import { count, date, quantity } from '#lib/format.ts';
+	import { count, date } from '#lib/format.ts';
 	import { quantityText, splitName } from '#lib/itemName.ts';
 	import { memberName } from '#lib/members.ts';
 	import { message } from '#lib/messages.ts';
@@ -159,11 +161,7 @@
 					<div class="small muted meta">
 						<a href={`/expenses/${it.expense_id}`}>{it.merchant.name || 'Račun'}</a>
 						<span class="nowrap">· <span class="roomy-only">{date(it.issued_at)}</span><span class="narrow-only">{shortDate(it.issued_at)}</span></span>
-						{#if !it.missing_items}<span class="nowrap"
-								>· <span class="roomy-only">{quantity(it.quantity_milli)} ×</span><span class="narrow-only"
-									>{quantityText(it.quantity_milli, it.total, it.currency, n.unit)}</span
-								></span
-							>{/if}
+						{#if !it.missing_items}<span class="nowrap">· {quantityText(it.quantity_milli, it.total, it.currency, n.unit)}</span>{/if}
 						{#if shared}<span class="nowrap"
 								>· <span class="roomy-only">{memberName(session.household, it.owner_id)}</span><span class="narrow-only"
 									>{memberName(session.household, it.owner_id).split(' ')[0]}</span
@@ -183,9 +181,10 @@
 						onchange={(c) => setCategory(it, c)}
 					/>
 				{/if}
-				<div class="num amount">
-					<Money amount={it.total} currency={it.currency} on={it.issued_at} />
-					{#if it.portion !== undefined && it.portion !== it.total}
+				<div class="num amount" class:theirs={!!it.outside_total && ownLine(it) === 0}>
+					<span class="paper"><Money amount={it.total} currency={it.currency} on={it.issued_at} /></span>
+					<OutsideMark item={it} currency={it.currency} whole={it.missing_items} />
+					{#if it.portion !== undefined && it.portion !== ownLine(it)}
 						<div class="small muted part" title="Deo raspodeljenog računa">deo <Money amount={it.portion} currency={it.currency} on={it.issued_at} /></div>
 					{/if}
 				</div>
@@ -275,6 +274,19 @@
 	.part {
 		font-weight: 400;
 		white-space: nowrap;
+	}
+
+	/* The paper's amount, and under it what of it counts. */
+	.amount {
+		display: grid;
+		justify-items: end;
+		gap: 4px;
+	}
+
+	.amount.theirs .paper {
+		color: var(--muted);
+		font-weight: 400;
+		text-decoration: line-through;
 	}
 
 	.pager {

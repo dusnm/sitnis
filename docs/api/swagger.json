@@ -3320,6 +3320,146 @@
                 }
             }
         },
+        "/api/v1/expenses/{id}/outside": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Records the part of one of the household's bills that people outside it had and paid back (a bar tab with friends), which then isn't the household's spending: not in totals, statistics, the budget or reports. Of a bill with items give how much of each line was theirs (lines not named were all the household's, quantity_milli 0 makes a line all the household's again); of one without, the amount. The items keep their categories. The bill's split among members divides what is left. Only for a bill paid at once, and less than all of it.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "expenses"
+                ],
+                "summary": "Mark what others paid of a bill",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Expense ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "What others had",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/SetExpenseOutsideRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/Expense"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "404": {
+                        "description": "No such expense",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "409": {
+                        "description": "A refund or a bill paid in installments (code outside_not_allowed)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid body (code validation_error), or items that aren't the bill's, are named twice or exceed their quantity, an amount for a bill with items, or a share not less than the bill (code outside_invalid)",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Clears what people outside the household had of a bill: all of it counts as the household's spending again. Succeeds when there was nothing.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "expenses"
+                ],
+                "summary": "All of a bill is the household's",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Expense ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/Expense"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    },
+                    "404": {
+                        "description": "No such expense",
+                        "schema": {
+                            "$ref": "#/definitions/Problem"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/expenses/{id}/owner": {
             "put": {
                 "security": [
@@ -3587,7 +3727,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Splits one of the household's bills, receipt or manual, among two to twenty members: equally, by percentages (values in basis points adding up to 10000) or by amounts (values in minor units adding up to the total). Each member's part counts as their spending in statistics, lists filtered by member and personal reports; the household's totals don't change. The owner's part is what the others' parts leave, so the owner may also leave themselves out. It replaces an earlier split; members newly in it are notified, unless it's you. Refunds can't be split.",
+                "description": "Splits one of the household's bills, receipt or manual, among two to twenty members: equally, by percentages (values in basis points adding up to 10000), by amounts (values in minor units adding up to the total), or by items (mode items, a receipt with items: each line in items goes to one member (user_id), or by pieces (pieces, adding up to the household's quantity of the line, whole ones), and lines not named are shared by the members equally; each member's part is the sum of their lines, and their spending by category is their lines'). It divides the household's part of the bill: what people outside it didn't have (see PUT /api/v1/expenses/{id}/outside). Each member's part counts as their spending in statistics, lists filtered by member and personal reports; the household's totals don't change. The owner's part is what the others' parts leave, so the owner may also leave themselves out. It replaces an earlier split; members newly in it are notified, unless it's you. Refunds can't be split.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3649,7 +3789,7 @@
                         }
                     },
                     "422": {
-                        "description": "Invalid body (code validation_error), a member twice or values that don't add up (code split_invalid), someone outside the household (code split_not_member), or a refund (code split_not_allowed)",
+                        "description": "Invalid body (code validation_error), a member twice, values that don't add up, or lines that can't be divided so (code split_invalid), someone outside the household (code split_not_member), or a refund (code split_not_allowed)",
                         "schema": {
                             "$ref": "#/definitions/Problem"
                         }
@@ -4242,6 +4382,16 @@
                         "type": "boolean",
                         "description": "Only items of the expenses you bookmarked",
                         "name": "bookmarked",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "counted",
+                            "outside"
+                        ],
+                        "type": "string",
+                        "description": "Only lines that count as spending (counted), or that people outside the household had some of (outside)",
+                        "name": "outside",
                         "in": "query"
                     },
                     {
@@ -8296,6 +8446,10 @@
                 "merchant": {
                     "type": "string"
                 },
+                "outside": {
+                    "description": "Outside is what people outside the household had of the bill and\npaid back, in minor units of Currency: not the household's\nspending, which is Total - Outside. With items, the sum of their\noutside_total. Absent when all of it is the household's.",
+                    "type": "integer"
+                },
                 "owner_id": {
                     "description": "OwnerID is the household member whose expense it is.",
                     "type": "string"
@@ -8345,6 +8499,7 @@
                     "type": "string"
                 },
                 "total": {
+                    "description": "Total is the whole bill, as printed.",
                     "type": "integer"
                 },
                 "url": {
@@ -8431,8 +8586,22 @@
                 "name": {
                     "type": "string"
                 },
+                "outside_quantity_milli": {
+                    "description": "OutsideQuantityMilli is how much of the line people outside the\nhousehold had, in thousandths, and OutsideTotal its part of Total;\nabsent when none. The line keeps its category, but only Total -\nOutsideTotal of it counts as spending.",
+                    "type": "integer"
+                },
+                "outside_total": {
+                    "type": "integer"
+                },
                 "quantity_milli": {
                     "type": "integer"
+                },
+                "split": {
+                    "description": "Split is who had the line of a bill split by items (split mode\n\"items\"), the owner first: value is 1 for one member or a share,\npieces in thousandths otherwise, and amount their part of the\nhousehold's part of the line (the owner's what the others' leave).\nAbsent otherwise.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ExpenseSplitPart"
+                    }
                 },
                 "total": {
                     "type": "integer"
@@ -8691,6 +8860,13 @@
                 },
                 "name": {
                     "type": "string"
+                },
+                "outside_quantity_milli": {
+                    "description": "OutsideQuantityMilli and OutsideTotal are how much of the line\npeople outside the household had (as in ExpenseItem); for an\nexpense without items, OutsideTotal is what they had of it. Only\nTotal - OutsideTotal counts as spending. Absent when none.",
+                    "type": "integer"
+                },
+                "outside_total": {
+                    "type": "integer"
                 },
                 "owner_id": {
                     "description": "OwnerID is the household member whose expense it is, AddedBy who\nentered it (absent once they deleted their account).",
@@ -9677,6 +9853,39 @@
                 }
             }
         },
+        "SetExpenseOutsideItem": {
+            "type": "object",
+            "required": [
+                "item_id"
+            ],
+            "properties": {
+                "item_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "quantity_milli": {
+                    "type": "integer",
+                    "example": 4000
+                }
+            }
+        },
+        "SetExpenseOutsideRequest": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "description": "Amount is what others had of a bill without items, in minor units.",
+                    "type": "integer",
+                    "example": 1800000
+                },
+                "items": {
+                    "description": "Items are how much of each line others had; lines not named were\nall the household's.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/SetExpenseOutsideItem"
+                    }
+                }
+            }
+        },
         "SetExpenseOwnerRequest": {
             "type": "object",
             "required": [
@@ -9735,6 +9944,30 @@
                 }
             }
         },
+        "SetExpenseSplitItem": {
+            "type": "object",
+            "required": [
+                "item_id"
+            ],
+            "properties": {
+                "item_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "pieces": {
+                    "description": "Pieces divide it instead.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/SetExpenseSplitPiece"
+                    }
+                },
+                "user_id": {
+                    "description": "UserID gives all of the line to one member.",
+                    "type": "string",
+                    "format": "uuid"
+                }
+            }
+        },
         "SetExpenseSplitPart": {
             "type": "object",
             "required": [
@@ -9751,6 +9984,22 @@
                 }
             }
         },
+        "SetExpenseSplitPiece": {
+            "type": "object",
+            "required": [
+                "user_id"
+            ],
+            "properties": {
+                "quantity_milli": {
+                    "type": "integer",
+                    "example": 2000
+                },
+                "user_id": {
+                    "type": "string",
+                    "format": "uuid"
+                }
+            }
+        },
         "SetExpenseSplitRequest": {
             "type": "object",
             "required": [
@@ -9758,13 +10007,21 @@
                 "parts"
             ],
             "properties": {
+                "items": {
+                    "description": "Items, by \"items\", are the lines that aren't shared by every member\nequally: each to one member (user_id), to some of them equally\n(several pieces with equal values), or by pieces (quantity_milli\nof whole pieces adding up to the household's quantity of the line).",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/SetExpenseSplitItem"
+                    }
+                },
                 "mode": {
-                    "description": "Mode is how Parts' values are read: \"equal\" (values are ignored),\n\"percent\" (basis points adding up to 10000) or \"amounts\" (minor\nunits adding up to the bill's total).",
+                    "description": "Mode is how Parts' values are read: \"equal\" (values are ignored),\n\"percent\" (basis points adding up to 10000), \"amounts\" (minor\nunits adding up to the household's part of the bill), or \"items\":\nParts are who takes part (values ignored) and Items who had which\nlines.",
                     "type": "string",
                     "enum": [
                         "equal",
                         "percent",
-                        "amounts"
+                        "amounts",
+                        "items"
                     ],
                     "example": "equal"
                 },

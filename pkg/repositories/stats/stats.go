@@ -158,23 +158,26 @@ func dueAt(i string) string {
 // filter's member's part of it ($4; all of it without one), see
 // repositories.Portion. A planned expense comes with all its
 // installments when one of them is in the period, as a member's part of
-// one depends on the others (see scaled).
+// one depends on the others (see scaled). A bill is the household's part
+// of it (repositories.Own): what people outside it had isn't spending. A
+// bill with a plan has none of that, so its installments are all of it.
 func outlays(b Basis) string {
-	cols := `x.owner_id, x.total AS bill,
-		CASE WHEN $4::uuid IS NULL THEN x.total ELSE ` + repositories.Portion("x", "$4::uuid") + ` END AS part,
+	own := repositories.Own("x")
+	cols := `x.owner_id, ` + own + ` AS bill,
+		CASE WHEN $4::uuid IS NULL THEN ` + own + ` ELSE ` + repositories.Portion("x", "$4::uuid") + ` END AS part,
 		x.currency, x.issued_at, x.tax_id, x.merchant, x.category_group_id`
 	involves := `($4::uuid IS NULL OR ` + repositories.Involves("x", "$4::uuid") + `)`
 
 	if b == Bought {
 		return `o AS (
-	SELECT x.id, 0::smallint AS n, x.total AS amount, COALESCE(p.fee, 0) AS fee, x.issued_at AS at, ` + cols + `
+	SELECT x.id, 0::smallint AS n, ` + own + ` AS amount, COALESCE(p.fee, 0) AS fee, x.issued_at AS at, ` + cols + `
 	FROM expenses x LEFT JOIN expense_plans p ON p.expense_id = x.id
 	WHERE x.household_id = $1 AND x.issued_at >= $2 AND x.issued_at < $3 AND ` + involves + `
 )`
 	}
 
 	return `o AS (
-	SELECT x.id, 0::smallint AS n, x.total AS amount, 0::bigint AS fee, x.issued_at AS at, ` + cols + `
+	SELECT x.id, 0::smallint AS n, ` + own + ` AS amount, 0::bigint AS fee, x.issued_at AS at, ` + cols + `
 	FROM expenses x
 	WHERE x.household_id = $1 AND x.issued_at >= $2 AND x.issued_at < $3 AND ` + involves + `
 		AND NOT EXISTS (SELECT 1 FROM expense_installments i WHERE i.expense_id = x.id)
@@ -196,7 +199,7 @@ func outlays(b Basis) string {
 // remainders, ties to the earlier installment), and the same for their
 // fees, so they add up to the shares exactly.
 func scaled(src string) string {
-	return `SELECT id, n, user_id, owner_id, bill, currency, at, issued_at, tax_id, merchant, category_group_id,
+	return `SELECT id, n, user_id, owner_id, bill, part, currency, at, issued_at, tax_id, merchant, category_group_id,
 		(CASE WHEN n = 0 THEN part WHEN part = bill OR bill <= 0 THEN amount
 			ELSE afloor + CASE WHEN row_number() OVER (w ORDER BY arem DESC, n) <= ashare - sum(afloor) OVER w THEN 1 ELSE 0 END
 		END)::bigint AS total,
@@ -241,11 +244,25 @@ e AS (
 )`
 }
 
-// share is the SQL for item line i's part that is e's: all of it unless
-// e pays only part of the bill (a member's part, or an installment),
-// else in proportion.
-const share = `CASE WHEN e.total = e.bill OR e.bill = 0 THEN i.total
-	ELSE round(i.total::numeric * e.total / e.bill)::bigint END`
+// line is the SQL for the household's part of item line i: what people
+// outside it didn't have.
+const line = `(i.total - i.outside_total)`
+
+// share is the SQL for item line i's part that is e's (ex is its
+// expenses row): all of the household's part of it (line) unless e pays
+// only part of the bill (a member's part, or an installment), else in
+// proportion. Of a bill split by items, a member's part is their part of
+// the line (repositories.LinePortion), and of an installment its share
+// of that.
+var share = `CASE WHEN $4::uuid IS NOT NULL AND ex.split_mode = 'items' THEN
+		CASE WHEN e.total = e.part THEN ` + mine + `
+		ELSE COALESCE(round((` + mine + `)::numeric * e.total / NULLIF(e.part, 0))::bigint, 0) END
+	WHEN e.total = e.bill OR e.bill = 0 THEN ` + line + `
+	ELSE round(` + line + `::numeric * e.total / e.bill)::bigint END`
+
+// mine is the SQL for the filter's member's part of item line i of ex,
+// split by items.
+var mine = repositories.LinePortion("i", "ex", "$4::uuid")
 
 func args(f Filter) []any {
 	var owner any
@@ -282,9 +299,9 @@ func (r *Repository) Totals(ctx context.Context, f Filter) ([]CurrencyTotal, err
 func (r *Repository) Categories(ctx context.Context, f Filter) ([]CategoryTotal, error) {
 	rows, err := r.db.Query(ctx, `WITH `+scoped(f.Basis)+`,
 		raw AS (
-			SELECT e.id, e.n, i.category_id, sum(i.total) AS total,
+			SELECT e.id, e.n, i.category_id, sum(`+line+`) AS total,
 				sum(`+share+`) AS part
-			FROM expense_items i JOIN e ON e.id = i.expense_id
+			FROM expense_items i JOIN e ON e.id = i.expense_id JOIN expenses ex ON ex.id = i.expense_id
 			WHERE i.household_id = $1
 			GROUP BY 1, 2, 3
 		),
@@ -379,7 +396,7 @@ func (r *Repository) TopItems(ctx context.Context, f Filter, n int) ([]ItemTotal
 	rows, err := r.db.Query(ctx, `WITH `+scoped(f.Basis)+`,
 		spent AS (
 			SELECT i.id, sum(`+share+`)::bigint AS total
-			FROM expense_items i JOIN e ON e.id = i.expense_id
+			FROM expense_items i JOIN e ON e.id = i.expense_id JOIN expenses ex ON ex.id = i.expense_id
 			WHERE i.household_id = $1 AND i.total > 0
 			GROUP BY i.id
 		),

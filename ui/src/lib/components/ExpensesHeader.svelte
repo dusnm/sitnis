@@ -14,8 +14,10 @@
 	let { view, extra }: { view: View; extra?: Snippet } = $props();
 
 	const filters = $derived(view === 'categories' ? '' : filterSearch(readFilters(page.url.searchParams)));
+	// Who paid a line is Stavke's own filter: Računi go without it.
+	const receipts = $derived(view === 'categories' ? '' : filterSearch({ ...readFilters(page.url.searchParams), outside: '' }));
 	const views = $derived([
-		{ id: 'expenses', href: '/expenses' + filters, label: 'Računi' },
+		{ id: 'expenses', href: '/expenses' + receipts, label: 'Računi' },
 		{ id: 'items', href: '/items' + filters, label: 'Stavke' },
 		{ id: 'categories', href: '/categories', label: 'Kategorije' }
 	]);

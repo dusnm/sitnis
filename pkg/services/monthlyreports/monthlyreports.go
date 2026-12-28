@@ -509,10 +509,10 @@ func (s *Service) build(ctx context.Context, c repo.Candidate, month time.Time, 
 	for _, e := range list {
 		x := pdfreport.Expense{
 			IssuedAt: e.IssuedAt.In(s.d.Location), Merchant: e.Merchant, Location: e.Location,
-			Total: int64(e.Total), Currency: e.Currency, Group: groups[e.GroupID],
+			Total: int64(e.Total), Outside: int64(e.Outside), Currency: e.Currency, Group: groups[e.GroupID],
 		}
 
-		if e.Portion != nil && *e.Portion != e.Total {
+		if e.Portion != nil && *e.Portion != e.Own() {
 			x.Part, x.HasPart = int64(*e.Portion), true
 		}
 

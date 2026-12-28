@@ -27,7 +27,12 @@ Iznosi su u najmanjim jedinicama valute (para, cent): 125050 RSD je
                      (your_part) i planom plaćanja na rate,
                      čekovima ili odloženo (payment_plan); za fiskalne
                      račune i vrsta računa (invoice_type, 4 je avansni) i
-                     kako je plaćen (payment_methods)
+                     kako je plaćen (payment_methods); deo računa koji su
+                     imali i vratili ljudi van domaćinstva (outside, a po
+                     stavkama outside_quantity i outside_total) ne ulazi
+                     u potrošnju; kod računa raspodeljenog po stavkama
+                     (split mode "items") svaka stavka ima i deo svakog
+                     člana (split)
   stavke.csv         iste stavke, jedna po redu (za tabele)
   kategorije.json    kategorije i grupe u kojima su ti troškovi i stavke
   sesije.json        trenutne prijave: uređaj (User-Agent), IP adresa, trajanje
@@ -66,7 +71,12 @@ is 1,250.50 RSD. Times are UTC (RFC 3339).
                      installments, by cheques or later (payment_plan);
                      for fiscal receipts also the invoice type
                      (invoice_type, 4 is an advance) and how it was paid
-                     (payment_methods)
+                     (payment_methods); the part of a bill people outside
+                     the household had and paid back (outside, and per
+                     item outside_quantity and outside_total) isn't
+                     counted as spending; in a bill split by items (split
+                     mode "items") each item also has each member's part
+                     (split)
   stavke.csv         the same items, one per row (for spreadsheets)
   kategorije.json    the categories and groups of those expenses and items
   sesije.json        current sign-ins: device (User-Agent), IP address, expiry

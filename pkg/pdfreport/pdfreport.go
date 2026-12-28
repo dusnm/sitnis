@@ -128,6 +128,9 @@ type Expense struct {
 	// in Currency; set in a personal report when it differs from Total.
 	Part    int64
 	HasPart bool
+	// Outside is what people outside the household had of the bill and
+	// paid back, in Currency: only Total - Outside of it counts.
+	Outside int64
 	// Planned is set for an expense paid in installments; ThisMonth is
 	// what of it (the member's part, and fees included) falls due this
 	// month, in Currency.
@@ -709,6 +712,9 @@ func (o *doc) expense(e Expense) {
 			line += " · uneo/la " + e.AddedBy
 		}
 		sub = append(sub, line)
+	}
+	if e.Outside > 0 {
+		sub = append(sub, "Deo su platili drugi · u potrošnju "+Money(e.Total-e.Outside, e.Currency))
 	}
 	if e.HasPart {
 		sub = append(sub, "Raspodeljen račun · vaš deo "+Money(e.Part, e.Currency))

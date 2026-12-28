@@ -80,7 +80,7 @@ func TestSplitBills(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		before, err := repo.SetSplit(ctx, a.ID, bill.ID, split.ModeEqual, parts(c.ID, b.ID, a.ID))
+		before, err := repo.SetSplit(ctx, a.ID, bill.ID, split.ModeEqual, parts(c.ID, b.ID, a.ID), nil)
 		if err != nil || len(before) != 0 {
 			t.Fatalf("SetSplit = %v, %v", before, err)
 		}
@@ -181,8 +181,7 @@ func TestSplitBills(t *testing.T) {
 		}
 
 		// The owner can leave themself out: their part is 0.
-		if before, err = repo.SetSplit(ctx, a.ID, bill.ID, split.ModePercent,
-			[]models.SplitPart{{UserID: b.ID, Weight: 6000}, {UserID: c.ID, Weight: 4000}}); err != nil || len(before) != 3 {
+		if before, err = repo.SetSplit(ctx, a.ID, bill.ID, split.ModePercent, []models.SplitPart{{UserID: b.ID, Weight: 6000}, {UserID: c.ID, Weight: 4000}}, nil); err != nil || len(before) != 3 {
 			t.Fatalf("SetSplit by percent = %v, %v", before, err)
 		}
 
@@ -224,12 +223,12 @@ func TestSplitBills(t *testing.T) {
 			"not the total": {split.ModeAmounts, []models.SplitPart{{UserID: a.ID, Weight: 100}, {UserID: b.ID, Weight: 100}}, expenses.ErrSplitInvalid},
 			"outsider":      {split.ModeEqual, parts(a.ID, outsider.ID), expenses.ErrNotMember},
 		} {
-			if _, err := repo.SetSplit(ctx, a.ID, bill.ID, c.mode, c.parts); !errors.Is(err, c.want) {
+			if _, err := repo.SetSplit(ctx, a.ID, bill.ID, c.mode, c.parts, nil); !errors.Is(err, c.want) {
 				t.Errorf("%s: %v", name, err)
 			}
 		}
 
-		if _, err := repo.SetSplit(ctx, a.ID, models.NewID(), split.ModeEqual, parts(a.ID, b.ID)); !errors.Is(err, repositories.ErrNotFound) {
+		if _, err := repo.SetSplit(ctx, a.ID, models.NewID(), split.ModeEqual, parts(a.ID, b.ID), nil); !errors.Is(err, repositories.ErrNotFound) {
 			t.Fatalf("unknown expense: %v", err)
 		}
 
@@ -240,7 +239,7 @@ func TestSplitBills(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		if _, err := repo.SetSplit(ctx, a.ID, refund.ID, split.ModeEqual, parts(a.ID, b.ID)); !errors.Is(err, expenses.ErrSplitNotAllowed) {
+		if _, err := repo.SetSplit(ctx, a.ID, refund.ID, split.ModeEqual, parts(a.ID, b.ID), nil); !errors.Is(err, expenses.ErrSplitNotAllowed) {
 			t.Fatalf("refund: %v", err)
 		}
 
@@ -293,7 +292,7 @@ func TestSplitMembersLeave(t *testing.T) {
 		aBill := add(home, a.ID)
 		cBill := add(home, c.ID)
 		for _, e := range []models.Expense{aBill, cBill} {
-			if _, err := repo.SetSplit(ctx, a.ID, e.ID, split.ModeEqual, parts(a.ID, b.ID, c.ID)); err != nil {
+			if _, err := repo.SetSplit(ctx, a.ID, e.ID, split.ModeEqual, parts(a.ID, b.ID, c.ID), nil); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -340,8 +339,7 @@ func TestSplitNotification(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		if _, err := repo.SetSplit(ctx, a.ID, e.ID, split.ModeAmounts,
-			[]models.SplitPart{{UserID: a.ID, Weight: 750}, {UserID: b.ID, Weight: 250}}); err != nil {
+		if _, err := repo.SetSplit(ctx, a.ID, e.ID, split.ModeAmounts, []models.SplitPart{{UserID: a.ID, Weight: 750}, {UserID: b.ID, Weight: 250}}, nil); err != nil {
 			t.Fatal(err)
 		}
 

@@ -71,6 +71,13 @@ func ParseItemQuery(q url.Values) (models.ItemFilter, error) {
 		f.Bookmarked = b
 	}
 
+	switch s := q.Get("outside"); s {
+	case "", models.ItemsCounted, models.ItemsOutside:
+		f.Outside = s
+	default:
+		v.AddParam("outside", "must be counted or outside")
+	}
+
 	for _, s := range q["category_source"] {
 		if !slices.Contains(itemSources, s) {
 			v.AddParam("category_source", "must be one of "+strings.Join(itemSources, ", "))
@@ -178,8 +185,14 @@ type ItemDetails struct {
 	QuantityMilli int64 `json:"quantity_milli"`
 	// Total is the line total in minor units of Currency; negative for
 	// discounts.
-	Total    int64  `json:"total"`
-	Currency string `json:"currency"`
+	Total int64 `json:"total"`
+	// OutsideQuantityMilli and OutsideTotal are how much of the line
+	// people outside the household had (as in ExpenseItem); for an
+	// expense without items, OutsideTotal is what they had of it. Only
+	// Total - OutsideTotal counts as spending. Absent when none.
+	OutsideQuantityMilli int64  `json:"outside_quantity_milli,omitempty"`
+	OutsideTotal         int64  `json:"outside_total,omitempty"`
+	Currency             string `json:"currency"`
 	// CategoryID, CategoryName and CategorySource as in ExpenseItem.
 	CategoryID     string `json:"category_id,omitempty"`
 	CategoryName   string `json:"category_name,omitempty"`
@@ -228,6 +241,7 @@ func fromListedItem(it models.ListedItem) ItemDetails {
 			OwnerID:           dto.FormatID(it.OwnerID),
 			AddedBy:           dto.FormatID(it.AddedBy),
 			Total:             int64(it.Total),
+			OutsideTotal:      int64(it.OutsideTotal),
 			Currency:          it.Currency,
 			IssuedAt:          it.IssuedAt.UTC().Format(time.RFC3339),
 			InvoiceNumber:     it.InvoiceNumber,
@@ -239,21 +253,24 @@ func fromListedItem(it models.ListedItem) ItemDetails {
 	}
 
 	return ItemDetails{
-		ID:             dto.FormatID(it.ID),
-		ExpenseID:      dto.FormatID(it.ExpenseID),
-		OwnerID:        dto.FormatID(it.OwnerID),
-		AddedBy:        dto.FormatID(it.AddedBy),
-		Name:           it.Name,
-		QuantityMilli:  int64(it.Quantity),
-		Total:          int64(it.Total),
-		Currency:       it.Currency,
-		CategoryID:     dto.FormatID(it.CategoryID),
-		CategoryName:   it.CategoryName,
-		CategorySource: string(it.CategorySource),
-		GTIN:           it.GTIN,
-		IssuedAt:       it.IssuedAt.UTC().Format(time.RFC3339),
-		InvoiceNumber:  it.InvoiceNumber,
-		Merchant:       Merchant{Name: it.Merchant.Name, TaxID: it.Merchant.TaxID, Location: it.Merchant.Location},
+		ID:            dto.FormatID(it.ID),
+		ExpenseID:     dto.FormatID(it.ExpenseID),
+		OwnerID:       dto.FormatID(it.OwnerID),
+		AddedBy:       dto.FormatID(it.AddedBy),
+		Name:          it.Name,
+		QuantityMilli: int64(it.Quantity),
+		Total:         int64(it.Total),
+		Currency:      it.Currency,
+
+		OutsideQuantityMilli: int64(it.OutsideQuantity),
+		OutsideTotal:         int64(it.OutsideTotal),
+		CategoryID:           dto.FormatID(it.CategoryID),
+		CategoryName:         it.CategoryName,
+		CategorySource:       string(it.CategorySource),
+		GTIN:                 it.GTIN,
+		IssuedAt:             it.IssuedAt.UTC().Format(time.RFC3339),
+		InvoiceNumber:        it.InvoiceNumber,
+		Merchant:             Merchant{Name: it.Merchant.Name, TaxID: it.Merchant.TaxID, Location: it.Merchant.Location},
 	}
 }
 

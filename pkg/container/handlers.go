@@ -1,8 +1,9 @@
 package container
 
 import (
-	"github.com/dusnm/sienna"
 	"sitnis/pkg/handlers/budgets"
+
+	"github.com/dusnm/sienna"
 
 	"sitnis/pkg/handlers/auth"
 	"sitnis/pkg/handlers/categories"
@@ -90,6 +91,16 @@ func (c *Container) SetExpenseSplitHandler() sienna.HandlerFunc {
 // DeleteExpenseSplitHandler handles DELETE /api/v1/expenses/{id}/split.
 func (c *Container) DeleteExpenseSplitHandler() sienna.HandlerFunc {
 	return expenses.DeleteSplit(c.ExpensesService())
+}
+
+// SetExpenseOutsideHandler handles PUT /api/v1/expenses/{id}/outside.
+func (c *Container) SetExpenseOutsideHandler() sienna.HandlerFunc {
+	return expenses.SetOutside(c.ExpensesService())
+}
+
+// DeleteExpenseOutsideHandler handles DELETE /api/v1/expenses/{id}/outside.
+func (c *Container) DeleteExpenseOutsideHandler() sienna.HandlerFunc {
+	return expenses.DeleteOutside(c.ExpensesService())
 }
 
 // SetExpenseBookmarkHandler handles PUT /api/v1/expenses/{id}/bookmark.

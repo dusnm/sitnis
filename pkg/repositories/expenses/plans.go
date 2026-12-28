@@ -17,7 +17,8 @@ import (
 )
 
 // ErrPlanNotAllowed means the expense can't be paid in installments: a
-// refund, or a bill of nothing.
+// refund, a bill of nothing, or one people outside the household had part
+// of (see SetOutside).
 var ErrPlanNotAllowed = errors.New("expense can't have a payment plan")
 
 // ErrPlanInvalid means the plan doesn't fit plan.Check: an unknown
@@ -39,15 +40,16 @@ const today = `(now() AT TIME ZONE 'Europe/Belgrade')::date`
 // an unknown expense repositories.ErrNotFound.
 func (r *Repository) SetPlan(ctx context.Context, householdID, id pgtype.UUID, p models.Plan) error {
 	return repositories.InTx(ctx, r.db, func(tx pgx.Tx) error {
-		var total int64
+		var total, outside int64
 		err := tx.QueryRow(ctx, `
-			SELECT total FROM expenses WHERE id = $1 AND household_id = $2 FOR UPDATE`,
-			id, householdID).Scan(&total)
+			SELECT total, outside FROM expenses WHERE id = $1 AND household_id = $2 FOR UPDATE`,
+			id, householdID).Scan(&total, &outside)
 		if err != nil {
 			return repositories.NotFound(err)
 		}
 
-		if total <= 0 {
+		// A bill others had part of is paid at once; see SetOutside.
+		if total <= 0 || outside > 0 {
 			return ErrPlanNotAllowed
 		}
 

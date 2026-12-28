@@ -12,15 +12,76 @@ export const MIN_PARTS = 2;
 export const MAX_PARTS = 20;
 
 /** The modes, in the dialog's order. */
-export const splitModes: { mode: SplitMode; label: string }[] = [
-	{ mode: 'equal', label: 'Jednako' },
-	{ mode: 'percent', label: 'Procenti' },
-	{ mode: 'amounts', label: 'Iznosi' }
+export const splitModes: { mode: SplitMode; label: string; short: string }[] = [
+	{ mode: 'equal', label: 'Jednako', short: 'Jednako' },
+	{ mode: 'percent', label: 'Procenti', short: 'Procenti' },
+	{ mode: 'amounts', label: 'Iznosi', short: 'Iznosi' },
+	{ mode: 'items', label: 'Po stavkama', short: 'Stavke' }
 ];
 
-/** "jednako", "po procentima", "po iznosima": how a split was made. */
+/** "jednako", "po procentima", "po iznosima", "po stavkama": how a split was made. */
 export function modeLabel(mode: SplitMode): string {
-	return mode === 'equal' ? 'jednako' : mode === 'percent' ? 'po procentima' : 'po iznosima';
+	return mode === 'equal' ? 'jednako' : mode === 'percent' ? 'po procentima' : mode === 'items' ? 'po stavkama' : 'po iznosima';
+}
+
+/** Who had a line of a bill split by items: shared equally, one member's, or by pieces (thousandths, by member). */
+export type LineChoice = { kind: 'shared' } | { kind: 'one'; user: string } | { kind: 'pieces'; pieces: Record<string, number> };
+
+/** What a line's choice gives each of members (in split order): the weights the server spreads it by. */
+export function lineWeights(choice: LineChoice, members: string[]): { user: string; weight: number }[] {
+	if (choice.kind === 'one') return members.includes(choice.user) ? [{ user: choice.user, weight: 1 }] : [];
+	if (choice.kind === 'pieces') return members.flatMap((u) => ((choice.pieces[u] ?? 0) > 0 ? [{ user: u, weight: choice.pieces[u] }] : []));
+
+	return members.map((u) => ({ user: u, weight: 1 }));
+}
+
+/** A line's amount spread by weights as the server spreads it: on its size, with its sign. */
+export function lineAmounts(amount: number, weights: number[]): number[] {
+	return amount < 0 ? amounts(-amount, weights).map((a) => (a === 0 ? 0 : -a)) : amounts(amount, weights);
+}
+
+/** Each member's part of a bill split by items: the sum of their lines (amount is each line's household part). */
+export function itemTotals(lines: { amount: number; choice: LineChoice }[], owner: string, members: string[]): Map<string, number> {
+	const order = splitOrder(owner, members);
+	const out = new Map(order.map((u) => [u, 0]));
+	for (const l of lines) {
+		const ws = lineWeights(l.choice, order);
+		lineAmounts(
+			l.amount,
+			ws.map((w) => w.weight)
+		).forEach((a, i) => out.set(ws[i].user, (out.get(ws[i].user) ?? 0) + a));
+	}
+
+	return out;
+}
+
+/** Whether a line's pieces add up to what the household had of it (quantity, thousandths); other choices always do. */
+export function piecesDone(choice: LineChoice, quantity: number, members: string[]): boolean {
+	if (choice.kind !== 'pieces') return true;
+
+	return members.reduce((s, u) => s + (choice.pieces[u] ?? 0), 0) === quantity;
+}
+
+/**
+ * A stored line split read back as a choice: one member, every member
+ * equally (shared), or pieces. Equal weights among some members only are
+ * pieces of what the household had (quantity) when they divide it in
+ * whole ones, else shared.
+ */
+export function choiceOf(parts: { user_id: string; value: number }[] | undefined, members: string[], quantity: number): LineChoice {
+	if (!parts?.length) return { kind: 'shared' };
+	if (parts.length === 1) return { kind: 'one', user: parts[0].user_id };
+
+	const equal = parts.every((p) => p.value === parts[0].value);
+	if (equal && parts.length === members.length && parts.every((p) => members.includes(p.user_id))) return { kind: 'shared' };
+	if (equal) {
+		const each = quantity / parts.length;
+		if (Number.isInteger(each / 1000)) return { kind: 'pieces', pieces: Object.fromEntries(parts.map((p) => [p.user_id, each])) };
+
+		return { kind: 'shared' };
+	}
+
+	return { kind: 'pieces', pieces: Object.fromEntries(parts.map((p) => [p.user_id, p.value])) };
 }
 
 /**

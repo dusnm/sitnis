@@ -31,12 +31,12 @@ export function splitName(name: string): ItemName {
 }
 
 /**
- * The quantity as phones show it: with its unit ("1 kom", "2,418 kg"),
- * and the unit price when it isn't one ("2 kom × 112,99").
+ * The quantity with its unit and the unit price: "1 kom × 132,49",
+ * "2,418 kg × 39,99", "3 × 99,99" when the name has no unit.
  */
 export function quantityText(milli: number, total: number, currency: string, unit: string): string {
 	const q = unit ? `${quantity(milli)} ${unit}` : `${quantity(milli)} ×`;
-	if (milli === 1000 || milli <= 0) return q;
+	if (milli <= 0) return q;
 
 	// The amount beside it already names the currency.
 	const each = moneyParts(Math.round((total * 1000) / milli), currency).number;

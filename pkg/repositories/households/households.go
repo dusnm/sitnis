@@ -323,6 +323,14 @@ func move(ctx context.Context, tx pgx.Tx, userID, from, to pgtype.UUID) error {
 		return err
 	}
 
+	// And so do their lines of bills split by items: the owner's again.
+	if _, err := tx.Exec(ctx, `
+		DELETE FROM expense_item_splits s USING expenses e
+		WHERE e.id = s.expense_id AND e.household_id = $2
+		  AND ((s.user_id = $1) <> (e.owner_id = $1))`, userID, from); err != nil {
+		return err
+	}
+
 	if err := repositories.PruneSplits(ctx, tx, from); err != nil {
 		return err
 	}

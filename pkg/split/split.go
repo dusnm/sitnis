@@ -10,11 +10,14 @@ import (
 
 // Modes a bill can be split by. The weights mean, in order: one each,
 // basis points (they add up to PercentTotal), and minor units of the
-// bill's currency (they add up to its total).
+// bill's currency (they add up to its total). ModeItems splits it by its
+// item lines, each with weights of its own (see Line); a member's part
+// is the sum of theirs.
 const (
 	ModeEqual   = "equal"
 	ModePercent = "percent"
 	ModeAmounts = "amounts"
+	ModeItems   = "items"
 )
 
 // PercentTotal is what the weights of a split by percentages add up to:
@@ -33,12 +36,12 @@ var ErrInvalid = errors.New("split: invalid weights")
 
 // Valid reports whether mode is one of the modes.
 func Valid(mode string) bool {
-	return mode == ModeEqual || mode == ModePercent || mode == ModeAmounts
+	return mode == ModeEqual || mode == ModePercent || mode == ModeAmounts || mode == ModeItems
 }
 
 // Check reports whether weights fit mode for a bill of total.
 func Check(mode string, total int64, weights []int64) error {
-	if !Valid(mode) || len(weights) < MinParts || len(weights) > MaxParts {
+	if !Valid(mode) || mode == ModeItems || len(weights) < MinParts || len(weights) > MaxParts {
 		return ErrInvalid
 	}
 
@@ -103,4 +106,43 @@ func Amounts(total int64, weights []int64) []int64 {
 	}
 
 	return out
+}
+
+// Line divides an item line's amount (minor units; negative for a
+// discount or a deposit returned) by weights as Amounts does, on its
+// size: the parts have its sign and add up to it.
+func Line(amount int64, weights []int64) []int64 {
+	if amount >= 0 {
+		return Amounts(amount, weights)
+	}
+
+	out := Amounts(-amount, weights)
+	for i := range out {
+		out[i] = -out[i]
+	}
+
+	return out
+}
+
+// OutsideLine is the part of an item line of total (minor units; negative
+// for a discount) for outside of its quantity (both in thousandths, 0 <=
+// outside <= quantity), rounded half away from zero: all of it is exactly
+// total, none of it 0.
+func OutsideLine(total, quantity, outside int64) int64 {
+	if quantity <= 0 || outside <= 0 {
+		return 0
+	}
+
+	if outside >= quantity {
+		return total
+	}
+
+	n := new(big.Int).Mul(big.NewInt(total), big.NewInt(outside))
+	q, r := new(big.Int).QuoRem(n, big.NewInt(quantity), new(big.Int))
+	// Round half away from zero: |2r| >= quantity moves q away from zero.
+	if new(big.Int).Abs(new(big.Int).Mul(r, big.NewInt(2))).Cmp(big.NewInt(quantity)) >= 0 {
+		q.Add(q, big.NewInt(int64(n.Sign())))
+	}
+
+	return q.Int64()
 }

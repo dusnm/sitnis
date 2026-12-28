@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { amounts, formatPercent, parsePercent, rebalance, remaining, splitOrder, splitSummary, valid } from './split';
+import { amounts, choiceOf, formatPercent, itemTotals, lineAmounts, parsePercent, piecesDone, rebalance, remaining, splitOrder, splitSummary, valid } from './split';
 
 describe('amounts', () => {
 	it('matches the server', () => {
@@ -93,5 +93,69 @@ describe('rebalance', () => {
 
 	it('spreads evenly without locks', () => {
 		expect(rebalance(10000, [0, 0, 0], [false, false, false]).values).toEqual([3334, 3333, 3333]);
+	});
+});
+
+describe('by items', () => {
+	const owner = 'a';
+	const members = ['a', 'b', 'c'];
+
+	it('spreads lines like the server: pieces, one member, shared, a discount', () => {
+		const totals = itemTotals(
+			[
+				{ amount: 54000, choice: { kind: 'pieces', pieces: { a: 2000, b: 1000 } } },
+				{ amount: 90000, choice: { kind: 'one', user: 'b' } },
+				{ amount: 30000, choice: { kind: 'shared' } },
+				{ amount: -3000, choice: { kind: 'one', user: 'c' } },
+				{ amount: 25000, choice: { kind: 'one', user: 'c' } }
+			],
+			owner,
+			members
+		);
+		expect([...totals]).toEqual([
+			['a', 46000],
+			['b', 118000],
+			['c', 32000]
+		]);
+		expect(lineAmounts(-100, [1, 1, 1])).toEqual([-34, -33, -33]);
+	});
+
+	it('knows when pieces add up', () => {
+		expect(piecesDone({ kind: 'pieces', pieces: { a: 2000 } }, 3000, members)).toBe(false);
+		expect(piecesDone({ kind: 'pieces', pieces: { a: 2000, b: 1000 } }, 3000, members)).toBe(true);
+		expect(piecesDone({ kind: 'shared' }, 3000, members)).toBe(true);
+	});
+
+	it('reads a stored line back', () => {
+		expect(choiceOf(undefined, members, 1000)).toEqual({ kind: 'shared' });
+		expect(choiceOf([{ user_id: 'b', value: 1 }], members, 1000)).toEqual({ kind: 'one', user: 'b' });
+		expect(
+			choiceOf(
+				members.map((u) => ({ user_id: u, value: 1 })),
+				members,
+				1000
+			)
+		).toEqual({ kind: 'shared' });
+		expect(
+			choiceOf(
+				[
+					{ user_id: 'a', value: 2000 },
+					{ user_id: 'b', value: 1000 }
+				],
+				members,
+				3000
+			)
+		).toEqual({ kind: 'pieces', pieces: { a: 2000, b: 1000 } });
+		// 1 each of 2 Mojitos, stored as equal weights.
+		expect(
+			choiceOf(
+				[
+					{ user_id: 'a', value: 1 },
+					{ user_id: 'b', value: 1 }
+				],
+				members,
+				2000
+			)
+		).toEqual({ kind: 'pieces', pieces: { a: 1000, b: 1000 } });
 	});
 });

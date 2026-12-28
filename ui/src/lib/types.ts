@@ -19,6 +19,11 @@ export interface Item {
 	name: string;
 	quantity_milli: number;
 	total: number;
+	/** How much of the line people outside the household had (thousandths), and its part of total; absent when none. Only total - outside_total counts as spending. */
+	outside_quantity_milli?: number;
+	outside_total?: number;
+	/** Of a bill split by items: who had the line, the owner first (value 1 for one member or a share, else pieces in thousandths; amount their part of the household's part, the owner's what the others' leave). */
+	split?: SplitPart[];
 	gtin?: string;
 }
 
@@ -30,7 +35,10 @@ export interface Expense {
 	added_by?: string;
 	invoice_number?: string;
 	issued_at: string;
+	/** The whole bill, as printed. */
 	total: number;
+	/** What people outside the household had of it and paid back: not the household's spending (total - outside). Absent when none. */
+	outside?: number;
 	currency: string;
 	tax_id?: string;
 	merchant: string;
@@ -145,7 +153,8 @@ export interface Obligations {
 	sums: ObligationSum[];
 }
 
-export type SplitMode = 'equal' | 'percent' | 'amounts';
+/** 'items': by the bill's lines, each line's parts in Item.split. */
+export type SplitMode = 'equal' | 'percent' | 'amounts' | 'items';
 
 /** A bill divided among household members; each part counts as that
  * member's spending. The owner's part is what the others' leave. */

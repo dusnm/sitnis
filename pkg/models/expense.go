@@ -31,6 +31,10 @@ type Expense struct {
 	IssuedAt      time.Time
 	// Total is in minor units of Currency; items use the same currency.
 	Total Amount
+	// Outside is what people outside the household had of the bill and
+	// paid back: not the household's spending, which is Own. With items,
+	// the sum of their OutsideTotal; 0 when all of it is the household's.
+	Outside Amount
 	// Currency is an ISO 4217 code; fiscal receipts are always RSD.
 	Currency string
 	// TaxID is the seller's PIB.
@@ -120,6 +124,17 @@ type Installment struct {
 	Paid bool
 }
 
+// OutsideLine is how much of one of a bill's item lines people outside
+// the household had (see Expense.Outside).
+type OutsideLine struct {
+	ItemID   pgtype.UUID
+	Quantity Quantity
+}
+
+// Own is the household's part of the bill: Total less what people
+// outside the household had (Outside). It is what counts as spending.
+func (e Expense) Own() Amount { return e.Total - e.Outside }
+
 // PaidCount is how many of the plan's installments are paid.
 func (p Plan) PaidCount() int {
 	n := 0
@@ -183,7 +198,8 @@ type ObligationSum struct {
 // counts as their spending; the owner's is what the others' parts leave
 // of the total, so it changes when a member leaves.
 type Split struct {
-	// Mode is split.ModeEqual, ModePercent or ModeAmounts.
+	// Mode is split.ModeEqual, ModePercent, ModeAmounts or ModeItems
+	// (by item lines, see Item.Split).
 	Mode  string
 	Parts []SplitPart
 }
@@ -219,11 +235,22 @@ type Bookmark struct {
 	CreatedAt time.Time
 }
 
-// SplitPart is one member's part of a split bill.
+// ItemSplit is who had an item line of a bill split by items: Parts'
+// UserID and Weight (1 for one member, 1 each shared equally, or pieces
+// in thousandths that add up to the household's quantity of the line).
+type ItemSplit struct {
+	ItemID pgtype.UUID
+	Parts  []SplitPart
+}
+
+// SplitPart is one member's part of a split bill, or of an item line of
+// one split by items.
 type SplitPart struct {
 	UserID pgtype.UUID
 	// Weight is what was chosen: 1 for an equal split, basis points for
-	// percentages, minor units for amounts.
+	// percentages, minor units for amounts. For a bill split by items, a
+	// member's is their part of it (as Amount, when it was set); for a
+	// line, see ItemSplit.
 	Weight int64
 	// Amount is the member's part of the total, in its currency. For the
 	// owner it is what the others' parts leave.
@@ -248,6 +275,16 @@ type Item struct {
 	Quantity Quantity
 	// Total is as printed; negative for discounts.
 	Total Amount
+	// OutsideQuantity is how much of the line people outside the
+	// household had (see Expense.Outside), and OutsideTotal its part of
+	// Total. The line keeps its category; only Total - OutsideTotal of
+	// it is the household's spending.
+	OutsideQuantity Quantity
+	OutsideTotal    Amount
+	// Split is who had the line of a bill split by items, in split order
+	// (the owner first); empty otherwise. The owner's Amount is what the
+	// others' leave of the household's part.
+	Split []SplitPart
 	// GTIN is the product's barcode as 14 digits, when the receipt has
 	// a valid one; see pricelists.NormalizeGTIN.
 	GTIN string
@@ -519,7 +556,17 @@ type ItemFilter struct {
 	// notes.
 	ViewerID   pgtype.UUID
 	Bookmarked bool
+	// Outside keeps, as ItemsCounted, the lines with a part that counts
+	// as the household's spending, or as ItemsOutside those people
+	// outside the household had some of (see Expense.Outside); "" all.
+	Outside string
 }
+
+// Values of ItemFilter.Outside.
+const (
+	ItemsCounted = "counted"
+	ItemsOutside = "outside"
+)
 
 // SearchResults is what a few typed letters find in a household: the
 // merchants and item names they appear in, most used first, and the

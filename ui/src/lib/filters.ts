@@ -16,6 +16,8 @@ export interface Filters {
 	to: string;
 	/** '1' for only the expenses you bookmarked. */
 	bookmarked: string;
+	/** Stavke only: 'counted' for the lines that count as spending, 'outside' for those people outside the household had. */
+	outside: string;
 	sort: string;
 }
 
@@ -30,6 +32,7 @@ export const KEYS: Record<keyof Filters, string> = {
 	from: 'from',
 	to: 'to',
 	bookmarked: 'bookmarked',
+	outside: 'outside',
 	sort: 'sort'
 };
 
@@ -109,6 +112,7 @@ export function filterQuery(f: Filters) {
 		from: dayStart(f.from),
 		to: nextDayStart(f.to),
 		bookmarked: f.bookmarked ? true : undefined,
+		outside: f.outside || undefined,
 		sort: f.sort || undefined
 	};
 }

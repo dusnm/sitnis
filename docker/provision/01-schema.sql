@@ -368,9 +368,15 @@ CREATE TABLE expenses (
     -- categories.group_id, so a household move can remap it.
     category_group_id uuid,
     -- How the bill is split among members (see expense_splits): 'equal',
-    -- 'percent' or 'amounts'; NULL when it isn't. Only for reopening the
-    -- split the way it was made.
-    split_mode      text CHECK (split_mode IN ('equal', 'percent', 'amounts')),
+    -- 'percent', 'amounts' or 'items' (by its lines, see
+    -- expense_item_splits); NULL when it isn't.
+    split_mode      text CHECK (split_mode IN ('equal', 'percent', 'amounts', 'items')),
+    -- What people outside the household had of the bill and paid back
+    -- (a bar tab with friends), in minor units: it isn't the household's
+    -- spending, which is total - outside. With items, the sum of their
+    -- outside_total; 0 when all of it is the household's. Only on a
+    -- positive bill, and less than all of it.
+    outside         bigint NOT NULL DEFAULT 0 CHECK (outside = 0 OR (outside > 0 AND outside < total)),
     -- The receipt's invoice type from its QR code (models.VPInvoiceType: 0
     -- normal, 4 advance; the others aren't purchases and aren't imported).
     -- NULL for manual entries and receipts imported before it was kept.
@@ -423,6 +429,12 @@ CREATE TABLE expense_items (
     name         text NOT NULL,
     quantity     numeric(12, 3) NOT NULL CHECK (quantity > 0),
     total        bigint NOT NULL,
+    -- How much of the line people outside the household had (see
+    -- expenses.outside), and its part of total: total * outside_quantity
+    -- / quantity, rounded, so all of it is exactly total. The line keeps
+    -- its category; only its spending is the household's less this.
+    outside_quantity numeric(12, 3) NOT NULL DEFAULT 0 CHECK (outside_quantity >= 0 AND outside_quantity <= quantity),
+    outside_total    bigint NOT NULL DEFAULT 0 CHECK (outside_total BETWEEN least(0, total) AND greatest(0, total)),
     -- The product's barcode as GTIN-14 (an EAN-13 with a leading zero),
     -- when the receipt has a valid one.
     gtin         text CHECK (gtin ~ '^[0-9]{14}$'),
@@ -472,6 +484,30 @@ CREATE TABLE expense_splits (
         DEFERRABLE INITIALLY DEFERRED
 );
 CREATE INDEX expense_splits_user_idx ON expense_splits (user_id);
+
+-- A bill split by items (split_mode 'items'): who had each line of the
+-- household's part (total - outside_total). weight is 1 for a line one
+-- member had, 1 each for one shared equally, and the member's pieces in
+-- thousandths for one divided by pieces; amount is their part of the
+-- line, spread by largest remainder and recomputed with it. Like
+-- expense_splits, the owner's part of a line is what the others' leave,
+-- so a member who leaves hands their lines back; each member's
+-- expense_splits amount is the sum of their lines.
+CREATE TABLE expense_item_splits (
+    item_id       uuid NOT NULL REFERENCES expense_items (id) ON DELETE CASCADE,
+    expense_id    uuid NOT NULL,
+    household_id  uuid NOT NULL,
+    user_id       uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    weight        bigint NOT NULL CHECK (weight > 0),
+    amount        bigint NOT NULL,
+    PRIMARY KEY (item_id, user_id),
+    FOREIGN KEY (expense_id, household_id) REFERENCES expenses (id, household_id)
+        ON UPDATE CASCADE ON DELETE CASCADE,
+    FOREIGN KEY (user_id, household_id) REFERENCES household_members (user_id, household_id)
+        DEFERRABLE INITIALLY DEFERRED
+);
+CREATE INDEX expense_item_splits_expense_idx ON expense_item_splits (expense_id);
+CREATE INDEX expense_item_splits_user_idx ON expense_item_splits (user_id);
 
 -- A member's bookmark on one of their household's expenses, to find it
 -- again (a warranty, a bill for taxes). Each member's are their own.
@@ -876,6 +912,7 @@ INSERT INTO schema_migrations (version) VALUES
     ('1.8.0'),
     ('1.9.0'),
     ('1.10.0'),
-    ('1.11.0');
+    ('1.11.0'),
+    ('1.12.0');
 
 COMMIT;

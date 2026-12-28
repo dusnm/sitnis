@@ -213,13 +213,19 @@ type Expense struct {
 	AddedBy       string `json:"added_by,omitempty" format:"uuid"`
 	InvoiceNumber string `json:"invoice_number,omitempty"`
 	IssuedAt      string `json:"issued_at"`
-	Total         int64  `json:"total"`
-	Currency      string `json:"currency"`
-	TaxID         string `json:"tax_id,omitempty"`
-	Merchant      string `json:"merchant"`
-	Location      string `json:"location,omitempty"`
-	URL           string `json:"url,omitempty"`
-	Items         []Item `json:"items"`
+	// Total is the whole bill, as printed.
+	Total int64 `json:"total"`
+	// Outside is what people outside the household had of the bill and
+	// paid back, in minor units of Currency: not the household's
+	// spending, which is Total - Outside. With items, the sum of their
+	// outside_total. Absent when all of it is the household's.
+	Outside  int64  `json:"outside,omitempty"`
+	Currency string `json:"currency"`
+	TaxID    string `json:"tax_id,omitempty"`
+	Merchant string `json:"merchant"`
+	Location string `json:"location,omitempty"`
+	URL      string `json:"url,omitempty"`
+	Items    []Item `json:"items"`
 	// InvoiceType is a fiscal receipt's invoice type from its QR code: 0
 	// normal, 4 advance. Absent for an expense entered by hand or a
 	// receipt imported before it was stored.
@@ -298,14 +304,92 @@ type SplitPart struct {
 	Amount int64 `json:"amount" example:"100000"`
 } //	@name	ExpenseSplitPart
 
+// SetOutsideRequest is the body of PUT /api/v1/expenses/{id}/outside:
+// Items for a bill with items, Amount for one without.
+type SetOutsideRequest struct {
+	// Amount is what others had of a bill without items, in minor units.
+	Amount int64 `json:"amount,omitempty" example:"1800000"`
+	// Items are how much of each line others had; lines not named were
+	// all the household's.
+	Items []SetOutsideItemBody `json:"items,omitempty"`
+} //	@name	SetExpenseOutsideRequest
+
+// SetOutsideItemBody is how much of one item line others had.
+type SetOutsideItemBody struct {
+	ItemID        string `json:"item_id" validate:"required" format:"uuid"`
+	QuantityMilli int64  `json:"quantity_milli" example:"4000"`
+} //	@name	SetExpenseOutsideItem
+
+// Validate implements sienna.Validator.
+func (r SetOutsideRequest) Validate() error {
+	var v sienna.ValidationError
+	if r.Amount < 0 {
+		v.Add("/amount", "must not be negative")
+	}
+
+	if r.Amount != 0 && len(r.Items) > 0 {
+		v.Add("/amount", "give an amount or items, not both")
+	}
+
+	if len(r.Items) > 1000 {
+		v.Add("/items", "must name at most 1000 items")
+	}
+
+	for i, it := range r.Items {
+		checkID(&v, fmt.Sprintf("/items/%d/item_id", i), it.ItemID)
+		if it.QuantityMilli < 0 {
+			v.Add(fmt.Sprintf("/items/%d/quantity_milli", i), "must not be negative")
+		}
+	}
+
+	return v.Err()
+}
+
+// ToModel converts a validated request into its item lines.
+func (r SetOutsideRequest) ToModel() ([]models.OutsideLine, error) {
+	out := make([]models.OutsideLine, len(r.Items))
+	for i, it := range r.Items {
+		id, err := dto.ParseID(it.ItemID)
+		if err != nil {
+			return nil, err
+		}
+
+		out[i] = models.OutsideLine{ItemID: id, Quantity: models.Quantity(it.QuantityMilli)}
+	}
+
+	return out, nil
+}
+
 // SetSplitRequest is the body of PUT /api/v1/expenses/{id}/split.
 type SetSplitRequest struct {
 	// Mode is how Parts' values are read: "equal" (values are ignored),
-	// "percent" (basis points adding up to 10000) or "amounts" (minor
-	// units adding up to the bill's total).
-	Mode  string             `json:"mode" validate:"required" enums:"equal,percent,amounts" example:"equal"`
+	// "percent" (basis points adding up to 10000), "amounts" (minor
+	// units adding up to the household's part of the bill), or "items":
+	// Parts are who takes part (values ignored) and Items who had which
+	// lines.
+	Mode  string             `json:"mode" validate:"required" enums:"equal,percent,amounts,items" example:"equal"`
 	Parts []SetSplitPartBody `json:"parts" validate:"required"`
+	// Items, by "items", are the lines that aren't shared by every member
+	// equally: each to one member (user_id), to some of them equally
+	// (several pieces with equal values), or by pieces (quantity_milli
+	// of whole pieces adding up to the household's quantity of the line).
+	Items []SetSplitItemBody `json:"items,omitempty"`
 } //	@name	SetExpenseSplitRequest
+
+// SetSplitItemBody is who had one item line of a bill split by items.
+type SetSplitItemBody struct {
+	ItemID string `json:"item_id" validate:"required" format:"uuid"`
+	// UserID gives all of the line to one member.
+	UserID string `json:"user_id,omitempty" format:"uuid"`
+	// Pieces divide it instead.
+	Pieces []SetSplitPieceBody `json:"pieces,omitempty"`
+} //	@name	SetExpenseSplitItem
+
+// SetSplitPieceBody is one member's pieces of an item line.
+type SetSplitPieceBody struct {
+	UserID        string `json:"user_id" validate:"required" format:"uuid"`
+	QuantityMilli int64  `json:"quantity_milli" example:"2000"`
+} //	@name	SetExpenseSplitPiece
 
 // SetSplitPartBody is one member of a split being set.
 type SetSplitPartBody struct {
@@ -317,7 +401,35 @@ type SetSplitPartBody struct {
 func (r SetSplitRequest) Validate() error {
 	var v sienna.ValidationError
 	if !split.Valid(r.Mode) {
-		v.Add("/mode", "must be equal, percent or amounts")
+		v.Add("/mode", "must be equal, percent, amounts or items")
+	}
+
+	if r.Mode != split.ModeItems && len(r.Items) > 0 {
+		v.Add("/items", "only for mode items")
+	}
+
+	if len(r.Items) > 1000 {
+		v.Add("/items", "must name at most 1000 lines")
+	}
+
+	for i, it := range r.Items {
+		at := fmt.Sprintf("/items/%d", i)
+		checkID(&v, at+"/item_id", it.ItemID)
+		if (it.UserID == "") == (len(it.Pieces) == 0) {
+			v.Add(at, "must name user_id or pieces")
+		}
+		if it.UserID != "" {
+			checkID(&v, at+"/user_id", it.UserID)
+		}
+		if len(it.Pieces) > split.MaxParts {
+			v.Add(at+"/pieces", fmt.Sprintf("must name at most %d members", split.MaxParts))
+		}
+		for j, p := range it.Pieces {
+			checkID(&v, fmt.Sprintf("%s/pieces/%d/user_id", at, j), p.UserID)
+			if p.QuantityMilli <= 0 {
+				v.Add(fmt.Sprintf("%s/pieces/%d/quantity_milli", at, j), "must be positive")
+			}
+		}
 	}
 
 	if len(r.Parts) < split.MinParts || len(r.Parts) > split.MaxParts {
@@ -326,7 +438,7 @@ func (r SetSplitRequest) Validate() error {
 
 	for i, p := range r.Parts {
 		checkID(&v, fmt.Sprintf("/parts/%d/user_id", i), p.UserID)
-		if r.Mode != split.ModeEqual && p.Value <= 0 {
+		if r.Mode != split.ModeEqual && r.Mode != split.ModeItems && p.Value <= 0 {
 			v.Add(fmt.Sprintf("/parts/%d/value", i), "must be positive")
 		}
 	}
@@ -334,24 +446,52 @@ func (r SetSplitRequest) Validate() error {
 	return v.Err()
 }
 
-// ToModel converts a validated request into the split's parts.
-func (r SetSplitRequest) ToModel() ([]models.SplitPart, error) {
+// ToModel converts a validated request into the split's parts and, by
+// items, who had which lines.
+func (r SetSplitRequest) ToModel() ([]models.SplitPart, []models.ItemSplit, error) {
 	out := make([]models.SplitPart, len(r.Parts))
 	for i, p := range r.Parts {
 		id, err := dto.ParseID(p.UserID)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 
 		w := p.Value
-		if r.Mode == split.ModeEqual {
+		if r.Mode == split.ModeEqual || r.Mode == split.ModeItems {
 			w = 1
 		}
 
 		out[i] = models.SplitPart{UserID: id, Weight: w}
 	}
 
-	return out, nil
+	items := make([]models.ItemSplit, len(r.Items))
+	for i, it := range r.Items {
+		itemID, err := dto.ParseID(it.ItemID)
+		if err != nil {
+			return nil, nil, err
+		}
+
+		items[i].ItemID = itemID
+		if it.UserID != "" {
+			user, err := dto.ParseID(it.UserID)
+			if err != nil {
+				return nil, nil, err
+			}
+			items[i].Parts = []models.SplitPart{{UserID: user, Weight: 1}}
+
+			continue
+		}
+
+		for _, p := range it.Pieces {
+			user, err := dto.ParseID(p.UserID)
+			if err != nil {
+				return nil, nil, err
+			}
+			items[i].Parts = append(items[i].Parts, models.SplitPart{UserID: user, Weight: p.QuantityMilli})
+		}
+	}
+
+	return out, items, nil
 }
 
 // Item is an expense item in API responses.
@@ -372,6 +512,18 @@ type Item struct {
 	Name           string `json:"name"`
 	QuantityMilli  int64  `json:"quantity_milli"`
 	Total          int64  `json:"total"`
+	// OutsideQuantityMilli is how much of the line people outside the
+	// household had, in thousandths, and OutsideTotal its part of Total;
+	// absent when none. The line keeps its category, but only Total -
+	// OutsideTotal of it counts as spending.
+	OutsideQuantityMilli int64 `json:"outside_quantity_milli,omitempty"`
+	OutsideTotal         int64 `json:"outside_total,omitempty"`
+	// Split is who had the line of a bill split by items (split mode
+	// "items"), the owner first: value is 1 for one member or a share,
+	// pieces in thousandths otherwise, and amount their part of the
+	// household's part of the line (the owner's what the others' leave).
+	// Absent otherwise.
+	Split []SplitPart `json:"split,omitempty"`
 	// GTIN is the product's barcode as 14 digits, when the receipt has one.
 	GTIN string `json:"gtin,omitempty" example:"08600498000012"`
 } //	@name	ExpenseItem
@@ -385,6 +537,7 @@ func FromModel(e models.Expense) Expense {
 		InvoiceNumber:   e.InvoiceNumber,
 		IssuedAt:        e.IssuedAt.UTC().Format(time.RFC3339),
 		Total:           int64(e.Total),
+		Outside:         int64(e.Outside),
 		Currency:        e.Currency,
 		TaxID:           e.TaxID,
 		Merchant:        e.Merchant,
@@ -431,7 +584,13 @@ func FromModel(e models.Expense) Expense {
 	}
 
 	for _, it := range e.Items {
+		var parts []SplitPart
+		for _, p := range it.Split {
+			parts = append(parts, SplitPart{UserID: dto.FormatID(p.UserID), Value: p.Weight, Amount: int64(p.Amount)})
+		}
+
 		out.Items = append(out.Items, Item{
+			Split:          parts,
 			ID:             dto.FormatID(it.ID),
 			CategoryID:     dto.FormatID(it.CategoryID),
 			CategoryName:   it.CategoryName,
@@ -440,6 +599,9 @@ func FromModel(e models.Expense) Expense {
 			QuantityMilli:  int64(it.Quantity),
 			Total:          int64(it.Total),
 			GTIN:           it.GTIN,
+
+			OutsideQuantityMilli: int64(it.OutsideQuantity),
+			OutsideTotal:         int64(it.OutsideTotal),
 		})
 	}
 

@@ -1,10 +1,19 @@
 <script lang="ts">
-	// Splits a bill among household members: equally, by percentages or by
-	// amounts. Each member's part counts as their spending; the owner's is
-	// what the others' leave, so the owner may also leave themself out.
-	// Typing a member's value locks it and spreads the rest evenly over the
-	// members not yet changed (see rebalance in split.ts).
+	// Divides a bill in two steps. First, what of it was the household's,
+	// when people outside it had the rest and paid it back (OwnItems); then,
+	// if you like, the household's part among its members: equally, by
+	// percentages, by amounts or by items (who had each line, ItemAssign).
+	// Each member's part counts as their
+	// spending; the owner's is what the others' leave, so the owner may also
+	// leave themself out. Typing a member's value locks it and spreads the
+	// rest evenly over the members not yet changed (see rebalance in
+	// split.ts). A bill with a payment plan has only the second step, a
+	// household of one only the first.
+	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import Lock from '@lucide/svelte/icons/lock';
+	import ItemAssign from '#lib/components/ItemAssign.svelte';
+	import OwnItems from '#lib/components/OwnItems.svelte';
 	import { del, put } from '#lib/api.ts';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import Money from '#lib/components/Money.svelte';
@@ -15,7 +24,11 @@
 	import { session } from '#lib/session.svelte.ts';
 	import {
 		amounts,
+		choiceOf,
 		formatPercent,
+		itemTotals,
+		piecesDone,
+		type LineChoice,
 		parsePercent,
 		rebalance,
 		remaining,
@@ -25,20 +38,39 @@
 		weights,
 		PERCENT_TOTAL
 	} from '#lib/split.ts';
+	import { canMarkOutside, householdLines, outsideOf, oursOf } from '#lib/outside.ts';
 	import type { Expense, SplitMode } from '#lib/types.ts';
+
+	type Step = 'own' | 'split';
 
 	let {
 		open,
 		expense,
+		start,
 		onclose,
-		onsaved
+		onsaved,
+		onstored
 	}: {
 		open: boolean;
 		expense: Expense;
+		/** The step it opens at; the first it has by default. */
+		start?: Step;
 		onclose: () => void;
 		/** The expense as stored after a save or removal. */
 		onsaved: (e: Expense) => void;
+		/** The expense as stored when the first step saved but the second failed: the dialog stays open. */
+		onstored?: (e: Expense) => void;
 	} = $props();
+
+	const shared = $derived((session.household?.members.length ?? 0) > 1);
+	const steps = $derived([...(canMarkOutside(expense) ? (['own'] as const) : []), ...(shared ? (['split'] as const) : [])]);
+	let step = $state<Step>('own');
+
+	// The first step: how much of each line was yours, or what others gave back.
+	let ours = $state(new Map<string, number>());
+	let typed = $state('');
+	const others = $derived(steps.includes('own') ? outsideOf(expense, ours, typed) : (expense.outside ?? 0));
+	const ownOK = $derived(others !== null && others >= 0 && expense.total - others > 0);
 
 	interface Row {
 		id: string;
@@ -52,18 +84,34 @@
 	}
 
 	let mode = $state<SplitMode>('equal');
+	// By items: who had each line, by item ID (a line not in it is shared).
+	let choices = $state<Record<string, LineChoice>>({});
 	let rows = $state<Row[]>([]);
 	let busy = $state(false);
 	let error = $state('');
+
+	// What the household divides: the bill less what people outside it had.
+	const bill = $derived(expense.total - (others ?? 0));
 
 	const fmt = (minor: number) => (minor / 100).toFixed(2).replace('.', ',');
 
 	// Fresh rows each time it opens: the split as stored, or everyone equally.
 	function reset() {
+		// Marks as stored; a bill not yet divided starts with nothing marked.
+		ours = expense.outside || expense.split ? oursOf(expense) : new Map(expense.items.map((it) => [it.id, 0]));
+		typed = expense.outside && !expense.items.length ? fmt(expense.outside) : '';
+		step = start && steps.includes(start) ? start : (steps[0] ?? 'split');
 		const h = session.household;
 		const parts = new Map((expense.split?.parts ?? []).map((p) => [p.user_id, p]));
 		mode = expense.split?.mode ?? 'equal';
 		error = '';
+		const members = [...parts.keys()];
+		choices =
+			mode === 'items'
+				? Object.fromEntries(
+						expense.items.filter((it) => it.split?.length).map((it) => [it.id, choiceOf(it.split, members, it.quantity_milli - (it.outside_quantity_milli ?? 0))])
+					)
+				: {};
 		rows = memberChoices(h, expense.owner_id).map((c) => {
 			const p = parts.get(c.id);
 			const value = p ? (mode === 'percent' ? formatPercent(p.value) : mode === 'amounts' ? fmt(p.value) : '') : '';
@@ -86,6 +134,31 @@
 
 	const chosen = $derived(rows.filter((r) => r.on));
 
+	// By items: the household's lines (as step 1 now has them), each line's
+	// choice among the chosen members (a line of a member left out is
+	// shared), and what each member's lines come to.
+	const lines = $derived(householdLines(expense.items, ours));
+	const byItems = $derived(lines.length > 0);
+	const modes = $derived(splitModes.filter((m) => m.mode !== 'items' || byItems));
+	const chosenIDs = $derived(chosen.map((r) => r.id));
+	function effective(id: string): LineChoice {
+		const c = choices[id] ?? { kind: 'shared' };
+		return c.kind === 'one' && !chosenIDs.includes(c.user) ? { kind: 'shared' } : c;
+	}
+	const itemParts = $derived(
+		itemTotals(
+			lines.map((l) => ({ amount: l.amount, choice: effective(l.item.id) })),
+			expense.owner_id,
+			chosenIDs
+		)
+	);
+	const itemsOK = $derived(
+		chosen.length >= 2 &&
+			bill > 0 &&
+			lines.every((l) => piecesDone(effective(l.item.id), l.quantity, chosenIDs)) &&
+			[...itemParts.values()].every((v) => v >= 0)
+	);
+
 	// Each chosen row's value for the mode; null where it can't be read.
 	function valueOf(r: Row): number | null {
 		if (mode === 'equal') return 1;
@@ -95,11 +168,12 @@
 	const values = $derived(chosen.map(valueOf));
 	const readable = $derived(values.every((v) => v !== null));
 	const nums = $derived(values.map((v) => v ?? 0));
-	const left = $derived(remaining(mode, expense.total, nums));
-	const ok = $derived(readable && valid(mode, expense.total, nums));
+	const left = $derived(remaining(mode, bill, nums));
+	const ok = $derived(mode === 'items' ? itemsOK : readable && valid(mode, bill, nums));
 
 	// What each member's part comes to, spread as the server will.
 	const preview = $derived.by(() => {
+		if (mode === 'items') return itemParts;
 		const out = new Map<string, number>();
 		if (!readable || nums.some((v) => v <= 0)) return out;
 		const ids = splitOrder(
@@ -108,7 +182,7 @@
 		);
 		const byID = new Map(chosen.map((r, i) => [r.id, nums[i]]));
 		const parts = amounts(
-			expense.total,
+			bill,
 			weights(
 				mode,
 				ids.map((id) => byID.get(id) ?? 0)
@@ -125,10 +199,10 @@
 	// shares; keep is the member just changed, who stays locked if the
 	// chain starts again.
 	function spread(keep?: Row) {
-		if (mode === 'equal') return;
+		if (mode === 'equal' || mode === 'items') return;
 		const rs = chosen;
 		const r = rebalance(
-			mode === 'percent' ? PERCENT_TOTAL : expense.total,
+			mode === 'percent' ? PERCENT_TOTAL : bill,
 			rs.map(valueOf),
 			rs.map((x) => x.locked),
 			keep ? rs.indexOf(keep) : -1
@@ -176,54 +250,130 @@
 	function setMode(m: SplitMode) {
 		if (m === mode) return;
 		mode = m;
-		if (m !== 'equal') evenly();
+		if (m !== 'equal' && m !== 'items') evenly();
 	}
 
-	async function save() {
-		if (!ok || busy) return;
+	// To the household's split: its rows share what's left now.
+	function toSplit() {
+		if (!ownOK) return;
+		step = 'split';
+		if (!rows.some((r) => r.locked)) spread();
+	}
+
+	// Stores the first step, when the bill has it: the others' part, or
+	// none. The server follows a split to the new part (in proportion).
+	async function storeOwn(): Promise<Expense> {
+		if (!steps.includes('own')) return expense;
+		if (!others) {
+			if (!expense.outside) return expense;
+			return (await del<Expense>(`/expenses/${expense.id}/outside`)).data;
+		}
+
+		const body = expense.items.length
+			? {
+					items: expense.items
+						.map((it) => ({ item_id: it.id, quantity_milli: it.quantity_milli - (ours.get(it.id) ?? 0) }))
+						.filter((x) => x.quantity_milli > 0)
+				}
+			: { amount: others };
+
+		return (await put<Expense>(`/expenses/${expense.id}/outside`, body)).data;
+	}
+
+	// Saves what the dialog shows: the first step, and on the second the
+	// split too (split), or with it taken off (unsplit).
+	async function save(what: 'own' | 'split' | 'unsplit') {
+		if (busy || !ownOK || (what === 'split' && !ok)) return;
 		busy = true;
 		error = '';
+		let stored: Expense | null = null;
 		try {
-			const { data } = await put<Expense>(`/expenses/${expense.id}/split`, {
-				mode,
-				parts: chosen.map((r, i) => ({ user_id: r.id, value: mode === 'equal' ? 1 : nums[i] }))
-			});
-			onsaved(data);
+			stored = await storeOwn();
+			if (what === 'split') {
+				const { data } = await put<Expense>(
+					`/expenses/${expense.id}/split`,
+					mode === 'items'
+						? { mode, parts: chosen.map((r) => ({ user_id: r.id, value: 1 })), items: itemsBody() }
+						: { mode, parts: chosen.map((r, i) => ({ user_id: r.id, value: mode === 'equal' ? 1 : nums[i] })) }
+				);
+				stored = data;
+			} else if (what === 'unsplit') {
+				await del(`/expenses/${expense.id}/split`);
+				stored = { ...stored, split: undefined };
+			}
+			onsaved(stored);
 		} catch (err) {
 			error = message(err);
+			if (stored && stored !== expense) onstored?.(stored);
 		} finally {
 			busy = false;
 		}
 	}
 
-	async function remove() {
-		busy = true;
-		error = '';
-		try {
-			await del(`/expenses/${expense.id}/split`);
-			onsaved({ ...expense, split: undefined });
-		} catch (err) {
-			error = message(err);
-		} finally {
-			busy = false;
-		}
+	// Who had each line, for the server: shared lines are left out.
+	type LineBody = { item_id: string; user_id?: string; pieces?: { user_id: string; quantity_milli: number }[] };
+	function itemsBody(): LineBody[] {
+		return lines.flatMap((l): LineBody[] => {
+			const c = effective(l.item.id);
+			if (c.kind === 'one') return [{ item_id: l.item.id, user_id: c.user }];
+			if (c.kind === 'pieces') {
+				const pieces = chosenIDs.flatMap((u) => ((c.pieces[u] ?? 0) > 0 ? [{ user_id: u, quantity_milli: c.pieces[u] }] : []));
+				return pieces.length === 1 ? [{ item_id: l.item.id, user_id: pieces[0].user_id }] : [{ item_id: l.item.id, pieces }];
+			}
+			return [];
+		});
 	}
 
 	const unit = $derived(mode === 'percent' ? '%' : expense.currency);
 </script>
 
-<Sheet {open} {onclose} labelledby="split-title" describedby="split-help" width={480}>
+<Sheet {open} {onclose} labelledby="split-title" glow fit roomy width={(step === 'own' && steps.includes('own')) || mode === 'items' ? 900 : 640}>
 	<h2 id="split-title">Raspodeli račun</h2>
-	<p id="split-help" class="small muted">
-		Deo svakog člana računa se kao njegov trošak. Ukupno za domaćinstvo ostaje <Money
-			amount={expense.total}
-			currency={expense.currency}
-			on={expense.issued_at}
-		/>.
+
+	{#if steps.length > 1}
+		<ol class="steps" aria-label="Koraci">
+			<li>
+				<button type="button" class="step" class:on={step === 'own'} aria-current={step === 'own' ? 'step' : undefined} disabled={busy} onclick={() => (step = 'own')}
+					><span class="n">1</span> <span class="wide-only">Šta je bilo vaše</span><span class="phone-only">Vaše</span></button
+				>
+			</li>
+			<li>
+				<button
+					type="button"
+					class="step"
+					class:on={step === 'split'}
+					aria-current={step === 'split' ? 'step' : undefined}
+					disabled={busy || !ownOK}
+					onclick={toSplit}><span class="n">2</span> <span class="wide-only">Podela u domaćinstvu</span><span class="phone-only">Podela</span></button
+				>
+			</li>
+		</ol>
+	{/if}
+
+	{#if step === 'own'}
+		<OwnItems {expense} bind:ours bind:typed {busy} />
+		{#if expense.split && shared}
+			<p class="small muted">Raspodela među članovima prati vaš deo; izmenite je u sledećem koraku.</p>
+		{/if}
+		{#if error}<div class="alert" role="alert">{error}</div>{/if}
+
+		<div class="actions">
+			<button type="button" class="btn" disabled={busy} onclick={onclose}>Otkaži</button>
+			{#if steps.includes('split')}
+				<button type="button" class="btn iconic" disabled={busy || !ownOK} onclick={toSplit}
+					>Podeli u domaćinstvu <ArrowRight size={16} aria-hidden="true" /></button
+				>
+			{/if}
+			<button type="button" class="btn primary" disabled={busy || !ownOK} onclick={() => save('own')}>Sačuvaj</button>
+		</div>
+	{:else}
+	<p class="small muted">
+		Deo svakog člana računa se kao njegov trošak. Deli se {others ? 'vaš deo računa (ostatak su platili drugi)' : 'ceo račun'}:
+		<strong class="nowrap"><Money amount={bill} currency={expense.currency} on={expense.issued_at} /></strong>
 	</p>
 
 	<div class="modes" role="radiogroup" aria-label="Kako se raspodeljuje">
-		{#each splitModes as m (m.mode)}
+		{#each modes as m (m.mode)}
 			<button
 				type="button"
 				role="radio"
@@ -231,7 +381,7 @@
 				class="mode"
 				class:on={mode === m.mode}
 				disabled={busy}
-				onclick={() => setMode(m.mode)}>{m.label}</button
+				onclick={() => setMode(m.mode)}><span class="wide-only">{m.label}</span><span class="phone-only">{m.short}</span></button
 			>
 		{/each}
 	</div>
@@ -244,7 +394,7 @@
 					<Avatar userID={r.id} version={r.photo} name={r.label} size={26} />
 					<span class="name">{r.label}</span>
 				</label>
-				{#if mode !== 'equal' && r.on}
+				{#if mode !== 'equal' && mode !== 'items' && r.on}
 					<span class="value">
 						{#if r.locked}
 							<button
@@ -277,7 +427,9 @@
 		{/each}
 	</ul>
 
-	{#if mode !== 'equal'}
+	{#if mode === 'items'}
+		<ItemAssign {expense} {ours} members={chosen} bind:choices {busy} />
+	{:else if mode !== 'equal'}
 		<p class="small muted">Kada promenite nečiji deo, on ostaje takav, a ostatak se jednako deli onima koje niste menjali.</p>
 		<div class="spread left small">
 			<span class:bad={readable && left !== 0} class="muted">
@@ -300,11 +452,16 @@
 
 	<div class="actions">
 		{#if expense.split}
-			<button type="button" class="btn remove" disabled={busy} onclick={remove}>Ukloni raspodelu</button>
+			<button type="button" class="btn remove" disabled={busy} onclick={() => save('unsplit')}>Ukloni raspodelu</button>
 		{/if}
-		<button type="button" class="btn" disabled={busy} onclick={onclose}>Otkaži</button>
-		<button type="button" class="btn primary" disabled={!ok || busy} onclick={save}>Sačuvaj</button>
+		{#if steps.includes('own')}
+			<button type="button" class="btn iconic" disabled={busy} onclick={() => (step = 'own')}><ArrowLeft size={16} aria-hidden="true" /> Nazad</button>
+		{:else}
+			<button type="button" class="btn" disabled={busy} onclick={onclose}>Otkaži</button>
+		{/if}
+		<button type="button" class="btn primary" disabled={!ok || busy} onclick={() => save('split')}>Sačuvaj</button>
 	</div>
+	{/if}
 </Sheet>
 
 <style>
@@ -317,9 +474,64 @@
 		margin: 0;
 	}
 
+	/* The two steps, as tabs you can go back to. */
+	.steps {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 8px;
+	}
+
+	.step {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		width: 100%;
+		min-height: 44px;
+		padding: 6px 12px;
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		background: none;
+		color: var(--muted);
+		font: inherit;
+		font-weight: 500;
+		text-align: left;
+		cursor: pointer;
+	}
+
+	.step:disabled {
+		cursor: default;
+		opacity: 0.6;
+	}
+
+	.step.on {
+		border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+		background: var(--accent-soft, color-mix(in srgb, var(--accent) 12%, transparent));
+		color: var(--text);
+	}
+
+	.n {
+		flex: none;
+		display: grid;
+		place-items: center;
+		width: 24px;
+		height: 24px;
+		border-radius: 50%;
+		background: color-mix(in srgb, currentColor 14%, transparent);
+		font-size: 0.8125rem;
+	}
+
+	.step.on .n {
+		background: var(--accent);
+		color: var(--on-accent, #fff);
+	}
+
 	.modes {
 		display: grid;
-		grid-template-columns: repeat(3, 1fr);
+		grid-auto-columns: 1fr;
+		grid-auto-flow: column;
 		gap: 4px;
 		padding: 4px;
 		border: 1px solid var(--border);

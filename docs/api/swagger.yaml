@@ -1208,6 +1208,13 @@ definitions:
         type: integer
       merchant:
         type: string
+      outside:
+        description: |-
+          Outside is what people outside the household had of the bill and
+          paid back, in minor units of Currency: not the household's
+          spending, which is Total - Outside. With items, the sum of their
+          outside_total. Absent when all of it is the household's.
+        type: integer
       owner_id:
         description: OwnerID is the household member whose expense it is.
         type: string
@@ -1253,6 +1260,7 @@ definitions:
       tax_id:
         type: string
       total:
+        description: Total is the whole bill, as printed.
         type: integer
       url:
         type: string
@@ -1328,8 +1336,27 @@ definitions:
         type: string
       name:
         type: string
+      outside_quantity_milli:
+        description: |-
+          OutsideQuantityMilli is how much of the line people outside the
+          household had, in thousandths, and OutsideTotal its part of Total;
+          absent when none. The line keeps its category, but only Total -
+          OutsideTotal of it counts as spending.
+        type: integer
+      outside_total:
+        type: integer
       quantity_milli:
         type: integer
+      split:
+        description: |-
+          Split is who had the line of a bill split by items (split mode
+          "items"), the owner first: value is 1 for one member or a share,
+          pieces in thousandths otherwise, and amount their part of the
+          household's part of the line (the owner's what the others' leave).
+          Absent otherwise.
+        items:
+          $ref: '#/definitions/ExpenseSplitPart'
+        type: array
       total:
         type: integer
     type: object
@@ -1526,6 +1553,15 @@ definitions:
         type: boolean
       name:
         type: string
+      outside_quantity_milli:
+        description: |-
+          OutsideQuantityMilli and OutsideTotal are how much of the line
+          people outside the household had (as in ExpenseItem); for an
+          expense without items, OutsideTotal is what they had of it. Only
+          Total - OutsideTotal counts as spending. Absent when none.
+        type: integer
+      outside_total:
+        type: integer
       owner_id:
         description: |-
           OwnerID is the household member whose expense it is, AddedBy who
@@ -2294,6 +2330,31 @@ definitions:
     required:
     - uncashed
     type: object
+  SetExpenseOutsideItem:
+    properties:
+      item_id:
+        format: uuid
+        type: string
+      quantity_milli:
+        example: 4000
+        type: integer
+    required:
+    - item_id
+    type: object
+  SetExpenseOutsideRequest:
+    properties:
+      amount:
+        description: Amount is what others had of a bill without items, in minor units.
+        example: 1800000
+        type: integer
+      items:
+        description: |-
+          Items are how much of each line others had; lines not named were
+          all the household's.
+        items:
+          $ref: '#/definitions/SetExpenseOutsideItem'
+        type: array
+    type: object
   SetExpenseOwnerRequest:
     properties:
       owner_id:
@@ -2345,6 +2406,23 @@ definitions:
     required:
     - method
     type: object
+  SetExpenseSplitItem:
+    properties:
+      item_id:
+        format: uuid
+        type: string
+      pieces:
+        description: Pieces divide it instead.
+        items:
+          $ref: '#/definitions/SetExpenseSplitPiece'
+        type: array
+      user_id:
+        description: UserID gives all of the line to one member.
+        format: uuid
+        type: string
+    required:
+    - item_id
+    type: object
   SetExpenseSplitPart:
     properties:
       user_id:
@@ -2356,17 +2434,40 @@ definitions:
     required:
     - user_id
     type: object
+  SetExpenseSplitPiece:
+    properties:
+      quantity_milli:
+        example: 2000
+        type: integer
+      user_id:
+        format: uuid
+        type: string
+    required:
+    - user_id
+    type: object
   SetExpenseSplitRequest:
     properties:
+      items:
+        description: |-
+          Items, by "items", are the lines that aren't shared by every member
+          equally: each to one member (user_id), to some of them equally
+          (several pieces with equal values), or by pieces (quantity_milli
+          of whole pieces adding up to the household's quantity of the line).
+        items:
+          $ref: '#/definitions/SetExpenseSplitItem'
+        type: array
       mode:
         description: |-
           Mode is how Parts' values are read: "equal" (values are ignored),
-          "percent" (basis points adding up to 10000) or "amounts" (minor
-          units adding up to the bill's total).
+          "percent" (basis points adding up to 10000), "amounts" (minor
+          units adding up to the household's part of the bill), or "items":
+          Parts are who takes part (values ignored) and Items who had which
+          lines.
         enum:
         - equal
         - percent
         - amounts
+        - items
         example: equal
         type: string
       parts:
@@ -5418,6 +5519,101 @@ paths:
       summary: Get a receipt's copy as a PDF
       tags:
       - receipts
+  /api/v1/expenses/{id}/outside:
+    delete:
+      description: 'Clears what people outside the household had of a bill: all of
+        it counts as the household''s spending again. Succeeds when there was nothing.'
+      parameters:
+      - description: Expense ID
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/Expense'
+              type: object
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "404":
+          description: No such expense
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: All of a bill is the household's
+      tags:
+      - expenses
+    put:
+      consumes:
+      - application/json
+      description: 'Records the part of one of the household''s bills that people
+        outside it had and paid back (a bar tab with friends), which then isn''t the
+        household''s spending: not in totals, statistics, the budget or reports. Of
+        a bill with items give how much of each line was theirs (lines not named were
+        all the household''s, quantity_milli 0 makes a line all the household''s again);
+        of one without, the amount. The items keep their categories. The bill''s split
+        among members divides what is left. Only for a bill paid at once, and less
+        than all of it.'
+      parameters:
+      - description: Expense ID
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: What others had
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/SetExpenseOutsideRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/Expense'
+              type: object
+        "401":
+          description: Not signed in
+          schema:
+            $ref: '#/definitions/Problem'
+        "404":
+          description: No such expense
+          schema:
+            $ref: '#/definitions/Problem'
+        "409":
+          description: A refund or a bill paid in installments (code outside_not_allowed)
+          schema:
+            $ref: '#/definitions/Problem'
+        "422":
+          description: Invalid body (code validation_error), or items that aren't
+            the bill's, are named twice or exceed their quantity, an amount for a
+            bill with items, or a share not less than the bill (code outside_invalid)
+          schema:
+            $ref: '#/definitions/Problem'
+      security:
+      - BearerAuth: []
+      summary: Mark what others paid of a bill
+      tags:
+      - expenses
   /api/v1/expenses/{id}/owner:
     put:
       consumes:
@@ -5631,12 +5827,18 @@ paths:
       - application/json
       description: 'Splits one of the household''s bills, receipt or manual, among
         two to twenty members: equally, by percentages (values in basis points adding
-        up to 10000) or by amounts (values in minor units adding up to the total).
-        Each member''s part counts as their spending in statistics, lists filtered
-        by member and personal reports; the household''s totals don''t change. The
-        owner''s part is what the others'' parts leave, so the owner may also leave
-        themselves out. It replaces an earlier split; members newly in it are notified,
-        unless it''s you. Refunds can''t be split.'
+        up to 10000), by amounts (values in minor units adding up to the total), or
+        by items (mode items, a receipt with items: each line in items goes to one
+        member (user_id), or by pieces (pieces, adding up to the household''s quantity
+        of the line, whole ones), and lines not named are shared by the members equally;
+        each member''s part is the sum of their lines, and their spending by category
+        is their lines''). It divides the household''s part of the bill: what people
+        outside it didn''t have (see PUT /api/v1/expenses/{id}/outside). Each member''s
+        part counts as their spending in statistics, lists filtered by member and
+        personal reports; the household''s totals don''t change. The owner''s part
+        is what the others'' parts leave, so the owner may also leave themselves out.
+        It replaces an earlier split; members newly in it are notified, unless it''s
+        you. Refunds can''t be split.'
       parameters:
       - description: Expense ID
         format: uuid
@@ -5671,9 +5873,10 @@ paths:
           schema:
             $ref: '#/definitions/Problem'
         "422":
-          description: Invalid body (code validation_error), a member twice or values
-            that don't add up (code split_invalid), someone outside the household
-            (code split_not_member), or a refund (code split_not_allowed)
+          description: Invalid body (code validation_error), a member twice, values
+            that don't add up, or lines that can't be divided so (code split_invalid),
+            someone outside the household (code split_not_member), or a refund (code
+            split_not_allowed)
           schema:
             $ref: '#/definitions/Problem'
       security:
@@ -6024,6 +6227,14 @@ paths:
         in: query
         name: bookmarked
         type: boolean
+      - description: Only lines that count as spending (counted), or that people outside
+          the household had some of (outside)
+        enum:
+        - counted
+        - outside
+        in: query
+        name: outside
+        type: string
       - description: Merchant PIB
         in: query
         name: tax_id

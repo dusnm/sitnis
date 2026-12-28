@@ -132,6 +132,8 @@ func New(c *container.Container) (*sienna.Router, error) {
 		api.Put("/expenses/{id}/owner", c.SetExpenseOwnerHandler(), auth.Require())
 		api.Put("/expenses/{id}/split", c.SetExpenseSplitHandler(), auth.Require())
 		api.Delete("/expenses/{id}/split", c.DeleteExpenseSplitHandler(), auth.Require())
+		api.Put("/expenses/{id}/outside", c.SetExpenseOutsideHandler(), auth.Require())
+		api.Delete("/expenses/{id}/outside", c.DeleteExpenseOutsideHandler(), auth.Require())
 		api.Put("/expenses/{id}/bookmark", c.SetExpenseBookmarkHandler(), auth.Require())
 		api.Delete("/expenses/{id}/bookmark", c.DeleteExpenseBookmarkHandler(), auth.Require())
 		api.Put("/expenses/{id}/plan", c.SetExpensePlanHandler(), auth.Require())

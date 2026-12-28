@@ -39,18 +39,21 @@ func splitOrder(owner pgtype.UUID, parts []models.SplitPart) {
 	})
 }
 
-// SetSplit splits one of the household's expenses among parts (their
+// SetSplit splits the household's part of one of its expenses (what
+// people outside it didn't have, see SetOutside) among parts (their
 // UserID and Weight) by mode, replacing any earlier split, and returns
-// the members who had a part before. Members outside the household are
-// ErrNotMember, weights that don't fit ErrSplitInvalid, a bill that isn't
-// positive ErrSplitNotAllowed, an unknown expense repositories.ErrNotFound.
-func (r *Repository) SetSplit(ctx context.Context, householdID, id pgtype.UUID, mode string, parts []models.SplitPart) ([]pgtype.UUID, error) {
+// the members who had a part before. By split.ModeItems, parts are who
+// takes part (weights unused) and items who had which lines (see
+// setItemSplit). Members outside the household are ErrNotMember, weights
+// that don't fit ErrSplitInvalid, a bill that isn't positive
+// ErrSplitNotAllowed, an unknown expense repositories.ErrNotFound.
+func (r *Repository) SetSplit(ctx context.Context, householdID, id pgtype.UUID, mode string, parts []models.SplitPart, items []models.ItemSplit) ([]pgtype.UUID, error) {
 	var before []pgtype.UUID
 	err := repositories.InTx(ctx, r.db, func(tx pgx.Tx) error {
 		var owner pgtype.UUID
 		var total int64
 		err := tx.QueryRow(ctx, `
-			SELECT owner_id, total FROM expenses WHERE id = $1 AND household_id = $2 FOR UPDATE`,
+			SELECT owner_id, total - outside FROM expenses WHERE id = $1 AND household_id = $2 FOR UPDATE`,
 			id, householdID).Scan(&owner, &total)
 		if err != nil {
 			return repositories.NotFound(err)
@@ -70,13 +73,17 @@ func (r *Repository) SetSplit(ctx context.Context, householdID, id pgtype.UUID, 
 			weights[i] = p.Weight
 		}
 
-		if mode == split.ModeEqual {
+		if mode == split.ModeEqual || mode == split.ModeItems {
 			for i := range weights {
 				weights[i] = 1
 			}
 		}
 
-		if err := split.Check(mode, total, weights); err != nil {
+		if mode == split.ModeItems {
+			if len(parts) < split.MinParts || len(parts) > split.MaxParts {
+				return ErrSplitInvalid
+			}
+		} else if err := split.Check(mode, total, weights); err != nil {
 			return ErrSplitInvalid
 		}
 
@@ -96,6 +103,10 @@ func (r *Repository) SetSplit(ctx context.Context, householdID, id pgtype.UUID, 
 			return err
 		}
 
+		if _, err := tx.Exec(ctx, `DELETE FROM expense_item_splits WHERE expense_id = $1`, id); err != nil {
+			return err
+		}
+
 		amounts := split.Amounts(total, weights)
 		for i, p := range parts {
 			if _, err := tx.Exec(ctx, `
@@ -105,9 +116,15 @@ func (r *Repository) SetSplit(ctx context.Context, householdID, id pgtype.UUID, 
 			}
 		}
 
-		_, err = tx.Exec(ctx, `UPDATE expenses SET split_mode = $3 WHERE id = $1 AND household_id = $2`, id, householdID, mode)
+		if _, err := tx.Exec(ctx, `UPDATE expenses SET split_mode = $3 WHERE id = $1 AND household_id = $2`, id, householdID, mode); err != nil {
+			return err
+		}
 
-		return err
+		if mode == split.ModeItems {
+			return setItemSplit(ctx, tx, householdID, id, owner, parts, items)
+		}
+
+		return nil
 	})
 
 	return before, err
@@ -126,16 +143,56 @@ func (r *Repository) DeleteSplit(ctx context.Context, householdID, id pgtype.UUI
 			return repositories.ErrNotFound
 		}
 
+		if _, err := tx.Exec(ctx, `DELETE FROM expense_item_splits WHERE expense_id = $1`, id); err != nil {
+			return err
+		}
+
 		_, err = tx.Exec(ctx, `DELETE FROM expense_splits WHERE expense_id = $1`, id)
 
 		return err
 	})
 }
 
-// recomputeSplit spreads an expense's new total over its split by the
-// stored weights, or ends the split when the total isn't positive.
+// recomputeSplit spreads an expense's new total (the household's part of
+// it) over its split by the stored weights, by items each line over who
+// had it (see spreadItems), or ends the split when the total isn't
+// positive, or a split by items would leave a member less than nothing.
 func recomputeSplit(ctx context.Context, tx pgx.Tx, id pgtype.UUID, owner pgtype.UUID, total models.Amount) error {
+	var mode pgtype.Text
+	if err := tx.QueryRow(ctx, `SELECT split_mode FROM expenses WHERE id = $1`, id).Scan(&mode); err != nil {
+		return err
+	}
+
+	if total > 0 && mode.String == split.ModeItems {
+		rows, err := tx.Query(ctx, `SELECT user_id FROM expense_splits WHERE expense_id = $1`, id)
+		if err != nil {
+			return err
+		}
+
+		members, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (models.SplitPart, error) {
+			var p models.SplitPart
+			err := r.Scan(&p.UserID)
+
+			return p, err
+		})
+		if err != nil {
+			return err
+		}
+
+		ok, err := spreadItems(ctx, tx, id, owner, members)
+		if err != nil || ok {
+			return err
+		}
+
+		// Its lines no longer divide: all of it is the owner's again.
+		total = 0
+	}
+
 	if total <= 0 {
+		if _, err := tx.Exec(ctx, `DELETE FROM expense_item_splits WHERE expense_id = $1`, id); err != nil {
+			return err
+		}
+
 		if _, err := tx.Exec(ctx, `DELETE FROM expense_splits WHERE expense_id = $1`, id); err != nil {
 			return err
 		}
@@ -178,7 +235,8 @@ func recomputeSplit(ctx context.Context, tx pgx.Tx, id pgtype.UUID, owner pgtype
 }
 
 // splits fills in the parts of the given expenses that are split, the
-// owner first. The owner's amount is what the others' parts leave.
+// owner first. The owner's amount is what the others' parts leave of the
+// household's part of the bill.
 func (r *Repository) splits(ctx context.Context, householdID pgtype.UUID, list []models.Expense) error {
 	var ids []pgtype.UUID
 	for _, e := range list {
@@ -236,7 +294,7 @@ func (r *Repository) splits(ctx context.Context, householdID pgtype.UUID, list [
 
 		for j := range e.Split.Parts {
 			if e.Split.Parts[j].UserID == e.OwnerID {
-				e.Split.Parts[j].Amount = e.Total - others
+				e.Split.Parts[j].Amount = e.Own() - others
 			}
 		}
 	}

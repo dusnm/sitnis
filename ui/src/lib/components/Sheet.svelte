@@ -25,10 +25,12 @@
 		fit?: boolean;
 		/** The headline cards' soft glow of the accent from its corner. */
 		glow?: boolean;
+		/** More room around and between what's in it, on a wide screen: for a large dialog. */
+		roomy?: boolean;
 		children: Snippet;
 	}
 
-	let { open, onclose, onopen, labelledby, describedby, width = 440, fit = false, glow = false, children }: Props = $props();
+	let { open, onclose, onopen, labelledby, describedby, width = 440, fit = false, glow = false, roomy = false, children }: Props = $props();
 
 	let el = $state<HTMLDialogElement>();
 
@@ -60,7 +62,7 @@
 	}}
 >
 	{#if open}
-		<div class="body" class:fit>
+		<div class="body" class:fit class:roomy>
 			{@render children()}
 		</div>
 	{/if}
@@ -110,6 +112,11 @@
 		padding: 22px 22px 18px;
 	}
 
+	.body.roomy {
+		gap: 14px;
+		padding: 30px 36px 28px;
+	}
+
 	.body.fit {
 		display: flex;
 		flex-direction: column;
@@ -140,7 +147,9 @@
 			animation-name: slide;
 		}
 
-		.body {
+		.body,
+		.body.roomy {
+			gap: 10px;
 			padding: 22px 20px calc(16px + env(safe-area-inset-bottom));
 		}
 

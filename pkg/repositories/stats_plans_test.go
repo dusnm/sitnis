@@ -89,7 +89,7 @@ func TestStatsPlans(t *testing.T) {
 			}
 		}
 
-		if _, err := repo.SetSplit(ctx, a.ID, tv.ID, split.ModeEqual, parts(a.ID, b.ID)); err != nil {
+		if _, err := repo.SetSplit(ctx, a.ID, tv.ID, split.ModeEqual, parts(a.ID, b.ID), nil); err != nil {
 			t.Fatal(err)
 		}
 
@@ -312,7 +312,7 @@ func TestStatsPlanScale(t *testing.T) {
 
 			if _, err := repo.SetSplit(ctx, a.ID, e.ID, split.ModePercent, []models.SplitPart{
 				{UserID: a.ID, Weight: c.percent}, {UserID: b.ID, Weight: 10000 - c.percent},
-			}); err != nil {
+			}, nil); err != nil {
 				t.Fatal(err)
 			}
 

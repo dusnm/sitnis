@@ -156,7 +156,7 @@ func (r *Repository) Insert(ctx context.Context, s models.Scope, e models.Expens
 // columns selects an expense row; optional text columns read as "".
 const columns = `e.id, e.owner_id, e.added_by, e.household_id, COALESCE(e.invoice_number, ''), e.issued_at, e.total, e.currency,
 	COALESCE(e.tax_id, ''), e.merchant, COALESCE(e.location, ''), COALESCE(e.url, ''), e.category_group_id,
-	COALESCE(e.split_mode, ''), e.invoice_type, e.payment_methods, e.subscription_id`
+	COALESCE(e.split_mode, ''), e.invoice_type, e.payment_methods, e.subscription_id, e.outside`
 
 // scanExpense reads columns, then any further columns into extra.
 func scanExpense(row pgx.Row, extra ...any) (models.Expense, error) {
@@ -164,7 +164,7 @@ func scanExpense(row pgx.Row, extra ...any) (models.Expense, error) {
 	var mode string
 	var invoiceType pgtype.Int2
 	err := row.Scan(append([]any{&e.ID, &e.OwnerID, &e.AddedBy, &e.HouseholdID, &e.InvoiceNumber, &e.IssuedAt, &e.Total, &e.Currency,
-		&e.TaxID, &e.Merchant, &e.Location, &e.URL, &e.GroupID, &mode, &invoiceType, &e.PaymentMethods, &e.SubscriptionID}, extra...)...)
+		&e.TaxID, &e.Merchant, &e.Location, &e.URL, &e.GroupID, &mode, &invoiceType, &e.PaymentMethods, &e.SubscriptionID, &e.Outside}, extra...)...)
 	if mode != "" {
 		e.Split = &models.Split{Mode: mode}
 	}
@@ -303,7 +303,7 @@ func (r *Repository) List(ctx context.Context, householdID pgtype.UUID, f models
 
 	matched := "NULL::bigint"
 	if item != "" {
-		matched = "(SELECT COALESCE(sum(i.total), 0) FROM " + itemRows + " i WHERE " + item + ")"
+		matched = "(SELECT COALESCE(sum(i.total - i.outside_total), 0) FROM " + itemRows + " i WHERE " + item + ")"
 	}
 
 	// Filtered by member, each expense and the sums carry their part.
@@ -313,7 +313,7 @@ func (r *Repository) List(ctx context.Context, householdID pgtype.UUID, f models
 		portion = repositories.Portion("e", fmt.Sprintf("$%d::uuid", len(c.args)))
 	}
 
-	totals, err := sums(ctx, r.db, `SELECT e.currency, `+issuedDay+`, count(*), sum(e.total)::bigint, sum(`+matched+`)::bigint,
+	totals, err := sums(ctx, r.db, `SELECT e.currency, `+issuedDay+`, count(*), sum(`+repositories.Own("e")+`)::bigint, sum(`+matched+`)::bigint,
 		sum(`+portion+`)::bigint
 		FROM expenses e `+c.where()+` GROUP BY 1, 2`, c.args)
 	if err != nil {
@@ -448,7 +448,7 @@ func sums(ctx context.Context, db repositories.DBTX, query string, args []any) (
 func (r *Repository) items(ctx context.Context, householdID pgtype.UUID, expenseIDs []pgtype.UUID) (map[pgtype.UUID][]models.Item, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT i.id, i.expense_id, i.owner_id, i.household_id, i.category_id, i.name, i.quantity, i.total,
-			COALESCE(i.gtin, ''), COALESCE(i.category_source, ''), COALESCE(c.name, '')
+			i.outside_quantity, i.outside_total, COALESCE(i.gtin, ''), COALESCE(i.category_source, ''), COALESCE(c.name, '')
 		FROM expense_items i
 		LEFT JOIN categories c ON c.id = i.category_id AND c.household_id = i.household_id
 		WHERE i.household_id = $1 AND i.expense_id = ANY($2)
@@ -460,7 +460,7 @@ func (r *Repository) items(ctx context.Context, householdID pgtype.UUID, expense
 	items, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (models.Item, error) {
 		var it models.Item
 		err := row.Scan(&it.ID, &it.ExpenseID, &it.OwnerID, &it.HouseholdID, &it.CategoryID, &it.Name, &it.Quantity, &it.Total,
-			&it.GTIN, &it.CategorySource, &it.CategoryName)
+			&it.OutsideQuantity, &it.OutsideTotal, &it.GTIN, &it.CategorySource, &it.CategoryName)
 
 		return it, err
 	})
@@ -468,8 +468,14 @@ func (r *Repository) items(ctx context.Context, householdID pgtype.UUID, expense
 		return nil, err
 	}
 
+	splits, err := lineSplits(ctx, r.db, householdID, expenseIDs)
+	if err != nil {
+		return nil, err
+	}
+
 	out := make(map[pgtype.UUID][]models.Item, len(expenseIDs))
 	for _, it := range items {
+		it.Split = splits[it.ID]
 		out[it.ExpenseID] = append(out[it.ExpenseID], it)
 	}
 
@@ -508,13 +514,13 @@ func (r *Repository) Update(ctx context.Context, householdID pgtype.UUID, e mode
 
 		// The items' owner follows the expense's (ON UPDATE CASCADE).
 		if _, err := tx.Exec(ctx, `
-			UPDATE expenses SET issued_at = $3, total = $4, currency = $5, merchant = $6, category_group_id = $7, owner_id = $8
+			UPDATE expenses SET issued_at = $3, total = $4, currency = $5, merchant = $6, category_group_id = $7, owner_id = $8,
+				-- What people outside the household had of a bill without
+				-- items stays while its total does; with items, syncOutside
+				-- sums the lines below.
+				outside = CASE WHEN total = $4 THEN outside ELSE 0 END
 			WHERE id = $1 AND household_id = $2`,
 			e.ID, householdID, e.IssuedAt, e.Total, e.Currency, e.Merchant, wholeBillGroup(e), owner); err != nil {
-			return err
-		}
-
-		if err := recomputeSplit(ctx, tx, e.ID, owner, e.Total); err != nil {
 			return err
 		}
 
@@ -522,7 +528,12 @@ func (r *Repository) Update(ctx context.Context, householdID pgtype.UUID, e mode
 			return err
 		}
 
-		return replaceItems(ctx, tx, owner, householdID, e.ID, e.Items)
+		if err := replaceItems(ctx, tx, owner, householdID, e.ID, e.Items); err != nil {
+			return err
+		}
+
+		// Spreads the split over the new total, less the outside share.
+		return syncOutside(ctx, tx, e.ID, owner)
 	}))
 }
 
@@ -592,7 +603,11 @@ func (r *Repository) ReplaceItems(ctx context.Context, householdID, expenseID pg
 			return err
 		}
 
-		return replaceItems(ctx, tx, owner, householdID, expenseID, items)
+		if err := replaceItems(ctx, tx, owner, householdID, expenseID, items); err != nil {
+			return err
+		}
+
+		return syncOutside(ctx, tx, expenseID, owner)
 	})
 }
 
@@ -607,6 +622,14 @@ func expenseOwner(ctx context.Context, tx pgx.Tx, householdID, expenseID pgtype.
 
 // replaceItems deletes an expense's items and copies in new ones.
 func replaceItems(ctx context.Context, tx pgx.Tx, ownerID, householdID, expenseID pgtype.UUID, items []models.Item) error {
+	kept, err := outsideLines(ctx, tx, expenseID)
+	if err != nil {
+		return err
+	}
+
+	// Lines that stay keep what people outside the household had of them.
+	items = slices.Clone(items)
+	keepOutside(items, kept)
 	if _, err := tx.Exec(ctx, `DELETE FROM expense_items WHERE expense_id = $1 AND household_id = $2`, expenseID, householdID); err != nil {
 		return err
 	}
@@ -639,17 +662,33 @@ func insertItems(ctx context.Context, tx pgx.Tx, ownerID, householdID, expenseID
 		}
 
 		rows = append(rows, []any{id, expenseID, ownerID, householdID, it.CategoryID, it.Name, it.Quantity, it.Total,
-			nullable(it.GTIN), nullable(string(it.CategorySource))})
+			it.OutsideQuantity, it.OutsideTotal, nullable(it.GTIN), nullable(string(it.CategorySource))})
 	}
 
 	_, err := tx.CopyFrom(ctx, pgx.Identifier{"expense_items"},
-		[]string{"id", "expense_id", "owner_id", "household_id", "category_id", "name", "quantity", "total", "gtin", "category_source"},
+		[]string{"id", "expense_id", "owner_id", "household_id", "category_id", "name", "quantity", "total",
+			"outside_quantity", "outside_total", "gtin", "category_source"},
 		pgx.CopyFromRows(rows))
 	if repositories.IsUniqueViolation(err, "expense_items_pkey") {
 		return ErrIDTaken
 	}
+	if err != nil {
+		return err
+	}
 
-	return err
+	// Lines kept from before keep who had them (see keepOutside); the
+	// amounts are spread again when the split is (syncOutside).
+	for i, it := range items {
+		if len(it.Split) == 0 {
+			continue
+		}
+
+		if err := insertLineSplit(ctx, tx, householdID, expenseID, rows[i][0].(pgtype.UUID), it.Split); err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 // SetItemCategory sets or clears (invalid categoryID) an item's category:
@@ -813,6 +852,11 @@ func (r *Repository) ApplyReceipt(ctx context.Context, householdID, id pgtype.UU
 			return repositories.NotFound(err)
 		}
 
+		kept, err := outsideLines(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+
 		if _, err := tx.Exec(ctx, `DELETE FROM expense_items WHERE expense_id = $1 AND household_id = $2`, id, householdID); err != nil {
 			return err
 		}
@@ -823,7 +867,14 @@ func (r *Repository) ApplyReceipt(ctx context.Context, householdID, id pgtype.UU
 			items[i] = it
 		}
 
-		return insertItems(ctx, tx, owner, householdID, id, items)
+		// Fetched again (for its journal), the same lines keep what people
+		// outside the household had of them.
+		keepOutside(items, kept)
+		if err := insertItems(ctx, tx, owner, householdID, id, items); err != nil {
+			return err
+		}
+
+		return syncOutside(ctx, tx, id, owner)
 	})
 }
 

@@ -272,15 +272,18 @@ type Expense struct {
 	// Role is owner (the user's own), added_for (the user added it for
 	// Owner), split (Owner's bill, split with the user) or bookmarked
 	// (Owner's, which the user only bookmarked).
-	Role          string `json:"role"`
-	Owner         string `json:"owner"`
-	AddedBy       string `json:"added_by,omitempty"`
-	Merchant      string `json:"merchant"`
-	TaxID         string `json:"tax_id,omitempty"`
-	Location      string `json:"location,omitempty"`
-	IssuedAt      string `json:"issued_at"`
-	AddedAt       string `json:"added_at,omitempty"`
-	Total         int64  `json:"total"`
+	Role     string `json:"role"`
+	Owner    string `json:"owner"`
+	AddedBy  string `json:"added_by,omitempty"`
+	Merchant string `json:"merchant"`
+	TaxID    string `json:"tax_id,omitempty"`
+	Location string `json:"location,omitempty"`
+	IssuedAt string `json:"issued_at"`
+	AddedAt  string `json:"added_at,omitempty"`
+	Total    int64  `json:"total"`
+	// Outside is what people outside the household had of the bill and
+	// paid back, which isn't the household's spending; absent when none.
+	Outside       int64  `json:"outside,omitempty"`
 	Currency      string `json:"currency"`
 	InvoiceNumber string `json:"invoice_number,omitempty"`
 	ReceiptURL    string `json:"receipt_url,omitempty"`
@@ -292,7 +295,8 @@ type Expense struct {
 	PaymentMethods []string `json:"payment_methods,omitempty"`
 	Group          string   `json:"group,omitempty"`
 	Items          []Item   `json:"items"`
-	// YourPart is the user's part of the bill: Total unless it is split.
+	// YourPart is the user's part of the bill: Total less Outside unless
+	// it is split.
 	YourPart int64 `json:"your_part"`
 	// Split is how the bill is split among members; absent when it isn't.
 	Split *Split `json:"split,omitempty"`
@@ -339,9 +343,18 @@ type Item struct {
 	Name     string      `json:"name"`
 	Quantity json.Number `json:"quantity"`
 	Total    int64       `json:"total"`
-	Category string      `json:"category,omitempty"`
-	Group    string      `json:"category_group,omitempty"`
-	GTIN     string      `json:"gtin,omitempty"`
+	// OutsideQuantity and OutsideTotal are how much of the line people
+	// outside the household had; absent when none.
+	OutsideQuantity json.Number `json:"outside_quantity,omitempty"`
+	OutsideTotal    int64       `json:"outside_total,omitempty"`
+	// Split is each member's part of the line of a bill split by items;
+	// absent otherwise.
+	Split []SplitShare `json:"split,omitempty"`
+	// YourPart is yours of it, for the CSV.
+	YourPart *int64 `json:"-"`
+	Category string `json:"category,omitempty"`
+	Group    string `json:"category_group,omitempty"`
+	GTIN     string `json:"gtin,omitempty"`
 }
 
 // Bookmark is the user's bookmark on an expense: when they set it.
@@ -371,7 +384,7 @@ func newExpenses(d repo.Data, loc *time.Location) *expenses {
 		out := Expense{
 			ID: id(e.ID), Role: e.Role, Owner: e.OwnerName, AddedBy: e.AddedByName, Merchant: e.Merchant,
 			TaxID: e.TaxID, Location: e.Location, IssuedAt: stamp(e.IssuedAt), AddedAt: created(e.ID),
-			Total: e.Total, Currency: e.Currency, InvoiceNumber: e.InvoiceNumber, ReceiptURL: e.URL,
+			Total: e.Total, Outside: e.Outside, Currency: e.Currency, InvoiceNumber: e.InvoiceNumber, ReceiptURL: e.URL,
 			PaymentMethods: e.PaymentMethods, Group: ex.group[e.GroupID], Items: []Item{}, YourPart: e.YourPart,
 		}
 		if e.InvoiceType.Valid {
@@ -397,10 +410,21 @@ func newExpenses(d repo.Data, loc *time.Location) *expenses {
 		}
 		for _, it := range e.Items {
 			c := ex.cats[it.CategoryID]
-			out.Items = append(out.Items, Item{
+			line := Item{
 				Name: it.Name, Quantity: json.Number(it.Quantity), Total: it.Total,
 				Category: c.Name, Group: ex.group[c.GroupID], GTIN: it.GTIN,
-			})
+			}
+			if it.OutsideTotal != 0 {
+				line.OutsideQuantity, line.OutsideTotal = json.Number(it.OutsideQuantity), it.OutsideTotal
+			}
+			for _, sh := range it.Split {
+				line.Split = append(line.Split, SplitShare{Member: sh.Name, Amount: sh.Amount})
+			}
+			if it.YourPart.Valid {
+				part := it.YourPart.Int64
+				line.YourPart = &part
+			}
+			out.Items = append(out.Items, line)
 		}
 
 		ex.list = append(ex.list, out)
@@ -430,7 +454,7 @@ func linePart(total, part, bill int64) int64 {
 // csvHeader are stavke.csv's columns.
 var csvHeader = []string{
 	"expense_id", "role", "date", "merchant", "item", "quantity", "total_minor", "total", "currency",
-	"category", "category_group", "gtin", "your_part_minor", "payment_plan", "installments",
+	"category", "category_group", "gtin", "your_part_minor", "payment_plan", "installments", "outside_minor",
 }
 
 // csv writes stavke.csv: one row per item.
@@ -454,10 +478,16 @@ func (ex *expenses) csv(w io.Writer) error {
 		}
 
 		for _, it := range e.Items {
+			part := linePart(it.Total-it.OutsideTotal, e.YourPart, e.Total-e.Outside)
+			if it.YourPart != nil {
+				part = *it.YourPart
+			}
+
 			if err := cw.Write([]string{
 				e.ID, e.Role, date, e.Merchant, it.Name, string(it.Quantity), strconv.FormatInt(it.Total, 10),
 				decimal(it.Total, e.Currency), e.Currency, it.Category, it.Group, it.GTIN,
-				strconv.FormatInt(linePart(it.Total, e.YourPart, e.Total), 10), method, count,
+				strconv.FormatInt(part, 10), method, count,
+				strconv.FormatInt(it.OutsideTotal, 10),
 			}); err != nil {
 				return err
 			}
