@@ -48,13 +48,13 @@ const MaxRateDays = 100
 //	@Tags			stats
 //	@Produce		json
 //	@Security		BearerAuth
-//	@Param			period		query		string	false	"week: last 7 days; calendar_week: Monday–Sunday; month: last 30 days; calendar_month; months: last n calendar months; calendar_year; custom: from–to"	Enums(week, calendar_week, month, calendar_month, months, calendar_year, custom)	default(calendar_month)
-//	@Param			n			query		int		false	"Months for period=months"	minimum(1)	maximum(24)	default(3)
-//	@Param			offset		query		int		false	"0 for the current period, -1 the one before, …"	maximum(0)	default(0)
-//	@Param			from		query		string	false	"First day, for period=custom"	format(date)
-//	@Param			to			query		string	false	"Last day (included), for period=custom"	format(date)
-//	@Param			owner_id	query		string	false	"Only expenses this member added"	format(uuid)
-//	@Param			currency	query		string	false	"Report currency (default: yours)"	Enums(RSD, EUR, USD, CHF, GBP)
+//	@Param			period		query		string	false	"week: last 7 days; calendar_week: Monday–Sunday; month: last 30 days; calendar_month; months: last n calendar months; calendar_year; custom: from–to"																																Enums(week, calendar_week, month, calendar_month, months, calendar_year, custom)	default(calendar_month)
+//	@Param			n			query		int		false	"Months for period=months"																																																															minimum(1)																			maximum(24)	default(3)
+//	@Param			offset		query		int		false	"0 for the current period, -1 the one before, …"																																																									maximum(0)																			default(0)
+//	@Param			from		query		string	false	"First day, for period=custom"																																																														format(date)
+//	@Param			to			query		string	false	"Last day (included), for period=custom"																																																											format(date)
+//	@Param			owner_id	query		string	false	"Only expenses this member added"																																																													format(uuid)
+//	@Param			currency	query		string	false	"Report currency (default: yours)"																																																													Enums(RSD, EUR, USD, CHF, GBP)
 //	@Param			basis		query		string	false	"paid: an expense with a payment plan counts installment by installment on their dates (midnight, Belgrade time), each with its part of the fee; bought: all of it, and the whole fee, when it was bought. The fees are a line of their own in by_category and by_group (fees)."	Enums(paid, bought)	default(paid)
 //	@Success		200			{object}	apidoc.Envelope{data=dtorep.Stats}
 //	@Failure		401			{object}	apidoc.Problem	"Not signed in"

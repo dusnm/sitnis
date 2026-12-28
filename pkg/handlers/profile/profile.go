@@ -180,12 +180,12 @@ func PutPhoto(svc Service) sienna.HandlerFunc {
 
 // DeletePhoto handles DELETE /api/v1/profile/photo.
 //
-//	@Summary		Remove your profile photo
-//	@Tags			profile
-//	@Security		BearerAuth
-//	@Success		204
-//	@Failure		401	{object}	apidoc.Problem	"Not signed in"
-//	@Router			/api/v1/profile/photo [delete]
+//	@Summary	Remove your profile photo
+//	@Tags		profile
+//	@Security	BearerAuth
+//	@Success	204
+//	@Failure	401	{object}	apidoc.Problem	"Not signed in"
+//	@Router		/api/v1/profile/photo [delete]
 func DeletePhoto(svc Service) sienna.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) error {
 		id, err := userID(r)

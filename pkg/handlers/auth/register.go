@@ -19,12 +19,12 @@ import (
 //	@Tags			auth
 //	@Accept			json
 //	@Produce		json
-//	@Param			body	body		dto.RegisterRequest					true	"Account"
+//	@Param			body		body		dto.RegisterRequest					true	"Account"
 //	@Param			X-Device-ID	header		string								false	"An app's own device ID (UUID); browsers use the sitnis_device cookie instead"	format(uuid)
-//	@Success		201		{object}	apidoc.Envelope{data=dto.Session}	"Signed in"
-//	@Failure		422		{object}	apidoc.Problem						"Invite missing, unknown, used or revoked (code invalid_invite), a disposable-mail address (code disposable_email), or invalid fields"
-//	@Failure		409		{object}	apidoc.Problem						"Email already registered"
-//	@Failure		429		{object}	apidoc.Problem						"Too many requests from this IP (code rate_limited)"
+//	@Success		201			{object}	apidoc.Envelope{data=dto.Session}	"Signed in"
+//	@Failure		422			{object}	apidoc.Problem						"Invite missing, unknown, used or revoked (code invalid_invite), a disposable-mail address (code disposable_email), or invalid fields"
+//	@Failure		409			{object}	apidoc.Problem						"Email already registered"
+//	@Failure		429			{object}	apidoc.Problem						"Too many requests from this IP (code rate_limited)"
 //	@Router			/api/v1/auth/register [post]
 func Register(svc Service) sienna.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) error {

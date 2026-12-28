@@ -149,10 +149,10 @@ func ConfirmEmail(svc EmailService) sienna.HandlerFunc {
 //	@Tags			auth
 //	@Accept			json
 //	@Param			body	body	dto.ForgotPasswordRequest	true	"The account's address"
-//	@Success		202	"Mailed, if there is such an account"
-//	@Failure		409	{object}	apidoc.Problem	"The server sends no email (code email_disabled)"
-//	@Failure		422	{object}	apidoc.Problem	"Invalid fields (code validation_error)"
-//	@Failure		429	{object}	apidoc.Problem	"Too many requests (code rate_limited)"
+//	@Success		202		"Mailed, if there is such an account"
+//	@Failure		409		{object}	apidoc.Problem	"The server sends no email (code email_disabled)"
+//	@Failure		422		{object}	apidoc.Problem	"Invalid fields (code validation_error)"
+//	@Failure		429		{object}	apidoc.Problem	"Too many requests (code rate_limited)"
 //	@Router			/api/v1/auth/password/forgot [post]
 func ForgotPassword(svc EmailService) sienna.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) error {

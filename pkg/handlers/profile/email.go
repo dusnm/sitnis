@@ -26,11 +26,11 @@ type EmailChanger interface {
 //	@Accept			json
 //	@Security		BearerAuth
 //	@Param			body	body	dtousers.ChangeEmailRequest	true	"New address and your password"
-//	@Success		202	"Link sent to the new address"
-//	@Failure		401	{object}	apidoc.Problem	"Not signed in, or wrong password (invalid_credentials)"
-//	@Failure		409	{object}	apidoc.Problem	"Another account has the address (email_taken), or the server sends no email (email_disabled)"
-//	@Failure		422	{object}	apidoc.Problem	"A disposable-mail address (disposable_email), your current address (same_email), or invalid fields (validation_error)"
-//	@Failure		429	{object}	apidoc.Problem	"Too many requests from this IP (code rate_limited)"
+//	@Success		202		"Link sent to the new address"
+//	@Failure		401		{object}	apidoc.Problem	"Not signed in, or wrong password (invalid_credentials)"
+//	@Failure		409		{object}	apidoc.Problem	"Another account has the address (email_taken), or the server sends no email (email_disabled)"
+//	@Failure		422		{object}	apidoc.Problem	"A disposable-mail address (disposable_email), your current address (same_email), or invalid fields (validation_error)"
+//	@Failure		429		{object}	apidoc.Problem	"Too many requests from this IP (code rate_limited)"
 //	@Router			/api/v1/profile/email [put]
 func ChangeEmail(svc EmailChanger) sienna.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) error {

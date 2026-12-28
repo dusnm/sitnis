@@ -109,7 +109,7 @@ func DeletePlan(svc Planner) sienna.HandlerFunc {
 //	@Accept			json
 //	@Produce		json
 //	@Security		BearerAuth
-//	@Param			id		path		string							true	"Expense ID"	format(uuid)
+//	@Param			id		path		string							true	"Expense ID"			format(uuid)
 //	@Param			n		path		int								true	"Installment number"	minimum(1)
 //	@Param			body	body		dtoexpenses.SetUncashedRequest	true	"Mark"
 //	@Success		200		{object}	apidoc.Envelope{data=dtoexpenses.Expense}

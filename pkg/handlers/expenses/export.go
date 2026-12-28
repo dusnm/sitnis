@@ -31,25 +31,25 @@ type Exporter interface {
 //	@Produce		application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
 //	@Produce		application/vnd.oasis.opendocument.spreadsheet
 //	@Security		BearerAuth
-//	@Param			format			query	string		true	"File format"	Enums(xlsx, ods)
-//	@Param			convert_to		query	string		false	"Currency for the converted amounts (default: yours)"	Enums(RSD, EUR, USD, CHF, GBP)
-//	@Param			category_id		query	[]string	false	"In any of these categories"	collectionFormat(multi)	format(uuid)
-//	@Param			uncategorized	query	bool		false	"Without a category (with category_id: or in those)"
-//	@Param			category_source	query	[]string	false	"How the category was set"	collectionFormat(multi)	Enums(user, learned, price_list, shop)
-//	@Param			min_total		query	int			false	"Line total at least (para)"
-//	@Param			max_total		query	int			false	"Line total at most (para)"
-//	@Param			from			query	string		false	"Expense issued at or after (RFC 3339)"	format(date-time)
-//	@Param			to				query	string		false	"Expense issued before (RFC 3339)"		format(date-time)
-//	@Param			q				query	string		false	"Item name contains (case-insensitive)"
-//	@Param			merchant		query	string		false	"Merchant name contains (case-insensitive)"
-//	@Param			bookmarked	query	bool			false	"Only items of the expenses you bookmarked"
-//	@Param			tax_id			query	string		false	"Merchant PIB"
-//	@Param			owner_id		query	string		false	"Items of expenses this member added"	format(uuid)
-//	@Param			currency		query	string		false	"ISO 4217 currency of the items"
-//	@Param			sort			query	string		false	"Order"	Enums(newest, oldest, total_desc, total_asc)	default(newest)
-//	@Success		200	{file}		file
-//	@Failure		401	{object}	apidoc.Problem	"Not signed in"
-//	@Failure		422	{object}	apidoc.Problem	"Invalid format or filter (code validation_error), or too many items (code too_many_items)"
+//	@Param			format			query		string		true	"File format"											Enums(xlsx, ods)
+//	@Param			convert_to		query		string		false	"Currency for the converted amounts (default: yours)"	Enums(RSD, EUR, USD, CHF, GBP)
+//	@Param			category_id		query		[]string	false	"In any of these categories"							collectionFormat(multi)	format(uuid)
+//	@Param			uncategorized	query		bool		false	"Without a category (with category_id: or in those)"
+//	@Param			category_source	query		[]string	false	"How the category was set"	collectionFormat(multi)	Enums(user, learned, price_list, shop)
+//	@Param			min_total		query		int			false	"Line total at least (para)"
+//	@Param			max_total		query		int			false	"Line total at most (para)"
+//	@Param			from			query		string		false	"Expense issued at or after (RFC 3339)"	format(date-time)
+//	@Param			to				query		string		false	"Expense issued before (RFC 3339)"		format(date-time)
+//	@Param			q				query		string		false	"Item name contains (case-insensitive)"
+//	@Param			merchant		query		string		false	"Merchant name contains (case-insensitive)"
+//	@Param			bookmarked		query		bool		false	"Only items of the expenses you bookmarked"
+//	@Param			tax_id			query		string		false	"Merchant PIB"
+//	@Param			owner_id		query		string		false	"Items of expenses this member added"	format(uuid)
+//	@Param			currency		query		string		false	"ISO 4217 currency of the items"
+//	@Param			sort			query		string		false	"Order"	Enums(newest, oldest, total_desc, total_asc)	default(newest)
+//	@Success		200				{file}		file
+//	@Failure		401				{object}	apidoc.Problem	"Not signed in"
+//	@Failure		422				{object}	apidoc.Problem	"Invalid format or filter (code validation_error), or too many items (code too_many_items)"
 //	@Router			/api/v1/items/export [get]
 func ExportItems(svc Exporter) sienna.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) error {

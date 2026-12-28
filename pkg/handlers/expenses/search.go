@@ -19,7 +19,7 @@ import (
 //	@Produce		json
 //	@Security		BearerAuth
 //	@Param			q			query		string	true	"Words (2 to 100 letters) and/or an amount, e.g. maxi >3000"	maxlength(100)
-//	@Param			currency	query		string	false	"Currency the amount is in (ISO 4217)"	example(EUR)
+//	@Param			currency	query		string	false	"Currency the amount is in (ISO 4217)"							example(EUR)
 //	@Success		200			{object}	apidoc.Envelope{data=dtoexpenses.SearchResults}
 //	@Failure		401			{object}	apidoc.Problem	"Not signed in"
 //	@Failure		422			{object}	apidoc.Problem	"q missing, too short or too long, amounts that can't be met or combined, or a bad currency (code validation_error)"

@@ -96,15 +96,15 @@ func List(svc Service) sienna.HandlerFunc {
 
 // Get handles GET /api/v1/subscriptions/{id}.
 //
-//	@Summary		Get a subscription
-//	@Tags			subscriptions
-//	@Produce		json
-//	@Security		BearerAuth
-//	@Param			id	path		string	true	"Subscription ID"	format(uuid)
-//	@Success		200	{object}	apidoc.Envelope{data=dtosubs.Subscription}
-//	@Failure		401	{object}	apidoc.Problem	"Not signed in"
-//	@Failure		404	{object}	apidoc.Problem	"No such subscription (code subscription_not_found)"
-//	@Router			/api/v1/subscriptions/{id} [get]
+//	@Summary	Get a subscription
+//	@Tags		subscriptions
+//	@Produce	json
+//	@Security	BearerAuth
+//	@Param		id	path		string	true	"Subscription ID"	format(uuid)
+//	@Success	200	{object}	apidoc.Envelope{data=dtosubs.Subscription}
+//	@Failure	401	{object}	apidoc.Problem	"Not signed in"
+//	@Failure	404	{object}	apidoc.Problem	"No such subscription (code subscription_not_found)"
+//	@Router		/api/v1/subscriptions/{id} [get]
 func Get(svc Service) sienna.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) error {
 		sc, id, err := request(r)

@@ -21,13 +21,13 @@ import (
 //	@Tags			auth
 //	@Accept			json
 //	@Produce		json
-//	@Param			body	body		dto.LoginRequest					true	"Credentials"
+//	@Param			body		body		dto.LoginRequest					true	"Credentials"
 //	@Param			X-Device-ID	header		string								false	"An app's own device ID (UUID); browsers use the sitnis_device cookie instead"	format(uuid)
-//	@Success		200		{object}	apidoc.Envelope{data=dto.Session}	"Signed in"
-//	@Success		202		{object}	apidoc.Envelope{data=dto.Session}	"Password accepted; send a TOTP code with the pending token"
-//	@Failure		401		{object}	apidoc.Problem						"Wrong email or password (invalid_credentials)"
-//	@Failure		422		{object}	apidoc.Problem						"Invalid fields (code validation_error)"
-//	@Failure		429		{object}	apidoc.Problem						"Too many attempts (code rate_limited)"
+//	@Success		200			{object}	apidoc.Envelope{data=dto.Session}	"Signed in"
+//	@Success		202			{object}	apidoc.Envelope{data=dto.Session}	"Password accepted; send a TOTP code with the pending token"
+//	@Failure		401			{object}	apidoc.Problem						"Wrong email or password (invalid_credentials)"
+//	@Failure		422			{object}	apidoc.Problem						"Invalid fields (code validation_error)"
+//	@Failure		429			{object}	apidoc.Problem						"Too many attempts (code rate_limited)"
 //	@Router			/api/v1/auth/login [post]
 func Login(svc Service) sienna.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) error {

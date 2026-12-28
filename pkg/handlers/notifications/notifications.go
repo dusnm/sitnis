@@ -82,13 +82,13 @@ func List(svc Inbox) sienna.HandlerFunc {
 
 // Unread handles GET /api/v1/notifications/unread.
 //
-//	@Summary		Count your unread notifications
-//	@Tags			notifications
-//	@Produce		json
-//	@Security		BearerAuth
-//	@Success		200	{object}	apidoc.Envelope{data=dtonotes.Unread}
-//	@Failure		401	{object}	apidoc.Problem	"Not signed in"
-//	@Router			/api/v1/notifications/unread [get]
+//	@Summary	Count your unread notifications
+//	@Tags		notifications
+//	@Produce	json
+//	@Security	BearerAuth
+//	@Success	200	{object}	apidoc.Envelope{data=dtonotes.Unread}
+//	@Failure	401	{object}	apidoc.Problem	"Not signed in"
+//	@Router		/api/v1/notifications/unread [get]
 func Unread(svc Inbox) sienna.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) error {
 		u, err := user(r)
@@ -107,14 +107,14 @@ func Unread(svc Inbox) sienna.HandlerFunc {
 
 // MarkRead handles POST /api/v1/notifications/{id}/read.
 //
-//	@Summary		Mark a notification read
-//	@Tags			notifications
-//	@Security		BearerAuth
-//	@Param			id	path	string	true	"Notification ID"	format(uuid)
-//	@Success		204
-//	@Failure		401	{object}	apidoc.Problem	"Not signed in"
-//	@Failure		404	{object}	apidoc.Problem	"No such notification of yours"
-//	@Router			/api/v1/notifications/{id}/read [post]
+//	@Summary	Mark a notification read
+//	@Tags		notifications
+//	@Security	BearerAuth
+//	@Param		id	path	string	true	"Notification ID"	format(uuid)
+//	@Success	204
+//	@Failure	401	{object}	apidoc.Problem	"Not signed in"
+//	@Failure	404	{object}	apidoc.Problem	"No such notification of yours"
+//	@Router		/api/v1/notifications/{id}/read [post]
 func MarkRead(svc Inbox) sienna.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) error {
 		u, err := user(r)
@@ -168,12 +168,12 @@ func Dismiss(svc Inbox) sienna.HandlerFunc {
 
 // MarkAllRead handles POST /api/v1/notifications/read.
 //
-//	@Summary		Mark all your notifications read
-//	@Tags			notifications
-//	@Security		BearerAuth
-//	@Success		204
-//	@Failure		401	{object}	apidoc.Problem	"Not signed in"
-//	@Router			/api/v1/notifications/read [post]
+//	@Summary	Mark all your notifications read
+//	@Tags		notifications
+//	@Security	BearerAuth
+//	@Success	204
+//	@Failure	401	{object}	apidoc.Problem	"Not signed in"
+//	@Router		/api/v1/notifications/read [post]
 func MarkAllRead(svc Inbox) sienna.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) error {
 		u, err := user(r)
@@ -344,12 +344,12 @@ func Subscribe(svc Inbox) sienna.HandlerFunc {
 
 // Unsubscribe handles DELETE /api/v1/push/subscription.
 //
-//	@Summary		Turn off push notifications in this browser
-//	@Tags			notifications
-//	@Security		BearerAuth
-//	@Success		204
-//	@Failure		401	{object}	apidoc.Problem	"Not signed in"
-//	@Router			/api/v1/push/subscription [delete]
+//	@Summary	Turn off push notifications in this browser
+//	@Tags		notifications
+//	@Security	BearerAuth
+//	@Success	204
+//	@Failure	401	{object}	apidoc.Problem	"Not signed in"
+//	@Router		/api/v1/push/subscription [delete]
 func Unsubscribe(svc Inbox) sienna.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) error {
 		u, err := user(r)
